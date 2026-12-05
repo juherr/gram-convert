@@ -65,7 +65,7 @@ describe('originalUploadUrl', () => {
   });
 
   it.each([
-    ['an off-site host', 'https://cdn.example.org/wp-content/uploads/a.jpg'],
+    ['an off-site host', 'https://cdn.example.test/wp-content/uploads/a.jpg'],
     ['a path outside uploads', 'https://example.test/images/a.jpg'],
     ['a non-image file', 'https://example.test/wp-content/uploads/a.pdf'],
     ['a dot segment', 'https://example.test/wp-content/uploads/%2E%2E/a.jpg'],
@@ -133,11 +133,11 @@ describe('planMedia', () => {
 
   it('reports off-site images as skipped, once, and ignores off-site links', () => {
     const html =
-      '<img src="https://cdn.example.org/a.jpg"><img src="https://cdn.example.org/a.jpg">' +
-      '<a href="https://other.example.org/page">elsewhere</a>';
+      '<img src="https://cdn.example.test/a.jpg"><img src="https://cdn.example.test/a.jpg">' +
+      '<a href="https://other.example.test/page">elsewhere</a>';
     expect(planMedia([source({ html })], rootSite)).toEqual({
       downloads: [],
-      skipped: [{ slug: 'lemon-tart', url: 'https://cdn.example.org/a.jpg', reason: 'not an upload of the site' }],
+      skipped: [{ slug: 'lemon-tart', url: 'https://cdn.example.test/a.jpg', reason: 'not an upload of the site' }],
     });
   });
 
