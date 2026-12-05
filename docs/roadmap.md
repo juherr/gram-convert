@@ -30,6 +30,10 @@ tests only:
 
 - The four pilot recipes converted faithfully.
 - The output corpus: manifest, URL mapping, JSON and Markdown migration reports.
+- The output writer resolves image URLs to the files the media plan downloaded (relative
+  `images/<name>` paths, replaying the plan for the same names and collision suffixes) and lists
+  the local image references of a written document. The earlier tool's `localImageResolver` and
+  `localImageRefs` were left out of the M1 port for that reason.
 - Dry-run mode and resumable migrations that keep manual corrections.
 
 ### Later

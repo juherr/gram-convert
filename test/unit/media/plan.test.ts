@@ -1,0 +1,162 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  draftSlug,
+  mediaFileName,
+  originalUploadUrl,
+  planMedia,
+  uploadsPrefix,
+  type MediaPlanOptions,
+  type MediaSource,
+} from '../../../src/media/plan.js';
+
+const rootSite: MediaPlanOptions = {
+  siteHosts: ['example.test', 'www.example.test'],
+  baseUrl: 'https://example.test/',
+  imagePath: (source, fileName) => `${source.kind}/${source.slug}/images/${fileName}`,
+};
+
+const subdirSite: MediaPlanOptions = { ...rootSite, baseUrl: 'https://example.test/blog/' };
+
+const source = (overrides: Partial<MediaSource> = {}): MediaSource => ({
+  slug: 'lemon-tart',
+  kind: 'recipes',
+  html: '',
+  featured: null,
+  ...overrides,
+});
+
+describe('uploadsPrefix', () => {
+  it('is /wp-content/uploads/ for a root install', () => {
+    expect(uploadsPrefix('https://example.test/')).toBe('/wp-content/uploads/');
+    expect(uploadsPrefix('https://example.test')).toBe('/wp-content/uploads/');
+  });
+
+  it('follows the path of a subdirectory install', () => {
+    expect(uploadsPrefix('https://example.test/blog/')).toBe('/blog/wp-content/uploads/');
+    expect(uploadsPrefix('https://example.test/blog')).toBe('/blog/wp-content/uploads/');
+  });
+});
+
+describe('originalUploadUrl', () => {
+  it('returns the original size of an upload of the site', () => {
+    expect(originalUploadUrl('https://www.example.test/wp-content/uploads/2024/01/tart-300x200.jpg', rootSite)).toBe(
+      'https://example.test/wp-content/uploads/2024/01/tart.jpg',
+    );
+  });
+
+  it('canonicalises the scheme and host from the base URL', () => {
+    expect(originalUploadUrl('http://www.example.test/wp-content/uploads/a.png', rootSite)).toBe(
+      'https://example.test/wp-content/uploads/a.png',
+    );
+  });
+
+  it('accepts uploads under the subdirectory of the install', () => {
+    expect(originalUploadUrl('https://example.test/blog/wp-content/uploads/2024/01/a-1024x768.webp', subdirSite)).toBe(
+      'https://example.test/blog/wp-content/uploads/2024/01/a.webp',
+    );
+    expect(originalUploadUrl('https://example.test/wp-content/uploads/2024/01/a.webp', subdirSite)).toBeNull();
+  });
+
+  it('keeps non-ASCII names, normalised to NFC', () => {
+    expect(originalUploadUrl('https://example.test/wp-content/uploads/crème.jpg', rootSite)).toBe(
+      'https://example.test/wp-content/uploads/cr%C3%A8me.jpg',
+    );
+  });
+
+  it.each([
+    ['an off-site host', 'https://cdn.example.org/wp-content/uploads/a.jpg'],
+    ['a path outside uploads', 'https://example.test/images/a.jpg'],
+    ['a non-image file', 'https://example.test/wp-content/uploads/a.pdf'],
+    ['a dot segment', 'https://example.test/wp-content/uploads/%2E%2E/a.jpg'],
+    ['a malformed escape', 'https://example.test/wp-content/uploads/%E0%A4%A.jpg'],
+    ['not a URL', 'not a url'],
+  ])('rejects %s', (_label, raw) => {
+    expect(originalUploadUrl(raw, rootSite)).toBeNull();
+  });
+});
+
+describe('mediaFileName', () => {
+  it('is a lowercase ASCII basename with its extension', () => {
+    expect(mediaFileName('https://example.test/wp-content/uploads/Cr%C3%A8me%20Br%C3%BBl%C3%A9e.JPG')).toBe(
+      'creme-brulee.jpg',
+    );
+  });
+
+  it('falls back to "image" when nothing of the name is left', () => {
+    expect(mediaFileName('https://example.test/wp-content/uploads/%E2%98%85.png')).toBe('image.png');
+  });
+});
+
+describe('draftSlug', () => {
+  it('derives a slug from the title', () => {
+    expect(draftSlug('Crème brûlée', new Set())).toBe('creme-brulee');
+  });
+
+  it('falls back to "untitled" when the title gives nothing', () => {
+    expect(draftSlug('', new Set())).toBe('untitled');
+    expect(draftSlug('★', new Set())).toBe('untitled');
+  });
+
+  it('is unique among the slugs already taken', () => {
+    expect(draftSlug('', new Set(['untitled', 'untitled-2']))).toBe('untitled-3');
+  });
+});
+
+describe('planMedia', () => {
+  it('plans the uploads of a root install at the path chosen by the caller', () => {
+    const html =
+      '<p><img src="https://example.test/wp-content/uploads/2024/01/tart-300x200.jpg"></p>' +
+      '<a href="https://example.test/wp-content/uploads/2024/01/tart.jpg">full size</a>';
+    expect(planMedia([source({ html })], rootSite)).toEqual({
+      downloads: [
+        {
+          slug: 'lemon-tart',
+          url: 'https://example.test/wp-content/uploads/2024/01/tart.jpg',
+          path: 'recipes/lemon-tart/images/tart.jpg',
+        },
+      ],
+      skipped: [],
+    });
+  });
+
+  it('plans the uploads of a subdirectory install', () => {
+    const html = '<img src="https://example.test/blog/wp-content/uploads/2024/01/soup.png">';
+    expect(planMedia([source({ slug: 'soup', kind: 'pages', html })], subdirSite).downloads).toEqual([
+      {
+        slug: 'soup',
+        url: 'https://example.test/blog/wp-content/uploads/2024/01/soup.png',
+        path: 'pages/soup/images/soup.png',
+      },
+    ]);
+  });
+
+  it('reports off-site images as skipped, once, and ignores off-site links', () => {
+    const html =
+      '<img src="https://cdn.example.org/a.jpg"><img src="https://cdn.example.org/a.jpg">' +
+      '<a href="https://other.example.org/page">elsewhere</a>';
+    expect(planMedia([source({ html })], rootSite)).toEqual({
+      downloads: [],
+      skipped: [{ slug: 'lemon-tart', url: 'https://cdn.example.org/a.jpg', reason: 'not an upload of the site' }],
+    });
+  });
+
+  it('includes the featured image', () => {
+    const plan = planMedia([source({ featured: 'https://example.test/wp-content/uploads/2024/01/cover.jpg' })], rootSite);
+    expect(plan.downloads.map((d) => d.path)).toEqual(['recipes/lemon-tart/images/cover.jpg']);
+  });
+
+  it('suffixes distinct uploads that share a file name', () => {
+    const html =
+      '<img src="https://example.test/wp-content/uploads/2024/01/tart.jpg">' +
+      '<img src="https://example.test/wp-content/uploads/2024/02/tart.jpg">';
+    expect(planMedia([source({ html })], rootSite).downloads.map((d) => d.path)).toEqual([
+      'recipes/lemon-tart/images/tart.jpg',
+      'recipes/lemon-tart/images/tart-2.jpg',
+    ]);
+  });
+
+  it('rejects an unsafe slug before building any path', () => {
+    expect(() => planMedia([source({ slug: '../etc' })], rootSite)).toThrow(/Unsafe/);
+  });
+});
