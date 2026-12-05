@@ -71,8 +71,20 @@ describe('originalUploadUrl', () => {
     ['a dot segment', 'https://example.test/wp-content/uploads/%2E%2E/a.jpg'],
     ['a malformed escape', 'https://example.test/wp-content/uploads/%E0%A4%A.jpg'],
     ['not a URL', 'not a url'],
+    ['an encoded query separator', 'https://example.test/wp-content/uploads/x.php%3F.jpg'],
+    ['an encoded fragment separator', 'https://example.test/wp-content/uploads/x.php%23.jpg'],
+    ['an encoded slash', 'https://example.test/wp-content/uploads/2024%2F01%2Fa.jpg'],
+    ['an encoded backslash', 'https://example.test/wp-content/uploads/a%5C..%5Cb.jpg'],
+    ['an encoded control character', 'https://example.test/wp-content/uploads/a%0A.jpg'],
+    ['a double-encoded escape', 'https://example.test/wp-content/uploads/a%253F.jpg'],
   ])('rejects %s', (_label, raw) => {
     expect(originalUploadUrl(raw, rootSite)).toBeNull();
+  });
+
+  it('keeps names with encoded spaces', () => {
+    expect(originalUploadUrl('https://example.test/wp-content/uploads/cr%C3%A8me%20br%C3%BBl%C3%A9e.jpg', rootSite)).toBe(
+      'https://example.test/wp-content/uploads/cr%C3%A8me%20br%C3%BBl%C3%A9e.jpg',
+    );
   });
 });
 
@@ -85,6 +97,13 @@ describe('mediaFileName', () => {
 
   it('falls back to "image" when nothing of the name is left', () => {
     expect(mediaFileName('https://example.test/wp-content/uploads/%E2%98%85.png')).toBe('image.png');
+  });
+
+  it.each([
+    ['a non-image extension', 'https://example.test/wp-content/uploads/a.php'],
+    ['no extension', 'https://example.test/wp-content/uploads/a'],
+  ])('throws on %s, which originalUploadUrl never returns', (_label, url) => {
+    expect(() => mediaFileName(url)).toThrow(/Not an image/);
   });
 });
 

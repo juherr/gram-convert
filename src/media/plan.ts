@@ -8,6 +8,12 @@ import { safeSlug } from '../paths.js';
 const IMAGE_EXT = /\.(jpe?g|png|gif|webp)$/i;
 /** WordPress resized copies: `name-300x200.jpg`. */
 const SIZE_SUFFIX = /-\d+x\d+(\.[a-z0-9]+)$/i;
+/**
+ * Characters a decoded path segment must not hold: URL delimiters (`/` can only
+ * come from `%2F` here), `\`, `%` (a double-encoded escape) and control characters.
+ */
+// eslint-disable-next-line no-control-regex
+const UNSAFE_PATH_CHAR = /[/?#\\%\u0000-\u001f\u007f-\u009f]/;
 
 export interface MediaSource {
   slug: string;
@@ -55,15 +61,28 @@ export function originalUploadUrl(raw: string, options: Pick<MediaPlanOptions, '
   if (!options.siteHosts.includes(url.hostname) || !url.pathname.startsWith(uploadsPrefix(options.baseUrl))) {
     return null;
   }
-  let path: string;
+  // Decode segment by segment, so an encoded `/` stays inside its segment and is caught below.
+  let segments: string[];
   try {
-    path = decodeURIComponent(url.pathname);
+    segments = url.pathname.split('/').map((seg) => decodeURIComponent(seg).normalize('NFC'));
   } catch {
     return null;
   }
-  if (path.split('/').some((seg) => seg === '..' || seg === '.') || !IMAGE_EXT.test(path)) return null;
-  const original = path.replace(SIZE_SUFFIX, '$1');
-  return new URL(encodeURI(original.normalize('NFC')), options.baseUrl).href;
+  if (segments.some((seg) => seg === '..' || seg === '.' || UNSAFE_PATH_CHAR.test(seg))) return null;
+  const original = segments.join('/').replace(SIZE_SUFFIX, '$1');
+  if (!IMAGE_EXT.test(original)) return null;
+  const built = new URL(original.split('/').map(encodeURIComponent).join('/'), options.baseUrl);
+  // Check the URL that is actually built, not only the path it was built from.
+  if (
+    built.origin !== new URL(options.baseUrl).origin ||
+    built.search !== '' ||
+    built.hash !== '' ||
+    !built.pathname.startsWith(uploadsPrefix(options.baseUrl)) ||
+    !IMAGE_EXT.test(decodeURIComponent(built.pathname))
+  ) {
+    return null;
+  }
+  return built.href;
 }
 
 const asciiSlug = (s: string): string =>
@@ -74,9 +93,13 @@ const asciiSlug = (s: string): string =>
     .replace(/[^a-z0-9_]+/g, '-')
     .replace(/^-+|-+$/g, '');
 
-/** Lowercase ASCII basename with its extension; never contains a separator. */
+/**
+ * Lowercase ASCII basename with its image extension; never contains a separator.
+ * Takes a URL returned by `originalUploadUrl` and throws on any other.
+ */
 export function mediaFileName(url: string): string {
   const base = decodeURIComponent(new URL(url).pathname).split('/').pop() ?? '';
+  if (!IMAGE_EXT.test(base)) throw new Error(`Not an image upload URL: ${url}`);
   const dot = base.lastIndexOf('.');
   const ext = base
     .slice(dot + 1)
