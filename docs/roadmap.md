@@ -73,3 +73,5 @@ tests only:
 - Comment filtering for publishable output: comment bodies stay in the raw document and are left
   out of the publishable view (`toPublishable`) until a filtering policy exists.
 - The pilot "quiche with peas and fresh goat cheese" has no fixture yet.
+- Parse `post_password` and mark protected posts in the publishable view: password-protected posts
+  cannot be detected today, so their content reaches the publishable view unmarked.
