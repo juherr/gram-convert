@@ -73,6 +73,11 @@ describe('parseWxr', () => {
       _thumbnail_id: ['110'],
       _yoast_wpseo_metadesc: ['A sharp lemon tart.'],
     });
+    expect(itemById(102).meta).toEqual({
+      _edit_lock: ['1762102800:3', '1762106400:3'],
+      rank_math_title: ['Salt and pepper soup'],
+      _oembed_0f1e2d: ['{{unknown}}'],
+    });
   });
 
   it('decodes HTML entities WordPress leaves in titles', () => {
@@ -88,39 +93,51 @@ describe('parseWxr', () => {
     expect(itemById(120)).toMatchObject({ status: 'draft', slug: '', postDateGmt: '0000-00-00 00:00:00' });
   });
 
-  it('keeps only public comment fields', () => {
+  it('keeps every comment field, private ones included', () => {
     const item = itemById(101);
     expect(item.comments).toEqual([
       {
         id: 12,
         parentId: 0,
         authorName: 'Jane Placeholder',
+        authorEmail: 'jane@example.test',
+        authorUrl: 'https://jane.example.test',
+        authorIp: '192.0.2.1',
+        date: '2025-03-11 12:00:00',
         dateGmt: '2025-03-11 11:00:00',
         contentHtml: 'Lovely!',
         approved: true,
         type: 'comment',
+        meta: { akismet_result: ['false'] },
       },
       {
         id: 13,
         parentId: 12,
         authorName: 'John Sample',
+        authorEmail: 'john@example.test',
+        authorUrl: '',
+        authorIp: '2001:db8::7',
+        date: '2025-03-11 13:00:00',
         dateGmt: '2025-03-11 12:00:00',
         contentHtml: 'Agreed.',
         approved: false,
         type: 'comment',
+        meta: {},
       },
     ]);
-    const serialized = JSON.stringify(item);
-    expect(serialized).not.toContain('jane@example.test');
-    expect(serialized).not.toContain('jane.example.test');
-    expect(serialized).not.toContain('192.0.2.1');
-    expect(serialized).not.toContain('2001:db8::7');
   });
 
-  it('never exposes author e-mails', () => {
-    const doc = parseWxr(minimal);
-    expect(doc.authors).toEqual([{ id: 3, login: 'chef', displayName: 'Chef Example' }]);
-    expect(JSON.stringify(doc)).not.toContain('chef@example.test');
+  it('keeps author e-mails and names in the raw document', () => {
+    expect(parseWxr(minimal).authors).toEqual([
+      {
+        id: 3,
+        login: 'chef',
+        email: 'chef@example.test',
+        displayName: 'Chef Example',
+        firstName: 'Chef',
+        lastName: 'Example',
+      },
+    ]);
   });
 
   it('reads attachment URL and parent', () => {

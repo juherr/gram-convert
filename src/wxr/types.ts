@@ -1,9 +1,12 @@
 /**
- * Normalized, privacy-filtered view of a WordPress eXtended RSS (WXR) export.
+ * Raw, unfiltered view of a WordPress eXtended RSS (WXR) export, as parsed.
  *
- * Fields that identify private persons (author and commenter e-mails, IP
- * addresses, commenter URLs, user agents) are intentionally absent: they are
- * dropped at parse time so that no later stage can leak them.
+ * It keeps the private fields the export carries (author logins and e-mails,
+ * commenter e-mails, URLs and IP addresses, comment bodies and meta, every
+ * postmeta key): it exists in memory only. Anything that leaves the process
+ * goes through `toPublishable` (`privacy.ts`), never through this type.
+ * Not every WXR element is parsed (post passwords, GUIDs, comment and ping
+ * status are not read).
  */
 export interface WxrDocument {
   site: WxrSite;
@@ -25,7 +28,10 @@ export interface WxrSite {
 export interface WxrAuthor {
   id: number;
   login: string;
+  email: string;
   displayName: string;
+  firstName: string;
+  lastName: string;
 }
 
 export interface WxrCategory {
@@ -50,10 +56,19 @@ export interface WxrComment {
   id: number;
   parentId: number;
   authorName: string;
+  authorEmail: string;
+  /** Empty when the commenter left none. */
+  authorUrl: string;
+  /** IPv4 or IPv6 address, as WordPress recorded it. */
+  authorIp: string;
+  /** Site-local time. */
+  date: string;
   dateGmt: string;
   contentHtml: string;
   approved: boolean;
   type: string;
+  /** Comment meta (spam-filter results...); a key may repeat. */
+  meta: Record<string, string[]>;
 }
 
 export interface WxrItem {

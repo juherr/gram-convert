@@ -146,6 +146,50 @@
     <wp:post_type><![CDATA[post]]></wp:post_type>
     <category domain="category" nicename="soups-stews"><![CDATA[Soups &amp; stews]]></category>
     <category domain="post_tag" nicename="winter"><![CDATA[winter]]></category>
+    <wp:postmeta>
+      <wp:meta_key><![CDATA[_edit_lock]]></wp:meta_key>
+      <wp:meta_value><![CDATA[1762102800:3]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key><![CDATA[rank_math_title]]></wp:meta_key>
+      <wp:meta_value><![CDATA[Salt and pepper soup]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key><![CDATA[_oembed_0f1e2d]]></wp:meta_key>
+      <wp:meta_value><![CDATA[{{unknown}}]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key><![CDATA[_edit_lock]]></wp:meta_key>
+      <wp:meta_value><![CDATA[1762106400:3]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:comment>
+      <wp:comment_id>14</wp:comment_id>
+      <wp:comment_author><![CDATA[JANE PLACEHOLDER]]></wp:comment_author>
+      <wp:comment_author_email><![CDATA[jane@example.test]]></wp:comment_author_email>
+      <wp:comment_author_url></wp:comment_author_url>
+      <wp:comment_author_IP><![CDATA[192.0.2.1]]></wp:comment_author_IP>
+      <wp:comment_date><![CDATA[2025-11-03 09:00:00]]></wp:comment_date>
+      <wp:comment_date_gmt><![CDATA[2025-11-03 08:00:00]]></wp:comment_date_gmt>
+      <wp:comment_content><![CDATA[Made it twice.]]></wp:comment_content>
+      <wp:comment_approved><![CDATA[1]]></wp:comment_approved>
+      <wp:comment_type><![CDATA[comment]]></wp:comment_type>
+      <wp:comment_parent>0</wp:comment_parent>
+      <wp:comment_user_id>0</wp:comment_user_id>
+    </wp:comment>
+    <wp:comment>
+      <wp:comment_id>15</wp:comment_id>
+      <wp:comment_author><![CDATA[Ada Example]]></wp:comment_author>
+      <wp:comment_author_email><![CDATA[ada@example.test]]></wp:comment_author_email>
+      <wp:comment_author_url></wp:comment_author_url>
+      <wp:comment_author_IP><![CDATA[198.51.100.4]]></wp:comment_author_IP>
+      <wp:comment_date><![CDATA[2025-11-04 09:00:00]]></wp:comment_date>
+      <wp:comment_date_gmt><![CDATA[2025-11-04 08:00:00]]></wp:comment_date_gmt>
+      <wp:comment_content><![CDATA[Too salty for me.]]></wp:comment_content>
+      <wp:comment_approved><![CDATA[1]]></wp:comment_approved>
+      <wp:comment_type><![CDATA[comment]]></wp:comment_type>
+      <wp:comment_parent>14</wp:comment_parent>
+      <wp:comment_user_id>0</wp:comment_user_id>
+    </wp:comment>
   </item>
 
   <item>

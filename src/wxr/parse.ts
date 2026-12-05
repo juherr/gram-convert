@@ -94,7 +94,10 @@ export function parseWxr(xml: string): WxrDocument {
       (a): WxrAuthor => ({
         id: int(a['wp:author_id']),
         login: text(a['wp:author_login']),
+        email: text(a['wp:author_email']),
         displayName: text(a['wp:author_display_name']),
+        firstName: text(a['wp:author_first_name']),
+        lastName: text(a['wp:author_last_name']),
       }),
     ),
     categories: arr(channel['wp:category']).map(
@@ -116,6 +119,15 @@ export function parseWxr(xml: string): WxrDocument {
   };
 }
 
+/** `wp:postmeta` / `wp:commentmeta` entries; a key may repeat in WordPress. */
+function metaOf(nodes: unknown): Record<string, string[]> {
+  const meta: Record<string, string[]> = {};
+  for (const m of arr(nodes)) {
+    (meta[text(m['wp:meta_key'])] ??= []).push(text(m['wp:meta_value']));
+  }
+  return meta;
+}
+
 function toItem(i: Node): WxrItem {
   const categories: WxrTermRef[] = [];
   const tags: WxrTermRef[] = [];
@@ -128,10 +140,7 @@ function toItem(i: Node): WxrItem {
     else (otherTerms[domain] ??= []).push(ref);
   }
 
-  const meta: Record<string, string[]> = {};
-  for (const m of arr(i['wp:postmeta'])) {
-    (meta[text(m['wp:meta_key'])] ??= []).push(text(m['wp:meta_value']));
-  }
+  const meta = metaOf(i['wp:postmeta']);
 
   return {
     id: int(i['wp:post_id']),
@@ -159,10 +168,15 @@ function toItem(i: Node): WxrItem {
         id: int(c['wp:comment_id']),
         parentId: int(c['wp:comment_parent']),
         authorName: text(c['wp:comment_author']),
+        authorEmail: text(c['wp:comment_author_email']),
+        authorUrl: text(c['wp:comment_author_url']),
+        authorIp: text(c['wp:comment_author_IP']),
+        date: text(c['wp:comment_date']),
         dateGmt: text(c['wp:comment_date_gmt']),
         contentHtml: text(c['wp:comment_content']),
         approved: text(c['wp:comment_approved']) === '1',
         type: text(c['wp:comment_type']) || 'comment',
+        meta: metaOf(c['wp:commentmeta']),
       }),
     ),
   };
