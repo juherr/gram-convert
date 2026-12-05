@@ -1,0 +1,15 @@
+node_modules/
+dist/
+coverage/
+*.log
+.DS_Store
+# Migration output and real exports: they may hold private data
+output/
+*.xml
+!test/fixtures/**/*.xml
+# Local tooling state
+.codegraph/
+.serena/
+.remember/
+.context/
+.claude/settings.local.json
