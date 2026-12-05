@@ -29,10 +29,25 @@ how the CLI is distributed (build step or not) is an open point of the roadmap.
 
 ## Architecture
 
-To come. The target pipeline and module layout are in `docs/architecture.md`: WXR parsing and
-inventory, extraction by source priority, Gram generation, official validation, a faithfulness
-check, then the corpus and its reports. The first generic modules are ported from an earlier,
-blog-specific migration tool and parameterised on the way in.
+The target pipeline is in `docs/architecture.md`: WXR parsing and inventory, extraction by source
+priority, Gram generation, official validation, a faithfulness check, then the corpus and its
+reports. The generic modules of milestone M1, ported from an earlier, blog-specific migration tool
+and parameterised on the way in, are in place:
+
+- `src/wxr/`: `parse` (WXR to the raw `WxrDocument`, refusing any DTD), `entities` (HTML entity
+  decoding), `media` (media references of a post), `privacy` (`toPublishable`), `types`;
+- `src/html/lines.ts`: post HTML to `Line[]`;
+- `src/gram/`: `toolchain` (wrapper over the official parse, compile and format) and `step-text`;
+- `src/review/review.ts`: review data for a converted recipe;
+- `src/media/plan.ts`: the media plan, with site hosts, base URL and output layout as options;
+- `src/paths.ts`: safe slugs.
+
+The CLI (`src/cli/`) is still to come.
+
+**Raw versus publishable**: `parseWxr` returns the raw, unfiltered export (logins, e-mails, IP
+addresses, comment bodies, every postmeta key), which stays in memory. Anything written to an
+output goes through `toPublishable` from `src/wxr/privacy.ts`, whose rules (commenter pseudonyms,
+postmeta allow-list) are described in the Privacy section of `docs/architecture.md`.
 
 TypeScript is configured for NodeNext: relative imports carry the `.js` extension
 (`import { x } from './wxr/parse.js'`), and `verbatimModuleSyntax` requires `import type` for

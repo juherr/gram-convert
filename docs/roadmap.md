@@ -9,6 +9,8 @@ proving that the official Gram packages resolve and compile.
 
 ### M1 — Port of the generic modules
 
+Status: done.
+
 Port the blog-independent modules of an earlier, blog-specific migration tool, with synthetic
 tests only:
 
@@ -68,6 +70,6 @@ tests only:
 
 ## Backlog
 
-- Comment filtering for publishable output: comment bodies stay in the model, marked as not
-  publishable, until a filtering policy exists.
+- Comment filtering for publishable output: comment bodies stay in the raw document and are left
+  out of the publishable view (`toPublishable`) until a filtering policy exists.
 - The pilot "quiche with peas and fresh goat cheese" has no fixture yet.
