@@ -1,0 +1,87 @@
+/**
+ * French words and patterns the core algorithms read through `LanguageVocabulary`. Patterns
+ * accept the typographic apostrophe besides the ASCII one, and `\s` already matches no-break
+ * spaces, so they read unnormalised text too.
+ */
+import type { LanguageVocabulary } from '../types.js';
+
+export const vocabulary: LanguageVocabulary = {
+  durationUnit: String.raw`minutes?|min|mn|heures?|h`,
+  decimalNumber: String.raw`\d+(?:[,.]\d+)?`,
+  fractionCharacter: '[½¼¾]',
+  // "1h30": the minutes are never timed alone.
+  hourAndMinutes: String.raw`\d+h\d{2}`,
+  // "10 à 12 minutes"; Gram reads only "-".
+  rangeWord: 'à',
+  // "10 ou 12 minutes" between two numbers; between two full durations it is an alternative.
+  alternativeWord: 'ou',
+
+  /**
+   * Whole verb forms, not stems: "croûte" and "grille" (a cooling rack) do not mean waiting.
+   * An ice cream machine churns unattended, and a dish left to simmer, to brown under the
+   * grill, to blanch or to drain ("laissez égoutter") cooks unattended. The imperative
+   * "égouttez" is not one: it drains at once.
+   */
+  passiveTimer:
+    /enfourn|cui(re|sson|t)|repos|lever|levée|gonfler|refroidir|réfrigér|frigo|au frais|congél|mariner|infuser|tiédir|croûter|croûtez|griller|grillez|gratiner|gratinez|sécher|séchez|température ambiante|turbine|turbiner|turbinez|sorbetière|mijot|blanchir|blanchissez|égoutter/i,
+  /**
+   * "le four éteint", "éteignez ensuite le four", "coupez le four". A burner put out ("éteignez
+   * le feu") is not one: the step often goes on by hand.
+   */
+  ovenOff: /four\s+(?:est\s+)?éteint|(?:éteign\p{L}*|éteindre|coupe[zr]?)(?:\s+\p{L}+){0,2}\s+four(?![\p{L}])/iu,
+  /** "sans cesser de fouetter", "en tournant pendant 4 minutes"; "de temps en temps" is not one. */
+  continuousAction:
+    /sans (?:cesser|arrêt|arrêter|interruption|s['’]arrêter)|constamment|continuellement|en (?:remuant|mélangeant|tournant|fouettant) pendant/i,
+  /** "Attention :", "NB :", "Astuce :". */
+  advicePrefix: /^\s*(?:attention|nb|n\.b\.|astuce|conseil|remarque)\s*:/i,
+  /** "8 min, ou plutôt 10 min", "sinon". */
+  alternativeGap: /(?:^|[\s,;])(?:ou|sinon)(?:\s+(?:bien|alors|plutôt|environ|pendant))*\s*$/i,
+  /** "12 minutes pour des moules à mini-cakes". */
+  forASize: /^\s+pour\s+(?:des|une?|les|le|la|l['’])(?![\p{L}])/iu,
+  /** "(8-12 minutes)", "(environ 30 min)": nothing but "environ" around the duration. */
+  bareDurationAside: /^\s*(?:environ\s*)?$/i,
+  /**
+   * A demonstrative ("pendant ces 8 minutes") or "des" ("au bout des 40 minutes"). "les" alone
+   * is not one: it is also a pronoun ("retirez-les 5 minutes avant").
+   */
+  durationBackReference: /(?<![\p{L}])(?:ces|cette|cet|ce|des)\s+$/iu,
+  /**
+   * Broader than `durationBackReference`: "les" too ("après les 8 minutes"), and the
+   * determiner may touch the timer. "les" as a pronoun only matters when an earlier timer holds
+   * the same duration.
+   */
+  timerBackReference: /(?<![\p{L}])(?:ces|cette|cet|ce|des|les)\s*$/iu,
+  /** "12 minutes par livre", "par 250 g", "par cm d'épaisseur". */
+  ratePer: /^\s*par\s+(?:\d+(?:[,.]\d+)?\s*)?(?:livres?|kilos?|kilogrammes?|kg|grammes?|g|centimètres?|cm|mètres?|m)(?![\p{L}])/iu,
+  /** "tous les ingrédients ci-dessus", "les ingrédients de la liste ci-dessus"; "le mélange ci-dessus" names a mixture. */
+  wholeList: /(?<![\p{L}])(?:tous\s+)?les\s+ingrédients\s+(?:de\s+la\s+liste\s+)?ci-dessus(?![\p{L}])/iu,
+
+  linkingWords: new Set(['de', "d'", 'd’', 'à', 'a', 'en', 'au', 'aux', 'du', 'des', 'la', 'le', 'les']),
+  /** "cuillère à moka de sumac": the phrase names the spoon. */
+  unitWord: /^(cuillères?|pointes?|pincées?|sachets?|gousses?)$/i,
+  /** "quelques baies", "un peu de beurre", "une pomme". */
+  quantifierPrefix: /^(?:quelques\s+|un peu (?:de\s+|d['’])|une?\s+)/i,
+  quantifierWords: new Set(['quelques', 'un', 'une', 'peu']),
+  /** "bâtons de cannelle", "rouleaux de pâte", "cubes de potiron". */
+  shapeWord:
+    /^(tranches?|disques?|rouleaux?|poignées?|feuilles?|morceaux?|brins?|branches?|bâtons?|cubes?|paquets?|tasses?|pots?|boîtes?|louches?|gouttes?)$/i,
+  ofWord: /^de$/i,
+  elidedOf: /^d['’]/i,
+  /** "gros panais", "petite betterave": steps write "le panais". */
+  sizeAdjective: /^(?:gros|grosses?|grande?s?|petite?s?|beaux?|belles?)$/i,
+  /** "petits pois", "petits suisses": "petit" belongs to the noun. */
+  sizeCompound: /^petits?\s+(?:pois|suisses?)$/i,
+  /** "verts de blettes", "graines de fenouil": steps write "les blettes", "le fenouil". */
+  partWord: /^(?:verts?|graines?)$/i,
+  /** "arôme amande", "arôme d'orange": steps write the flavour. */
+  flavourWord: /^arômes?$/i,
+  seasoningVerb: { sel: 'salez', poivre: 'poivrez' },
+  /** "si la pâte colle", "s'il en reste"; "même si" concedes, it sets no condition. */
+  conditional: /(?<![\p{L}])(?<!même\s)(?:si|s['’]ils?)(?![\p{L}])/iu,
+  /** "sauf le beurre", "excepté les noix"; "mettez à part" sets an ingredient aside. */
+  exclusion: /(?<![\p{L}])(?:exceptée?s?|sauf|hormis|à l['’]exception)(?![\p{L}])/iu,
+
+  /** "pour 6", "pour environ 20". */
+  servingsInHeading: /pour\s+(?:environ\s+)?\d+/i,
+  durationMention: /\d+\s*(min|minutes|h\b|heures?)/i,
+};

@@ -1,0 +1,94 @@
+import { describe, expect, it } from 'vitest';
+
+import { fr } from '../../../../src/language/fr/index.js';
+import type { LanguageVocabulary } from '../../../../src/language/types.js';
+
+type PatternField = {
+  [K in keyof LanguageVocabulary]: LanguageVocabulary[K] extends RegExp ? K : never;
+}[keyof LanguageVocabulary];
+type SourceField = {
+  [K in keyof LanguageVocabulary]: LanguageVocabulary[K] extends string ? K : never;
+}[keyof LanguageVocabulary];
+
+const vocabulary = fr.vocabulary;
+
+describe('pattern fields', () => {
+  const cases: [PatternField, string, string][] = [
+    ['passiveTimer', 'laisser reposer', 'fouetter'],
+    ['ovenOff', 'puis coupez aussitôt le four', 'baissez le feu'],
+    ['continuousAction', 'battre sans interruption', 'remuer parfois'],
+    ['advicePrefix', 'Astuce : yuzu', 'Zestez le yuzu'],
+    ['alternativeGap', ', ou bien ', ' puis '],
+    ['forASize', ' pour une terrine de panais', ' au four'],
+    ['bareDurationAside', 'environ ', 'selon le four'],
+    ['durationBackReference', 'pendant ces ', 'sortez les '],
+    ['timerBackReference', 'sortez les ', 'pendant '],
+    ['ratePer', ' par kg', ' par tuba'],
+    ['wholeList', 'Pilez au mortier les ingrédients ci-dessus avec le sumac', 'Versez la préparation au tahini ci-dessus'],
+    ['unitWord', 'pincées', 'sumac'],
+    ['quantifierPrefix', 'quelques baies', 'sumac moulu'],
+    ['shapeWord', 'bâtons', 'panais'],
+    ['ofWord', 'de', 'des'],
+    ['elidedOf', "d'yuzu", 'dés'],
+    ['sizeAdjective', 'grosses', 'panais'],
+    ['sizeCompound', 'petits pois', 'petits panais'],
+    ['partWord', 'graines', 'feuilles'],
+    ['flavourWord', 'arôme', 'aromate'],
+    ['conditional', 'si besoin', 'même si tiède'],
+    ['exclusion', 'sauf le panais', 'mettez à part le panais'],
+    ['servingsInHeading', 'pour environ 6', 'pour la sauce'],
+    ['durationMention', '20 minutes', '20 g'],
+  ];
+
+  it.each(cases)('%s matches %j and not %j', (field, matching, other) => {
+    const pattern = vocabulary[field];
+    expect(pattern.test(matching)).toBe(true);
+    expect(pattern.test(other)).toBe(false);
+  });
+
+  it('holds no global or sticky pattern, which would keep state between calls', () => {
+    const patterns = Object.values(vocabulary).filter((v): v is RegExp => v instanceof RegExp);
+    expect(patterns.length).toBe(cases.length);
+    for (const p of patterns) expect(p.flags).not.toMatch(/[gy]/);
+  });
+
+  it('keeps "les" out of the annotation back-reference only', () => {
+    expect(vocabulary.timerBackReference.test('après les ')).toBe(true);
+    expect(vocabulary.durationBackReference.test('après les ')).toBe(false);
+    // The faithfulness rule also accepts the determiner glued to the timer.
+    expect(vocabulary.timerBackReference.test('pendant ces')).toBe(true);
+    expect(vocabulary.durationBackReference.test('pendant ces')).toBe(false);
+  });
+});
+
+describe('source fields', () => {
+  const cases: [SourceField, string, string][] = [
+    ['durationUnit', 'mn', 'jours'],
+    ['decimalNumber', '1,5', '1/2'],
+    ['fractionCharacter', '½', '1/2'],
+    ['hourAndMinutes', '1h30', '1h'],
+    ['rangeWord', 'à', '-'],
+    ['alternativeWord', 'ou', 'et'],
+  ];
+
+  it.each(cases)('%s matches %j and not %j', (field, matching, other) => {
+    const whole = new RegExp(`^(?:${vocabulary[field]})$`, 'iu');
+    expect(whole.test(matching)).toBe(true);
+    expect(whole.test(other)).toBe(false);
+  });
+});
+
+describe('word fields', () => {
+  it.each([
+    ['linkingWords', 'de', 'yuzu'],
+    ['quantifierWords', 'quelques', 'sumac'],
+  ] as const)('%s holds %j and not %j', (field, word, other) => {
+    expect(vocabulary[field].has(word)).toBe(true);
+    expect(vocabulary[field].has(other)).toBe(false);
+  });
+
+  it('maps a seasoning to the imperative that adds it', () => {
+    expect(vocabulary.seasoningVerb['sel']).toBe('salez');
+    expect(vocabulary.seasoningVerb['sumac']).toBeUndefined();
+  });
+});
