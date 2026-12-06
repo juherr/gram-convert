@@ -12,6 +12,7 @@ import { slugify } from '@gram-lang/kitchen';
 import type { SegmentedPost } from '../extract/segment.js';
 import { segmentPost } from '../extract/segment.js';
 import type { ImageResolver } from '../gram/generate.js';
+import { readingOrder } from '../gram/step-text.js';
 import type { Compiled } from '../gram/toolchain.js';
 import { runToolchain } from '../gram/toolchain.js';
 import { htmlToLines } from '../html/lines.js';
@@ -19,8 +20,8 @@ import type { LanguagePack } from '../language/types.js';
 import type { ConversionReview } from '../review/review.js';
 import { withinOneEdit } from '../text/edit-distance.js';
 import { normalizeTypography } from '../text/typography.js';
-import type { CompiledAmount } from './compiled.js';
-import { compiledAmount, ingredientName, ingredientToken, plainText, rawIngredientName, stepsOf } from './compiled.js';
+import type { CompiledAmount, CompiledTimer } from './compiled.js';
+import { compiledAmount, compiledTimers, ingredientName, ingredientToken, plainText, rawIngredientName, stepsOf } from './compiled.js';
 
 export type FaithfulnessErrorCode =
   | 'gram-parse-error'
@@ -438,9 +439,156 @@ function checkIngredients(ctx: CheckContext): FaithfulnessReport['ingredients'] 
 }
 
 /**
- * Checks a Gram draft and its article against the source post. Checks run in a fixed order and
- * append to one error list; each later check (timers, lines, yields, images, links) reads the
- * same `CheckContext` and fills its own report fields.
+ * Timers. A step pointing back to a duration already given must not time it again: Gram would
+ * add it twice to the total time. A duration repeated without such a determiner is a second
+ * step and stays timed. A duration per unit of mass or length is a rate: Gram would add it
+ * once to the total time, so it is never timed.
+ */
+function checkTimers(ctx: CheckContext) {
+  const { pack, compiled, errors } = ctx;
+  const seen: CompiledTimer[] = [];
+  for (const t of compiled ? compiledTimers(compiled) : []) {
+    const before = normalizeTypography(t.before);
+    const earlier = seen.find((e) => Math.abs(e.minutes - t.minutes) < 1e-9);
+    if (earlier && pack.vocabulary.timerBackReference.test(before)) {
+      errors.push({
+        code: 'timer-back-reference',
+        source: `${before.trim().split(/\s+/).slice(-3).join(' ')} ${t.raw}`,
+        detail: `${t.raw} already timed as ${earlier.raw}`,
+      });
+    }
+    seen.push(t);
+    const rate = pack.vocabulary.ratePer.exec(normalizeTypography(t.after));
+    if (rate) errors.push({ code: 'timer-rate', source: `${t.raw} ${rate[0].trim()}`, detail: `${t.raw} is a rate, not a duration` });
+  }
+}
+
+/**
+ * Source lines, in order: each one found in the Gram text (after the declared rewrites), in
+ * the article, in the frontmatter, or declared interpreted or dropped. The Gram text between
+ * the lines found must be declared as additions.
+ */
+function checkLines(ctx: CheckContext): Pick<FaithfulnessReport, 'lines' | 'rewritesApplied'> {
+  const { input, compiled, seg, errors } = ctx;
+  const { review } = input;
+  const rewritesApplied: Record<string, number> = {};
+  const rewrites = review.rewrites.map((r) => ({ key: r.from, from: normalizeTypography(r.from), to: normalizeTypography(r.to) }));
+  const rewrite = (text: string) =>
+    rewrites.reduce((acc, r) => {
+      const n = acc.split(r.from).length - 1;
+      if (n > 0) rewritesApplied[r.key] = (rewritesApplied[r.key] ?? 0) + n;
+      return acc.split(r.from).join(r.to);
+    }, normalizeTypography(text));
+
+  // Section titles followed by their steps and comments, in document order.
+  const gramText = squash(
+    compiled
+      ? compiled.sections.map((s) => (s.title ?? '') + readingOrder({ ...compiled, sections: [s] }).map((i) => i.text).join('')).join('')
+      : '',
+  );
+  const article = squash(markdownToText(input.articleMarkdown));
+  const metaValues = squash(
+    Object.values(compiled?.meta ?? {})
+      .flat()
+      .join('\n'),
+  );
+  const dropped = new Set(review.dropped.map((d) => squash(d.source)));
+  const interpreted = new Set(review.interpretations.map((i) => squash(i.source)));
+  const movedToArticle = new Set(review.movedToArticle.map((m) => squash(m.source)));
+
+  const lines: FaithfulnessReport['lines'] = [
+    ...seg.intro.filter((l) => l.text).map((l) => ({ role: 'intro' as const, text: l.text, location: null })),
+    ...seg.groups.flatMap((g) => [
+      ...(g.heading ? [{ role: 'heading' as const, text: g.heading.text, location: null }] : []),
+      ...g.body.filter((l) => l.text).map((l) => ({ role: 'step' as const, text: l.text, location: null })),
+    ]),
+  ];
+
+  let cursor = 0;
+  const gaps: string[] = [];
+  for (const line of lines) {
+    const raw = squash(line.text);
+    const needle = squash(rewrite(line.text));
+    let location: LineLocation | null = null;
+    // Interpretations cover headings and yields. An instruction is checked like any step: an
+    // instruction once read as a list heading would vanish behind it.
+    if (dropped.has(raw)) location = 'dropped';
+    else if (interpreted.has(raw) && line.role !== 'step') location = 'interpreted';
+    else {
+      const at = needle ? gramText.indexOf(needle, cursor) : -1;
+      if (at >= 0) {
+        gaps.push(gramText.slice(cursor, at));
+        cursor = at + needle.length;
+        location = 'gram';
+      } else if (article.includes(raw)) {
+        location = 'article';
+        // An instruction leaving the recipe for the editorial text is a decision to declare.
+        if (line.role === 'step' && !movedToArticle.has(raw)) errors.push({ code: 'step-moved-undeclared', source: line.text });
+      } else if (metaValues.includes(raw)) location = 'frontmatter';
+    }
+    if (location === null) errors.push({ code: interpreted.has(raw) ? 'step-interpreted' : 'line-missing', source: line.text });
+    line.location = location;
+  }
+  gaps.push(gramText.slice(cursor));
+  const declared = review.additions.map((a) => squash(a.text)).sort((a, b) => b.length - a.length);
+  for (const gap of gaps) {
+    const rest = declared.reduce((acc, d) => acc.split(d).join(''), gap);
+    if (rest) errors.push({ code: 'text-added', detail: rest });
+  }
+  return { lines, rewritesApplied };
+}
+
+/** A heading that states a yield must leave it in the frontmatter, or declare it lost. */
+function checkYield(ctx: CheckContext) {
+  const { input, pack, compiled, seg, errors } = ctx;
+  const meta = compiled?.meta ?? {};
+  const hasYield = 'portions' in meta || 'makes' in meta;
+  const dropped = new Set(input.review.dropped.map((d) => squash(d.source)));
+  for (const g of seg.groups) {
+    const heading = g.heading?.text;
+    if (!heading || !Object.keys(pack.yieldOf(heading)).length) continue;
+    if (!hasYield && !dropped.has(squash(heading))) errors.push({ code: 'yield-missing', source: heading });
+  }
+}
+
+/**
+ * Every image of the post (the heading's paragraph may hold one too) is in the article, under
+ * its URL or under the local file the resolver gives it.
+ */
+function checkImages(ctx: CheckContext): FaithfulnessReport['images'] {
+  const { input, resolveImage, seg, errors } = ctx;
+  const images = seg.intro
+    .concat(seg.groups.flatMap((g) => [...(g.heading ? [g.heading] : []), ...g.body]))
+    .flatMap((l) => l.images)
+    .map((img) => {
+      const file = resolveImage(img.src);
+      return { src: img.src, found: input.articleMarkdown.includes(img.src) || (file !== null && input.articleMarkdown.includes(`](${file})`)) };
+    });
+  for (const img of images) if (!img.found) errors.push({ code: 'image-missing', detail: img.src });
+  return images;
+}
+
+/** Every http(s) target of a text link survives somewhere, or is declared dropped. */
+function checkLinks(ctx: CheckContext) {
+  const { input, resolveImage, errors } = ctx;
+  const droppedText = new Set(input.review.dropped.map((d) => d.source.trim()));
+  const kept = `${input.gramSource}\n${input.articleMarkdown}`;
+  const hrefs = new Set(
+    htmlToLines(input.sourceHtml)
+      .flatMap((l) => l.links.map((k) => k.href.trim()))
+      .filter((h) => /^https?:\/\//i.test(h)),
+  );
+  for (const href of hrefs) {
+    const file = resolveImage(href);
+    const found = kept.includes(href) || (file !== null && kept.includes(`](${file})`));
+    if (!found && !droppedText.has(href)) errors.push({ code: 'link-missing', detail: href });
+  }
+}
+
+/**
+ * Checks a Gram draft and its article against the source post. Checks run in a fixed order
+ * (toolchain, ingredients, timers, lines, yields, images, links), read the same `CheckContext`,
+ * append to one error list and fill their own report fields.
  */
 export function checkFaithfulness(input: FaithfulnessInput, options: FaithfulnessOptions): FaithfulnessReport {
   const errors: FaithfulnessError[] = [];
@@ -454,12 +602,17 @@ export function checkFaithfulness(input: FaithfulnessInput, options: Faithfulnes
     errors,
   };
   const ingredients = checkIngredients(ctx);
+  checkTimers(ctx);
+  const { lines, rewritesApplied } = checkLines(ctx);
+  checkYield(ctx);
+  const images = checkImages(ctx);
+  checkLinks(ctx);
   return {
     errors,
     toolchain: { parsed: tc.compiled !== null, formatted: tc.formatted, warnings: tc.warnings },
     ingredients,
-    lines: [],
-    images: [],
-    rewritesApplied: {},
+    lines,
+    images,
+    rewritesApplied,
   };
 }

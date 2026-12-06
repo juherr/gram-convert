@@ -1,7 +1,7 @@
 /**
  * Every read of Gram's compiled model the faithfulness check makes that its published types do
  * not cover. The fields below (`qty` shapes, `preparation`, `modifiers`, `alias`,
- * `is_intermediate`, step token discrimination) are those of `@gram-lang/kitchen` 1.6.2's
+ * `is_intermediate`, step token discrimination, timer `raw` and `minutes`) are those of `@gram-lang/kitchen` 1.6.2's
  * output; reading them goes through casts, gathered here so a Gram upgrade is checked in one
  * place.
  */
@@ -63,6 +63,39 @@ export function rawIngredientName(compiled: Compiled, id: string): string | null
 /** The registry name of an ingredient id, intermediate or not. */
 export function ingredientName(compiled: Compiled, id: string): string | null {
   return compiled.registry.ingredients[id]?.name ?? null;
+}
+
+/** A compiled timer, with the step text written right before and after it. */
+export interface CompiledTimer {
+  /** The duration as written, e.g. `13 minutes`. */
+  raw: string;
+  minutes: number;
+  /** The step text right before the timer ("" after another token). */
+  before: string;
+  /** The step text right after the timer ("" before another token). */
+  after: string;
+}
+
+/** Every timer of the recipe in reading order; a timer without a duration in minutes is left out. */
+export function compiledTimers(compiled: Compiled): CompiledTimer[] {
+  const out: CompiledTimer[] = [];
+  for (const section of compiled.sections) {
+    for (const step of stepsOf(section)) {
+      step.content.forEach((t, i) => {
+        if (typeof t === 'string') return;
+        const timer = t as { type?: string; raw?: string; minutes?: number };
+        if (timer.type !== 'timer' || typeof timer.minutes !== 'number') return;
+        const [prev, next] = [step.content[i - 1], step.content[i + 1]];
+        out.push({
+          raw: timer.raw ?? '',
+          minutes: timer.minutes,
+          before: typeof prev === 'string' ? prev : '',
+          after: typeof next === 'string' ? next : '',
+        });
+      });
+    }
+  }
+  return out;
 }
 
 /**
