@@ -1,0 +1,222 @@
+import { readFileSync } from 'node:fs';
+
+import { describe, expect, it } from 'vitest';
+
+import { aliasRelated, checkFaithfulness, markdownToText } from '../../../src/check/faithfulness.js';
+import type { FaithfulnessErrorCode, FaithfulnessReport } from '../../../src/check/faithfulness.js';
+import { generateDraft } from '../../../src/gram/generate.js';
+import type { Draft, ImageResolver, PostMeta } from '../../../src/gram/generate.js';
+import { fr } from '../../../src/language/fr/index.js';
+import type { ConversionReview } from '../../../src/review/review.js';
+import { siteConventions } from '../../../src/site/conventions.js';
+
+const fixture = (name: string) => readFileSync(new URL(`../../fixtures/html/${name}`, import.meta.url), 'utf8');
+
+const meta: PostMeta = {
+  id: 8813,
+  title: 'Essai de fidélité au panais',
+  slug: 'essai-fidelite-panais',
+  link: 'https://example.test/essai-fidelite-panais/',
+  postDate: '2019-11-23 07:14:52',
+  postDateGmt: '2019-11-23 06:14:52',
+  modifiedDateGmt: '2020-02-09 21:03:17',
+  categories: [],
+  tags: [],
+  featuredImage: null,
+};
+
+const resolveImage: ImageResolver = (url) => (url.endsWith('/a.jpg') ? 'images/a-resolved-7.jpg' : null);
+const conventions = siteConventions(fr);
+
+/** The checks this task implements; the line, timer, yield, image and link checks come later. */
+const INGREDIENT_CODES: ReadonlySet<FaithfulnessErrorCode> = new Set<FaithfulnessErrorCode>([
+  'gram-parse-error',
+  'gram-not-formatted',
+  'gram-warning',
+  'ingredient-missing',
+  'ingredient-mismatch',
+  'note-not-in-source',
+  'ingredient-added',
+  'alias-unrelated',
+  'group-split',
+  'groups-merged',
+  'group-without-steps',
+  'quantity-contradicts-text',
+]);
+
+const draftOf = (html: string): Draft => generateDraft(html, meta, { conventions, resolveImage });
+
+const check = (html: string, draft: Draft, overrides: { gram?: string; review?: ConversionReview } = {}) =>
+  checkFaithfulness(
+    {
+      sourceHtml: html,
+      gramSource: overrides.gram ?? draft.gram,
+      articleMarkdown: draft.article,
+      review: overrides.review ?? draft.review,
+    },
+    { pack: fr, resolveImage },
+  );
+
+const ingredientErrors = (report: FaithfulnessReport) => report.errors.filter((e) => INGREDIENT_CODES.has(e.code));
+const codes = (report: FaithfulnessReport) => ingredientErrors(report).map((e) => e.code);
+
+/** Replaces exactly one occurrence, so a mutation never silently misses its target. */
+const replaceOnce = (text: string, from: string, to: string) => {
+  expect(text.split(from)).toHaveLength(2);
+  return text.replace(from, to);
+};
+
+describe('checkFaithfulness on the faithful draft of recipe-simple', () => {
+  const html = fixture('recipe-simple.html');
+  const draft = draftOf(html);
+
+  it('reports no ingredient error, typographic spaces and apostrophes included', () => {
+    expect(html).toContain('\u00a0');
+    expect(html).toContain('\u202f');
+    expect(html).toContain('’');
+    const report = check(html, draft);
+    expect(ingredientErrors(report)).toEqual([]);
+    expect(report.toolchain).toEqual({ parsed: true, formatted: true, warnings: [] });
+    expect(report.ingredients).toEqual({ source: 4, matched: 4, reinterpreted: 0 });
+  });
+
+  it('reports gram-parse-error for a Gram document that does not parse', () => {
+    const report = check(html, draft, { gram: replaceOnce(draft.gram, '@yuzu{1}', '@yuzu{1') });
+    expect(codes(report)).toContain('gram-parse-error');
+    expect(report.toolchain.parsed).toBe(false);
+    const parseError = report.errors.find((e) => e.code === 'gram-parse-error');
+    expect(parseError?.detail).toMatch(/Syntax Error/);
+  });
+
+  it('reports gram-not-formatted for a document the official formatter would change', () => {
+    const report = check(html, draft, { gram: replaceOnce(draft.gram, '\n\nCouvrez', '\n\n\n\nCouvrez') });
+    expect(codes(report)).toEqual(['gram-not-formatted']);
+  });
+
+  it('reports gram-warning for a diagnostic the review does not accept, and none once accepted', () => {
+    const gram = replaceOnce(draft.gram, '~{9 minutes}', '~{9 zorglubs}');
+    const report = check(html, draft, { gram });
+    expect(codes(report)).toEqual(['gram-warning']);
+    expect(report.errors[0]?.detail).toMatch(/^INVALID_UNIT: /);
+    const review = { ...draft.review, acceptedWarnings: [{ code: 'INVALID_UNIT', reason: 'test' }] };
+    expect(codes(check(html, draft, { gram, review }))).toEqual([]);
+  });
+
+  it('reports ingredient-missing for a list line no mention carries', () => {
+    const report = check(html, draft, { gram: replaceOnce(draft.gram, '@yuzu{1}', 'yuzu') });
+    expect(ingredientErrors(report)).toEqual([{ code: 'ingredient-missing', source: '1 yuzu', detail: 'yuzu' }]);
+  });
+
+  it('reports ingredient-mismatch for a changed quantity', () => {
+    const report = check(html, draft, { gram: replaceOnce(draft.gram, '@panais{460 g}', '@panais{445 g}') });
+    expect(codes(report)).toEqual(['ingredient-mismatch']);
+    // htmlToLines already turns the source's U+00A0 into a space.
+    expect(report.errors[0]?.source).toBe('460 g de panais');
+  });
+
+  it('reports note-not-in-source for a preparation note the line does not hold', () => {
+    const report = check(html, draft, { gram: replaceOnce(draft.gram, '@yuzu{1}', '@yuzu{1}(confit)') });
+    expect(ingredientErrors(report)).toEqual([{ code: 'note-not-in-source', source: '1 yuzu', detail: 'confit' }]);
+  });
+
+  it('reports ingredient-added for a mention no list line accounts for', () => {
+    const report = check(html, draft, { gram: replaceOnce(draft.gram, 'zeste du @yuzu{1}', 'zeste du @yuzu{1} et @sumac{2 g}') });
+    expect(ingredientErrors(report)).toEqual([{ code: 'ingredient-added', detail: 'sumac' }]);
+  });
+
+  it('reports alias-unrelated for an alias sharing no word with its ingredient', () => {
+    const report = check(html, draft, { gram: replaceOnce(draft.gram, '@sel:Salez{}', '@sel:Poivrez{}') });
+    expect(ingredientErrors(report)).toEqual([{ code: 'alias-unrelated', source: 'Poivrez', detail: 'sel' }]);
+  });
+
+  it('reports quantity-contradicts-text when the step text states a larger amount', () => {
+    const gram = replaceOnce(draft.gram, 'Épluchez les @panais{460 g}', 'Épluchez 515 g de @panais{460 g}');
+    const report = check(html, draft, { gram });
+    expect(codes(report)).toEqual(['quantity-contradicts-text']);
+    expect(report.errors[0]?.source).toBe('panais');
+  });
+});
+
+describe('checkFaithfulness on a note written with typographic characters', () => {
+  it('compares the note with its source line after normalising both sides', () => {
+    const html = [
+      '<strong>Ingrédients :</strong>',
+      '- 2\u00a0g de sumac (d’Iran, moulu\u202fgros)',
+      '- 83 g de panais',
+      'Râpez les panais puis saupoudrez-les de sumac.',
+    ].join('\n');
+    const draft = draftOf(html);
+    expect(draft.gram).toContain("(d'Iran, moulu gros)");
+    expect(ingredientErrors(check(html, draft))).toEqual([]);
+  });
+});
+
+describe('checkFaithfulness on two ingredient groups', () => {
+  const html = [
+    '<strong>Pour la crème au fenugrec :</strong>',
+    '- 170 g de tahini',
+    '- 3 g de fenugrec',
+    'Fouettez le tahini avec le fenugrec.',
+    '<strong>Pour le crumble au sumac :</strong>',
+    '- 55 g de noisettes',
+    '- 2 g de sumac',
+    'Concassez les noisettes, puis ajoutez le sumac.',
+  ].join('\n');
+  const draft = draftOf(html);
+
+  it('keeps each group in its own section with its own steps', () => {
+    expect(draft.gram).toContain('## crème au fenugrec');
+    expect(draft.gram).toContain('## crumble au sumac');
+    expect(ingredientErrors(check(html, draft))).toEqual([]);
+  });
+
+  it('reports group-split when a group ingredient is used in another section', () => {
+    let gram = replaceOnce(draft.gram, 'avec le @fenugrec{3 g}', 'avec le fenugrec');
+    gram = replaceOnce(gram, 'ajoutez le @sumac{2 g}', 'ajoutez le @sumac{2 g} et le @fenugrec{3 g}');
+    const report = check(html, draft, { gram });
+    expect(codes(report)).toEqual(['group-split']);
+    expect(report.errors[0]?.source).toBe('Pour la crème au fenugrec :');
+  });
+
+  it('reports groups-merged when two groups share one section', () => {
+    const report = check(html, draft, { gram: replaceOnce(draft.gram, '## crumble au sumac\n\n', '') });
+    expect(codes(report)).toEqual(['groups-merged']);
+  });
+
+  it('reports group-without-steps when a group only sits on a declaration line', () => {
+    let gram = replaceOnce(draft.gram, 'Fouettez le @tahini{170 g} avec le @fenugrec{3 g}.', 'Fouettez le tahini avec le fenugrec.');
+    gram = replaceOnce(gram, '## crème au fenugrec\n\n', '## crème au fenugrec\n\n@tahini{170 g}, @fenugrec{3 g}\n\n');
+    const report = check(html, draft, { gram });
+    expect(ingredientErrors(report)).toEqual([{ code: 'group-without-steps', source: 'Pour la crème au fenugrec :' }]);
+  });
+});
+
+describe('aliasRelated', () => {
+  it('accepts an alias made of words of the ingredient name', () => {
+    expect(aliasRelated('beurre', 'beurre doux', fr)).toBe(true);
+    expect(aliasRelated('Salez', 'sel', fr)).toBe(true);
+  });
+
+  it('rejects an alias adding a word the name does not hold, as the source rule does', () => {
+    // Every alias word must be a word of the name: "doux" is not a word of "beurre".
+    expect(aliasRelated('beurre doux', 'beurre', fr)).toBe(false);
+  });
+
+  it('rejects an alias naming another ingredient', () => {
+    expect(aliasRelated('sucre', 'farine', fr)).toBe(false);
+  });
+});
+
+describe('markdownToText', () => {
+  it('strips images, links and emphasis', () => {
+    expect(markdownToText('![Un bol fumant](images/bol.jpg) Voir *vite* [ce grimoire](https://example.test/x/) **ici**')).toBe(
+      ' Voir vite ce grimoire ici',
+    );
+  });
+
+  it('unescapes the Markdown characters and HTML entities the generator escapes', () => {
+    expect(markdownToText('Tamis \\[n°3\\] \\*fin\\* \\_large\\_ \\(ou\\) \\`x\\` \\! \\\\ &lt;b&gt; &amp;')).toBe(
+      'Tamis [n°3] *fin* _large_ (ou) `x` ! \\ <b> &',
+    );
+  });
+});

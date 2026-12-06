@@ -1,0 +1,465 @@
+/**
+ * Faithfulness check: compares a Gram draft and its article with the source post, and lists
+ * every difference the review does not declare. A syntactically valid recipe is not a
+ * faithful one: the toolchain status and the faithfulness errors stay distinct.
+ *
+ * Every source-vs-Gram or source-vs-article comparison goes through `normalizeTypography` on
+ * both sides. Language-dependent reading goes through the `LanguagePack`; messages stay in
+ * English. Reads of Gram's compiled model go through `compiled.ts`.
+ */
+import { slugify } from '@gram-lang/kitchen';
+
+import type { SegmentedPost } from '../extract/segment.js';
+import { segmentPost } from '../extract/segment.js';
+import type { ImageResolver } from '../gram/generate.js';
+import type { Compiled } from '../gram/toolchain.js';
+import { runToolchain } from '../gram/toolchain.js';
+import { htmlToLines } from '../html/lines.js';
+import type { LanguagePack } from '../language/types.js';
+import type { ConversionReview } from '../review/review.js';
+import { withinOneEdit } from '../text/edit-distance.js';
+import { normalizeTypography } from '../text/typography.js';
+import type { CompiledAmount } from './compiled.js';
+import { compiledAmount, ingredientName, ingredientToken, plainText, rawIngredientName, stepsOf } from './compiled.js';
+
+export type FaithfulnessErrorCode =
+  | 'gram-parse-error'
+  | 'gram-not-formatted'
+  | 'gram-warning'
+  | 'ingredient-missing'
+  | 'ingredient-mismatch'
+  | 'ingredient-added'
+  | 'group-split'
+  | 'groups-merged'
+  | 'step-moved-undeclared'
+  | 'line-missing'
+  | 'step-interpreted'
+  | 'text-added'
+  | 'image-missing'
+  | 'yield-missing'
+  | 'link-missing'
+  | 'note-not-in-source'
+  | 'alias-unrelated'
+  | 'quantity-contradicts-text'
+  | 'group-without-steps'
+  | 'timer-back-reference'
+  | 'timer-rate';
+
+export interface FaithfulnessError {
+  code: FaithfulnessErrorCode;
+  source?: string;
+  detail?: string;
+}
+
+export type LineLocation = 'gram' | 'article' | 'frontmatter' | 'interpreted' | 'dropped';
+
+export interface FaithfulnessReport {
+  errors: FaithfulnessError[];
+  toolchain: { parsed: boolean; formatted: boolean; warnings: { code: string; message: string }[] };
+  ingredients: { source: number; matched: number; reinterpreted: number };
+  lines: { role: 'intro' | 'heading' | 'step'; text: string; location: LineLocation | null }[];
+  images: { src: string; found: boolean }[];
+  rewritesApplied: Record<string, number>;
+}
+
+export interface FaithfulnessInput {
+  sourceHtml: string;
+  gramSource: string;
+  articleMarkdown: string;
+  review: ConversionReview;
+}
+
+export interface FaithfulnessOptions {
+  pack: LanguagePack;
+  /** The image resolver the draft was generated with. */
+  resolveImage: ImageResolver;
+}
+
+/**
+ * One left-to-right pass over the Markdown the generator writes: a backslash escape, an entity
+ * it encodes, an image (alt may hold escapes), a link (its label may hold an image), or an
+ * emphasis mark. Escapes are read first, so an escaped `[` or `*` is never syntax.
+ */
+const MARKDOWN_TOKEN =
+  /\\([\\[\]()*_`!])|&(lt|gt|amp);|!\[(?:\\.|[^\]\\])*\]\([^)]*\)|\[((?:!\[(?:\\.|[^\]\\])*\]\([^)]*\)|\\.|[^\]\\])*)\]\([^)]*\)|[*_]/g;
+const ENTITIES: Readonly<Record<string, string>> = { lt: '<', gt: '>', amp: '&' };
+
+/**
+ * Visible text of the Markdown subset the generator writes: images go, links keep their label,
+ * emphasis marks go, and the source text the generator escaped (backslash escapes, `&lt;`,
+ * `&gt;`, `&amp;`) reads as written.
+ */
+export function markdownToText(md: string): string {
+  return md.replace(MARKDOWN_TOKEN, (match, escaped?: string, entity?: string, label?: string) => {
+    if (escaped !== undefined) return escaped;
+    if (entity !== undefined) return ENTITIES[entity] ?? match;
+    if (label !== undefined) return markdownToText(label);
+    return '';
+  });
+}
+
+/** Whitespace-insensitive, typography-normalised form used for every text comparison. */
+const squash = (s: string) => normalizeTypography(s).replace(/\s+/g, '');
+
+/**
+ * Whether an alias only uses words of its ingredient name. Every content word of the alias
+ * must match a word of the name once both are stemmed, allowing one edit between stems of 3+
+ * letters. So plurals, imperatives and reordered or shortened names pass, while another
+ * ingredient word or a number does not.
+ */
+export function aliasRelated(alias: string, name: string, pack: LanguagePack): boolean {
+  const names = pack.contentWords(name).map((w) => pack.stem(w));
+  return pack
+    .contentWords(alias)
+    .map((w) => pack.stem(w))
+    .every((a) => names.some((n) => a === n || (a.length >= 3 && n.length >= 3 && withinOneEdit(a, n))));
+}
+
+interface CompiledUsage {
+  id: string;
+  qty: unknown;
+  unit: string | null;
+  note: string | null;
+  section: number;
+  /** The text token right before the mention in its step ("" after another token). */
+  before: string;
+  /** The step holds only ingredient mentions and separators (a generated declaration line). */
+  declaration: boolean;
+  /** The text shown for the mention: its alias, or the ingredient name. */
+  name: string;
+}
+
+/** Raw ingredient usages in reading order; references (`@&`) only when asked for. */
+function ingredientUsages(compiled: Compiled, pack: LanguagePack, withReferences = false): CompiledUsage[] {
+  const usages: CompiledUsage[] = [];
+  compiled.sections.forEach((section, sectionIndex) => {
+    const steps = stepsOf(section);
+    steps.forEach((step, stepIndex) => {
+      // A declaration line right before a step naming the whole list above is that step's
+      // ingredient list, not a group whose steps went elsewhere.
+      const next = steps[stepIndex + 1];
+      const listedForNext = next !== undefined && pack.vocabulary.wholeList.test(plainText(next));
+      const declaration =
+        !listedForNext && step.content.every((t) => (typeof t === 'string' ? /^[\s,]*$/.test(t) : ingredientToken(t) !== null));
+      let before = '';
+      for (const t of step.content) {
+        if (typeof t === 'string') {
+          before = t;
+          continue;
+        }
+        const previous = before;
+        before = '';
+        const u = ingredientToken(t);
+        if (!u) continue;
+        const name = rawIngredientName(compiled, u.id);
+        if (name === null) continue;
+        if (!withReferences && u.reference) continue;
+        usages.push({
+          id: u.id,
+          qty: u.qty,
+          unit: u.unit,
+          note: u.note,
+          section: sectionIndex,
+          before: previous,
+          declaration,
+          name: u.alias ?? name,
+        });
+      }
+    });
+  });
+  return usages;
+}
+
+type Amount = { min: number; max: number } | null;
+type Quantity = { amount: string | null; unit: string | null };
+
+function sourceAmount(amount: string | null, pack: LanguagePack): Amount {
+  if (amount === null) return null;
+  const [a, b] = amount.split('-');
+  const min = pack.parseNumber(a ?? '');
+  return { min, max: b ? pack.parseNumber(b) : min };
+}
+
+const sameAmount = (a: Amount, b: CompiledAmount) =>
+  b !== 'text' && (a === null ? b === null : b !== null && Math.abs(a.min - b.min) < 1e-9 && Math.abs(a.max - b.max) < 1e-9);
+
+const unitKey = (u: string | null) => normalizeTypography(u ?? '').trim().toLowerCase();
+const sameUnit = (a: string | null, b: string | null) => unitKey(a) === unitKey(b);
+
+/**
+ * For a source line holding a second quantity after "+", the quantities the line's ids do not
+ * account for. The usages of those ids, definitions and references alike, are totalled per id
+ * and unit; each source quantity must equal a different total, so one usage never accounts for
+ * two quantities, and a quantity may be split over several usages (one in a dough, one by
+ * reference for a glaze). Usages of an id shared with another source line count too.
+ */
+function uncoveredPlusQuantities(quantities: Quantity[], ids: string[], usages: CompiledUsage[], pack: LanguagePack): Quantity[] {
+  const byIdAndUnit = new Map<string, { unit: string | null; amount: CompiledAmount }>();
+  for (const u of usages) {
+    if (!ids.includes(u.id)) continue;
+    const key = JSON.stringify([u.id, unitKey(u.unit)]);
+    const amount = compiledAmount(u.qty);
+    const total = byIdAndUnit.get(key);
+    if (total === undefined) byIdAndUnit.set(key, { unit: u.unit, amount });
+    else if (total.amount !== 'text' && amount !== 'text') {
+      // A usage without an amount adds nothing; a text amount cannot be totalled.
+      const [a, b] = [total.amount ?? { min: 0, max: 0 }, amount ?? { min: 0, max: 0 }];
+      total.amount = { min: a.min + b.min, max: a.max + b.max };
+    } else total.amount = 'text';
+  }
+  const totals = [...byIdAndUnit.values()];
+  return quantities.filter((q) => {
+    const expected = sourceAmount(q.amount, pack);
+    const i = totals.findIndex((t) => sameUnit(q.unit, t.unit) && sameAmount(expected, t.amount));
+    if (i < 0) return true;
+    totals.splice(i, 1);
+    return false;
+  });
+}
+
+/**
+ * For each source group, the one compiled section titled after its heading, compared as slugs
+ * (case and accents aside); null with a single group, without a heading, with an empty title,
+ * or when no section or several bear the title.
+ */
+function homeSections(groups: SegmentedPost['groups'], compiled: Compiled | null, pack: LanguagePack): (number | null)[] {
+  if (!compiled || groups.length < 2) return groups.map(() => null);
+  const titles = compiled.sections.map((s) => slugify(normalizeTypography(s.title ?? '')));
+  return groups.map((g) => {
+    const title = g.heading ? slugify(pack.sectionTitle(g.heading.text)) : '';
+    if (!title) return null;
+    const matches = titles.flatMap((t, i) => (t === title ? [i] : []));
+    return matches.length === 1 ? (matches[0] ?? null) : null;
+  });
+}
+
+/** What every check reads: the input, the toolchain result and the segmented source. */
+interface CheckContext {
+  input: FaithfulnessInput;
+  pack: LanguagePack;
+  resolveImage: ImageResolver;
+  compiled: Compiled | null;
+  seg: SegmentedPost;
+  errors: FaithfulnessError[];
+}
+
+/** The official toolchain: parse error, formatting and unaccepted diagnostics. */
+function checkToolchain(input: FaithfulnessInput, errors: FaithfulnessError[]) {
+  const tc = runToolchain(input.gramSource);
+  if (tc.parseError) errors.push({ code: 'gram-parse-error', detail: tc.parseError });
+  if (!tc.formatted) errors.push({ code: 'gram-not-formatted' });
+  const accepted = new Set(input.review.acceptedWarnings.map((w) => w.code));
+  for (const w of tc.warnings) {
+    if (!accepted.has(w.code)) errors.push({ code: 'gram-warning', detail: `${w.code}: ${w.message}` });
+  }
+  return tc;
+}
+
+/**
+ * Ingredients: each list line paired with its usages, its groups kept apart, the quantities
+ * stated in the step text, the usages no line accounts for, and the aliases.
+ */
+function checkIngredients(ctx: CheckContext): FaithfulnessReport['ingredients'] {
+  const { input, pack, compiled, seg, errors } = ctx;
+  const { review } = input;
+  // Each line keeps its own group: two groups may hold the same line text.
+  const ingredientLines = seg.groups.flatMap((g, group) => g.ingredients.map((l) => ({ raw: l.text, group })));
+  const sectionsByGroup = seg.groups.map(() => new Set<number>());
+  /** Groups with at least one ingredient named in a step rather than on a declaration line. */
+  const groupsInSteps = new Set<number>();
+
+  const remaining = compiled ? ingredientUsages(compiled, pack) : [];
+  const allUsages = compiled ? ingredientUsages(compiled, pack, true) : [];
+  // Two groups may list the same ingredient (the flour of a cake and of its crumble), and the
+  // source may cook the second listed group first: a list line takes its usage from the
+  // section titled after its group (the pack's `sectionTitle` of its heading), then from a
+  // section no other group is titled after, then anywhere, each in reading order. A single
+  // group, a group without a heading, or a title borne by no section or by several, has no
+  // home section: its lines skip the first tier, so a recipe without any matching title pairs
+  // in reading order.
+  //
+  // Within that order, list lines of one group sharing an id take the usage whose step text
+  // states their quantity, compared with the list line, never with the usage; a line no step
+  // text states takes the first usage whose text states no other pending line's quantity,
+  // then the first usage. Quantities swapped between mentions whose texts state them so fail
+  // as `ingredient-mismatch`.
+  const homeOf = homeSections(seg.groups, compiled, pack);
+  const homes = new Set(homeOf.filter((s) => s !== null));
+  const listLines = ingredientLines.map(({ raw, group }) => {
+    const parsed = pack.parseIngredientLine(raw);
+    const override = review.ingredientQuantities[raw];
+    const mapped = review.ingredientIds[raw];
+    const ids = mapped === undefined ? [slugify(parsed.name)] : Array.isArray(mapped) ? mapped : [mapped];
+    // A "+" line is checked as a whole: it states no single quantity to pair on.
+    const stated: Quantity = override ?? (parsed.plus.length ? { amount: null, unit: null } : parsed);
+    return { raw, group, parsed, override, ids, stated };
+  });
+  const pick = (id: string, line: number) => {
+    const { group, stated } = listLines[line] ?? { group: -1, stated: { amount: null, unit: null } };
+    const claims = listLines
+      .slice(line + 1)
+      .filter((l) => l.group === group && l.ids.includes(id))
+      .map((l) => l.stated);
+    const states = (u: CompiledUsage, q: Quantity) => pack.statesQuantity(u.before, q.amount, q.unit);
+    const home = homeOf[group] ?? null;
+    const tiers: ((u: CompiledUsage) => boolean)[] = [
+      ...(home === null ? [] : [(u: CompiledUsage) => u.section === home]),
+      (u) => !homes.has(u.section),
+      () => true,
+    ];
+    for (const ok of tiers) {
+      const found = remaining.flatMap((u, i) => (u.id === id && ok(u) ? [i] : []));
+      if (!found.length) continue;
+      const at = (keep: (u: CompiledUsage) => boolean) => found.find((i) => keep(remaining[i] as CompiledUsage));
+      return at((u) => states(u, stated)) ?? at((u) => !claims.some((q) => states(u, q))) ?? (found[0] as number);
+    }
+    return -1;
+  };
+
+  let matched = 0;
+  let reinterpreted = 0;
+  for (const [line, { raw, group, parsed, override, ids }] of listLines.entries()) {
+    if (override) reinterpreted++;
+    const expectedAmount = sourceAmount(override ? override.amount : parsed.amount, pack);
+    const expectedUnit = override ? override.unit : parsed.unit;
+    let ok = true;
+    const plusLine = parsed.plus.length > 0;
+    for (const id of ids) {
+      const idx = pick(id, line);
+      if (idx < 0) {
+        errors.push({ code: 'ingredient-missing', source: raw, detail: id });
+        ok = false;
+        continue;
+      }
+      const [usage] = remaining.splice(idx, 1);
+      if (usage) {
+        sectionsByGroup[group]?.add(usage.section);
+        if (!usage.declaration) groupsInSteps.add(group);
+      }
+      // A preparation note repeats words of its source line, or is declared.
+      const declaredNote = review.ingredientNotes[raw]?.note;
+      if (
+        usage?.note &&
+        !squash(raw).includes(squash(usage.note)) &&
+        (declaredNote === undefined || squash(declaredNote) !== squash(usage.note))
+      ) {
+        errors.push({ code: 'note-not-in-source', source: raw, detail: usage.note });
+      }
+      // A "+" line is checked as a whole below, unless the review declared its quantity.
+      if (plusLine && !override) continue;
+      // A line listing several bare ingredients has no quantity.
+      if (usage && !(sameAmount(expectedAmount, compiledAmount(usage.qty)) && sameUnit(expectedUnit, usage.unit))) {
+        errors.push({
+          code: 'ingredient-mismatch',
+          source: raw,
+          detail: `${id}: expected ${JSON.stringify([parsed.amount, expectedUnit])}, got ${JSON.stringify([usage.qty, usage.unit])}`,
+        });
+        ok = false;
+      }
+    }
+    if (plusLine && ids.every((id) => allUsages.some((u) => u.id === id))) {
+      const quantities = [{ amount: parsed.amount, unit: parsed.unit }, ...parsed.plus];
+      for (const q of uncoveredPlusQuantities(quantities, ids, allUsages, pack)) {
+        errors.push({
+          code: 'ingredient-mismatch',
+          source: raw,
+          detail: `${ids.join(', ')}: no usage or total of usages holds ${JSON.stringify([q.amount, q.unit])}`,
+        });
+        ok = false;
+      }
+    }
+    if (ok) matched++;
+  }
+
+  // Each source ingredient group must stay together, in a section of its own.
+  sectionsByGroup.forEach((sections, i) => {
+    if (sections.size > 1) {
+      errors.push({ code: 'group-split', source: seg.groups[i]?.heading?.text ?? `group ${i + 1}`, detail: `sections ${[...sections].join(', ')}` });
+    }
+  });
+  if (seg.groups.length > 1) {
+    const used = sectionsByGroup.flatMap((s) => (s.size === 1 ? [...s] : []));
+    if (new Set(used).size < used.length) errors.push({ code: 'groups-merged', detail: `sections ${used.join(', ')}` });
+    // A group whose ingredients all sit on a declaration line lost its steps to another
+    // section, and its quantities may sit on another group's mentions there. A group no source
+    // instruction follows (a decoration list, the last group of a post) had none to lose.
+    sectionsByGroup.forEach((sections, i) => {
+      const stepsFollow = seg.groups.slice(i).some((g) => g.body.length > 0);
+      if (sections.size > 0 && !groupsInSteps.has(i) && stepsFollow) {
+        errors.push({ code: 'group-without-steps', source: seg.groups[i]?.heading?.text ?? `group ${i + 1}` });
+      }
+    });
+  }
+
+  // A quantity must not contradict the one the step text states right before its mention. The
+  // text may use part of it (half the butter now, the rest later), so only a larger amount, or
+  // another unit, contradicts. A bare number before a measured mention counts something else
+  // (two sugars of 80 g in all). An indefinite article with a unit before a counted mention
+  // takes a measure of one item (a spoonful of one can).
+  for (const u of allUsages) {
+    const stated = pack.quantityBefore(u.before);
+    const amount = compiledAmount(u.qty);
+    if (!stated || amount === null || (stated.unit === null && u.unit !== null)) continue;
+    if (stated.article && u.unit === null) continue;
+    const said = sourceAmount(stated.amount, pack);
+    const contradicts =
+      (stated.unit !== null && !pack.sameUnitWord(stated.unit, u.unit)) || (said !== null && (amount === 'text' || said.max > amount.max + 1e-9));
+    if (contradicts) {
+      errors.push({
+        code: 'quantity-contradicts-text',
+        source: u.name,
+        detail: `${u.id}: text says "${stated.text}", got ${JSON.stringify([u.qty, u.unit])}`,
+      });
+    }
+  }
+
+  const extras = new Set(review.extraIngredients.map((e) => e.id));
+  for (const u of remaining) {
+    // A declared extra comes from the instruction text, so it may not carry an amount.
+    if (extras.has(u.id) && compiledAmount(u.qty) === null) continue;
+    errors.push({ code: 'ingredient-added', detail: u.id });
+  }
+
+  // An alias showing another word than its ingredient's needs the mapping declared.
+  const declaredIds = new Set(Object.values(review.ingredientIds).flat());
+  for (const section of compiled?.sections ?? []) {
+    for (const step of stepsOf(section)) {
+      for (const t of step.content) {
+        const u = ingredientToken(t);
+        if (!u || u.alias === null || !compiled) continue;
+        const name = ingredientName(compiled, u.id);
+        if (name === null || declaredIds.has(u.id) || aliasRelated(u.alias, name, pack)) continue;
+        errors.push({ code: 'alias-unrelated', source: u.alias, detail: u.id });
+      }
+    }
+  }
+
+  return { source: ingredientLines.length, matched, reinterpreted };
+}
+
+/**
+ * Checks a Gram draft and its article against the source post. Checks run in a fixed order and
+ * append to one error list; each later check (timers, lines, yields, images, links) reads the
+ * same `CheckContext` and fills its own report fields.
+ */
+export function checkFaithfulness(input: FaithfulnessInput, options: FaithfulnessOptions): FaithfulnessReport {
+  const errors: FaithfulnessError[] = [];
+  const tc = checkToolchain(input, errors);
+  const ctx: CheckContext = {
+    input,
+    pack: options.pack,
+    resolveImage: options.resolveImage,
+    compiled: tc.compiled,
+    seg: segmentPost(htmlToLines(input.sourceHtml), options.pack),
+    errors,
+  };
+  const ingredients = checkIngredients(ctx);
+  return {
+    errors,
+    toolchain: { parsed: tc.compiled !== null, formatted: tc.formatted, warnings: tc.warnings },
+    ingredients,
+    lines: [],
+    images: [],
+    rewritesApplied: {},
+  };
+}
