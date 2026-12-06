@@ -3,7 +3,14 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import { parseWxr } from '../../../src/wxr/parse.js';
-import { DEFAULT_META_ALLOW_LIST, REDACTED_EMAIL, redactEmails, toPublishable } from '../../../src/wxr/privacy.js';
+import { decodeHtmlEntities } from '../../../src/wxr/entities.js';
+import {
+  DEFAULT_META_ALLOW_LIST,
+  REDACTED_EMAIL,
+  redactEmails,
+  redactHtmlEmails,
+  toPublishable,
+} from '../../../src/wxr/privacy.js';
 import type { WxrComment, WxrDocument } from '../../../src/wxr/types.js';
 import { countEmailLike } from '../../support/leaks.js';
 
@@ -265,6 +272,28 @@ describe('toPublishable', () => {
     expect(JSON.stringify(raw)).toBe(before);
   });
 
+  it('redacts addresses written with HTML entities from the content and the excerpt', () => {
+    const doc = parseWxr(minimal);
+    const [first, ...rest] = doc.items;
+    if (!first) throw new Error('fixture has no item');
+    const raw: WxrDocument = {
+      ...doc,
+      items: [
+        {
+          ...first,
+          contentHtml: '<p><a href="&#109;ailto:cook&#64;example.test">us</a> or cook&commat;example.test</p>',
+          excerptHtml: 'Questions: help&#x40;example&#46;test',
+        },
+        ...rest,
+      ],
+    };
+    const item = itemOf(toPublishable(raw), first.id);
+
+    expect(item.contentHtml).toBe(`<p><a>us</a> or ${REDACTED_EMAIL}</p>`);
+    expect(item.excerptHtml).toBe(`Questions: ${REDACTED_EMAIL}`);
+    expect(item.redactedEmails).toBe(3);
+  });
+
   it('counts no redaction on an item without an address', () => {
     const view = toPublishable(parseWxr(minimal));
     expect(view.items.map((i) => i.redactedEmails)).toEqual(view.items.map(() => 0));
@@ -331,5 +360,77 @@ describe('redactEmails', () => {
   it('keeps links that are not mailto', () => {
     const html = '<a href="https://example.test/contact/">contact</a>';
     expect(redactEmails(html)).toEqual({ text: html, count: 0 });
+  });
+});
+
+describe('redactHtmlEmails', () => {
+  /** Hand-written HTML whose addresses only appear once entities are decoded. */
+  const ENCODED = [
+    '<p>Write to cook&#64;example&#46;test.</p>',
+    '<p>Write to cook&#x40;example.test or COOK&#X40;EXAMPLE.TEST</p>',
+    '<p>Write to cook&commat;example&period;test</p>',
+    '<p>&#99;&#111;&#111;&#107;&#64;&#101;xample.test</p>',
+    '<a href="&#109;ailto:cook&#64;example.test">us</a>',
+    '<a href="&#x6d;&#x61;ilto:us">us</a>',
+    '<img src="cake.jpg" alt="by cook&#64;example.test" title="cook&commat;example.test">',
+    '<textarea>cook&#64;example.test</textarea>',
+  ];
+  const PLAIN = [
+    '<p>Caf&eacute; &amp; <b>th&eacute;</b>&nbsp;&mdash; 120&#8239;g</p>',
+    '<img src="photo&#64;2x.jpg" alt="photo&#64;2x.jpg">photo&commat;3x.png',
+    '<a href="https://example.test/?a=1&amp;b=2">x</a><!-- c --><br/>',
+    '<p>Unclosed <b>tag & stray < sign',
+  ];
+
+  it.each([...ENCODED, ...PLAIN])('leaves no address once %j is decoded', (input) => {
+    const { text } = redactHtmlEmails(input);
+    expect(countEmailLike(decodeHtmlEntities(text))).toBe(0);
+    expect(text).not.toMatch(/mailto/i);
+  });
+
+  it.each(PLAIN)('leaves %j byte-identical', (input) => {
+    expect(redactHtmlEmails(input)).toEqual({ text: input, count: 0 });
+  });
+
+  it('redacts decimal, hex and named entity forms of @ and .', () => {
+    expect(redactHtmlEmails('<p>Write to cook&#64;example&#46;test.</p>')).toEqual({
+      text: `<p>Write to ${REDACTED_EMAIL}.</p>`,
+      count: 1,
+    });
+    expect(redactHtmlEmails('<p>cook&#x40;example.test</p>')).toEqual({ text: `<p>${REDACTED_EMAIL}</p>`, count: 1 });
+    expect(redactHtmlEmails('<p>cook&commat;example&period;test</p>')).toEqual({
+      text: `<p>${REDACTED_EMAIL}</p>`,
+      count: 1,
+    });
+  });
+
+  it('drops an entity-encoded mailto href, counting its address', () => {
+    expect(redactHtmlEmails('<a class="x" href="&#109;ailto:cook&#64;example.test">us</a>')).toEqual({
+      text: '<a class="x">us</a>',
+      count: 1,
+    });
+  });
+
+  it('redacts an entity-encoded address in an attribute value', () => {
+    expect(redactHtmlEmails('<img src="cake.jpg" alt="by cook&#64;example.test">')).toEqual({
+      text: `<img src="cake.jpg" alt="by ${REDACTED_EMAIL}">`,
+      count: 1,
+    });
+  });
+
+  it('leaves a media name that only looks like an address', () => {
+    const html = '<img src="photo&#64;2x.jpg"> photo&#64;2x.jpg';
+    expect(redactHtmlEmails(html)).toEqual({ text: html, count: 0 });
+  });
+
+  it('behaves like redactEmails on HTML without entities', () => {
+    for (const input of [
+      '<p>Booking: <strong>book@example.test</strong></p>',
+      '<a href="mailto:cook@example.test?subject=Hi">cook@example.test</a>',
+      "<a class='x' HREF='MailTo:cook@example.test'>us</a>",
+      '<img src="https://example.test/wp-content/uploads/2024/05/tart@2x.jpg" alt="A tart">',
+    ]) {
+      expect(redactHtmlEmails(input)).toEqual(redactEmails(input));
+    }
   });
 });

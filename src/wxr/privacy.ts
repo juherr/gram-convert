@@ -1,5 +1,8 @@
 import { createHmac } from 'node:crypto';
 
+import { parseFragment } from 'parse5';
+import type { DefaultTreeAdapterTypes } from 'parse5';
+
 import type { WxrCategory, WxrDocument, WxrItem, WxrSite, WxrTag, WxrTermRef } from './types.js';
 
 /**
@@ -86,7 +89,8 @@ export interface PublishableItem {
   /**
    * E-mail addresses replaced by `REDACTED_EMAIL` in the item's text fields (title, content,
    * excerpt, allow-listed meta values, term names), counted per occurrence, `mailto:` targets
-   * included. The addresses themselves never leave the raw view.
+   * included, and in the HTML fields those written with entities (`cook&#64;example.test`).
+   * The addresses themselves never leave the raw view.
    */
   redactedEmails: number;
 }
@@ -115,6 +119,74 @@ export function redactEmails(text: string): { text: string; count: number } {
   const redacted = redactAddresses(withoutMailto);
   return { text: redacted.text, count: count + redacted.count };
 }
+
+/**
+ * `redactEmails` for an HTML field, extended to addresses that only appear once entities are
+ * decoded (`cook&#64;example.test`, `&#109;ailto:`), as the generator's HTML parser will decode
+ * them. After the raw pass, the HTML is parsed with source locations: a text node or attribute
+ * whose decoded value still holds an address is rewritten from its decoded value, and a `mailto:`
+ * href is removed. Everything else is left byte-identical.
+ */
+export function redactHtmlEmails(html: string): { text: string; count: number } {
+  const raw = redactEmails(html);
+  let count = raw.count;
+  const source = raw.text;
+  const edits: Edit[] = [];
+  const visit = (node: DefaultTreeAdapterTypes.Node): void => {
+    if (node.nodeName === '#text') {
+      const text = node as DefaultTreeAdapterTypes.TextNode;
+      const location = text.sourceCodeLocation;
+      const redacted = redactAddresses(text.value);
+      if (location && redacted.count > 0) {
+        count += redacted.count;
+        edits.push({ start: location.startOffset, end: location.endOffset, text: escapeText(redacted.text) });
+      }
+    }
+    if ('attrs' in node) {
+      const locations = node.sourceCodeLocation?.attrs;
+      for (const attr of node.attrs) {
+        const location = locations?.[attr.name];
+        if (!location) continue;
+        if (attr.name === 'href' && /^\s*mailto:/i.test(attr.value)) {
+          count += redactAddresses(attr.value).count;
+          let start = location.startOffset;
+          while (start > 0 && /\s/.test(source[start - 1] ?? '')) start -= 1;
+          edits.push({ start, end: location.endOffset, text: '' });
+          continue;
+        }
+        const redacted = redactAddresses(attr.value);
+        if (redacted.count === 0) continue;
+        count += redacted.count;
+        edits.push({
+          start: location.startOffset,
+          end: location.endOffset,
+          text: `${attr.name}="${escapeAttribute(redacted.text)}"`,
+        });
+      }
+    }
+    if ('content' in node) visit(node.content);
+    if ('childNodes' in node) node.childNodes.forEach(visit);
+  };
+  visit(parseFragment(source, { sourceCodeLocationInfo: true }));
+  if (edits.length === 0) return { text: source, count };
+  let text = source;
+  for (const edit of edits.sort((a, b) => b.start - a.start)) {
+    text = text.slice(0, edit.start) + edit.text + text.slice(edit.end);
+  }
+  return { text, count };
+}
+
+interface Edit {
+  start: number;
+  end: number;
+  text: string;
+}
+
+const escapeText = (value: string): string =>
+  value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/ /g, '&nbsp;');
+
+const escapeAttribute = (value: string): string =>
+  value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/ /g, '&nbsp;');
 
 function redactAddresses(text: string): { text: string; count: number } {
   let count = 0;
@@ -172,6 +244,11 @@ function toPublishableItem(
     redactedEmails += result.count;
     return result.text;
   };
+  const redactHtml = (html: string): string => {
+    const result = redactHtmlEmails(html);
+    redactedEmails += result.count;
+    return result.text;
+  };
   const termRef = (ref: WxrTermRef): WxrTermRef => ({ slug: ref.slug, name: redact(ref.name) });
 
   const meta: Record<string, string[]> = {};
@@ -198,8 +275,8 @@ function toPublishableItem(
     parentId: item.parentId,
     menuOrder: item.menuOrder,
     passwordProtected: item.postPassword !== '',
-    contentHtml: redact(item.contentHtml),
-    excerptHtml: redact(item.excerptHtml),
+    contentHtml: redactHtml(item.contentHtml),
+    excerptHtml: redactHtml(item.excerptHtml),
     categories: item.categories.map(termRef),
     tags: item.tags.map(termRef),
     otherTerms,
