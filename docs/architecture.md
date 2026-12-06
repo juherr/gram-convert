@@ -27,8 +27,11 @@ The intent is hexagonal:
   - WXR (reading the WordPress export);
   - filesystem (media, output corpus, originals);
   - language pack (language-specific parsing of quantities, ingredients, durations);
-  - site conventions (category and permalink rules today; user-agent, excluded slugs and output
-    layout with the CLI).
+  - site conventions (categories, permalink, user-agent, excluded slugs, output layout);
+  - CLI (`src/cli/`): arguments, config file, and the filesystem and HTTP adapters of `migrate`.
+
+The core (everything outside `src/cli/`) never imports `node:fs`: reading the existing corpus,
+copying or fetching media and writing files are adapters passed to it.
 
 Nothing specific to one blog lives in the core: it comes in through the language pack and the
 site conventions. Both ports are explicit arguments of the functions that need them; there is no
@@ -61,10 +64,16 @@ its language: its `LanguagePack`, the category slugs left out of the generated c
 (`uncategorized` by default) and the permalink a post should have (`/%postname%/` by default).
 `siteConventions(language, overrides)` fills in the WordPress defaults.
 
+It also holds the user-agent of downloads, the WordPress slugs left out of the corpus
+(`excludedSlugs`) and the output layout (the directory of each kind, of images and of reports).
+The CLI builds it from a JSON config file (`siteConfigFrom`, `src/site/config.ts`), which also
+names the site hosts whose images belong to the site (the export's host by default).
+
 Images are resolved through an `ImageResolver`, `(url) => string | null`, passed to
-`generateDraft` and `checkFaithfulness` rather than built from hosts and layout; the output
-writer will supply it from the media plan. User-agent, excluded slugs and output layout join the
-conventions with the CLI.
+`generateDraft` and `checkFaithfulness` rather than built from hosts and layout; `migrate`
+builds it from the media plan and the files actually acquired (`imageResolverFor`,
+`src/media/resolve.ts`): an image present in the corpus resolves to `images/<file>`, any other
+keeps its remote URL.
 
 ## Extraction and generation
 
@@ -114,6 +123,74 @@ not cover every field the check needs (quantity shapes, preparation notes, modif
 timers), so those reads go through casts gathered in `src/check/compiled.ts`: a Gram upgrade is
 checked in that one file.
 
+## Corpus
+
+`migrate` (`src/cli/migrate.ts`) plans, then applies:
+
+1. Parse the export, take its publishable view (`toPublishable`) and classify it
+   (`classifyItems`, `src/corpus/classify.ts`). Only published posts and pages without a password
+   reach the corpus; drafts, private, password-protected and excluded items are counted in the
+   report, with no title, slug or URL. A published post that segments into at least one
+   ingredient group is a recipe; any other published post is an article; a page is a page. A
+   draft the toolchain rejects is still written as a recipe, with its toolchain status reported
+   as failed. File names are `safeSlug` of the WordPress slug, one namespace per kind; a second
+   item with the same file slug gets `-<wp id>` and is listed in the report.
+2. Plan the media once per kind and acquire them (corpus, then `--media`, then `--download`);
+   image URLs resolve to the files actually present.
+3. Generate each item: the Gram draft, its editorial article and review for a recipe
+   (`generateDraft`), a Markdown document for an article or a page (`markdownDocument`), and the
+   WordPress provenance in the review file (`provenanceOf`). Documents carry astro-gram's
+   frontmatter keys, each written only when the source has the value.
+4. Run the official toolchain and the faithfulness check on each recipe.
+5. Plan the corpus (`planCorpus`, `src/corpus/plan.ts`, pure) against the previous manifest and
+   the hashes of the files on disk, then write it (`writeCorpus`, `src/cli/fs.ts`), followed by
+   `manifest.json`, `url-map.json` and the reports (`src/corpus/report.ts`). `--dry-run` stops
+   before writing and prints the plan.
+
+Layout, with the default directory names:
+
+```text
+<out>/
+  manifest.json
+  url-map.json              historical URL → corpus path, per WordPress id
+  recipes/<slug>.gram
+  recipes/<slug>.md         editorial article of the recipe, when it has content
+  recipes/<slug>.review.json
+  recipes/images/<file>
+  articles/<slug>.md
+  articles/images/<file>
+  pages/<slug>.md
+  pages/images/<file>
+  reports/migration.json
+  reports/migration.md
+```
+
+**Resume by content hashes.** The manifest (`src/corpus/manifest.ts`) records, per item, its
+WordPress id, kind, file slug, historical URL and the SHA-256 of each file as last generated,
+and the same for each media file. On a rerun the item is the unit of resume:
+
+- **kept (manual)**: a recorded file differs on disk (or was deleted). Nothing of the item is
+  rewritten; the faithfulness check reruns on the files read from disk, and an unreadable
+  `.review.json` is an error on that item, not a crash. The recorded hashes stay those of the
+  last generation.
+- **kept (unrecorded)**: a planned path exists on disk but the manifest does not record it; it
+  is never overwritten.
+- **new**, **updated**, **unchanged** otherwise; only files whose content changed are written.
+- `--regenerate <id|slug>` overrides both kept rules for the items it names.
+- An item of the manifest no longer in the export is reported **orphaned** and never deleted.
+- A `manifest.json` that does not parse, or has an invalid shape, stops the run (exit code 1)
+  before anything is written.
+
+The output is deterministic: no timestamps, export order, JSON indented by two spaces. A second
+run on the same input leaves every item `unchanged` and every file other than the reports
+byte-identical; the reports differ only by the statuses they record.
+
+**Exit codes** of `wp2gram`: 0 when the run completes, even with faithfulness errors (they are in
+the report), 1 on any input, config, manifest or write error, 2 on invalid usage.
+
+Published bodies are copied as published: the privacy rules below filter what the export holds
+around the content, not the text an author chose to publish.
+
 ## Privacy
 
 `parseWxr` returns the raw document (`WxrDocument`): unfiltered, it keeps author logins and
@@ -150,6 +227,10 @@ reaches it by accident.
 The acceptance test (`test/acceptance/real-export.test.ts`) checks the publishable view of a real
 export, item bodies and excerpts left aside: no e-mail-like string, no IPv4 or IPv6 address, no
 raw e-mail or IP of the export, and well-formed pseudonyms that match no commenter name.
+`test/acceptance/pilots.test.ts` runs `migrate` on that export into a temporary directory, with
+the pilot recipes named by `WP2GRAM_PILOTS`: each is a recipe with a clean toolchain and no
+faithfulness error, a second run is all `unchanged`, and no corpus file, bodies included, holds
+an e-mail-like string or an IP address.
 
 ## Layout
 
@@ -157,16 +238,17 @@ raw e-mail or IP of the export, and well-formed pseudonyms that match no comment
 src/
   wxr/        parse, entities, media, types, privacy
   html/       lines
-  language/   types (the LanguagePack port), fr/ (index, ingredient-line, grammar, vocabulary)
+  language/   types (the LanguagePack port), index (pack by code), fr/ (index, ingredient-line, grammar, vocabulary)
   text/       typography, edit-distance
-  site/       conventions (the SiteConventions port)
+  site/       conventions (the SiteConventions port), config (the JSON config file)
   extract/    segment, inventory
-  gram/       toolchain, step-text, annotate, generate
+  gram/       toolchain, step-text, annotate, generate, post-meta, frontmatter
   check/      faithfulness, compiled (reads of Gram's compiled model)
   review/     review
-  media/      plan, with host and output layout as parameters
+  media/      plan, resolve (image resolver, local references), acquire (the media sources)
+  corpus/     classify, markdown, provenance, manifest, plan (pure), report
   paths.ts    safe slugs
-  cli/        planned: inventory, then the conversion commands
+  cli/        main (wp2gram), inventory, migrate, fs and fetch adapters
 ```
 
 ## Provenance of the code

@@ -22,37 +22,49 @@ npm test                    # vitest: projects "unit" (test/unit) and "acceptanc
 npx vitest run --project unit
 npx vitest run test/unit/smoke.test.ts -t "part of the test name"   # a single test
 WP2GRAM_WXR=/path/to/export.xml npx vitest run --project acceptance  # opt-in, real export
+WP2GRAM_WXR=… WP2GRAM_PILOTS=slug-a,slug-b npx vitest run --project acceptance  # + pilot recipes
+npm run wp2gram -- inventory <export.xml> [--config <file>]
+npm run wp2gram -- migrate <export.xml> --out <dir> [--config <file>] [--media <dir>] [--download] [--dry-run] [--regenerate <id|slug>]...
 ```
 
-There is no linter or formatter configured. Development runs TypeScript directly through `tsx`;
-how the CLI is distributed (build step or not) is an open point of the roadmap.
+There is no linter or formatter configured. The CLI runs from source through `tsx` (no build
+step); `README.md` documents its options, exit codes and config file. `WP2GRAM_PILOTS` is never
+written to the repository, and the acceptance tests print counts and codes only.
 
 ## Architecture
 
 The target pipeline is in `docs/architecture.md`: WXR parsing and inventory, extraction by source
 priority, Gram generation, official validation, a faithfulness check, then the corpus and its
 reports. The modules of milestones M1 and M2, ported from an earlier, blog-specific migration tool
-and parameterised on the way in, are in place:
+and parameterised on the way in, and the corpus and CLI of M3 are in place:
 
 - `src/wxr/`: `parse` (WXR to the raw `WxrDocument`, refusing any DTD), `entities` (HTML entity
   decoding), `media` (media references of a post), `privacy` (`toPublishable`), `types`;
 - `src/html/lines.ts`: post HTML to `Line[]`;
-- `src/language/`: `types` (the `LanguagePack` port and its `LanguageVocabulary`) and `fr/`, the
+- `src/language/`: `types` (the `LanguagePack` port and its `LanguageVocabulary`), `index`
+  (`languagePack(code)`) and `fr/`, the
   French pack; no French word lives outside `src/language/fr/`;
 - `src/text/`: `typography` (`normalizeTypography`, applied on both sides of every source-vs-Gram
   comparison) and `edit-distance`;
-- `src/site/conventions.ts`: the `SiteConventions` port (language, ignored categories, permalink);
+- `src/site/`: `conventions` (the `SiteConventions` port: language, ignored categories,
+  permalink, user-agent, excluded slugs, output layout) and `config` (the JSON config file);
 - `src/extract/`: `segment` (post lines to intro and ingredient groups) and `inventory`;
 - `src/gram/`: `toolchain` (wrapper over the official parse, compile and format), `step-text`,
-  `annotate` (durations, temperatures, ingredient mentions) and `generate` (the deterministic
-  draft: Gram source, article, review);
+  `annotate` (durations, temperatures, ingredient mentions), `generate` (the deterministic
+  draft: Gram source, article, review), `post-meta` (`PostMeta` from a publishable item) and
+  `frontmatter`;
 - `src/check/`: `faithfulness` (the 21-code check of a draft against its source) and `compiled`
   (every cast read of Gram 1.6.2's compiled model);
 - `src/review/review.ts`: review data for a converted recipe;
-- `src/media/plan.ts`: the media plan, with site hosts, base URL and output layout as options;
-- `src/paths.ts`: safe slugs.
-
-The CLI (`src/cli/`) is still to come.
+- `src/media/`: `plan` (the media plan, with site hosts, base URL and output layout as
+  options), `resolve` (the image resolver and local image references) and `acquire` (corpus,
+  local copy and download as media sources);
+- `src/corpus/`: `classify` (published items to recipes, articles and pages), `markdown`,
+  `provenance`, `manifest` (hashes), `plan` (the pure `planCorpus`: resume statuses, writes, URL
+  map) and `report` (JSON and Markdown migration reports);
+- `src/paths.ts`: safe slugs;
+- `src/cli/`: `main` (the `wp2gram` entry point and exit codes), `inventory`, `migrate` (the
+  orchestration), and the `fs` and `fetch` adapters. Only `src/cli/` imports `node:fs`.
 
 **Raw versus publishable**: `parseWxr` returns the raw, unfiltered export (logins, e-mails, IP
 addresses, comment bodies, every postmeta key), which stays in memory. Anything written to an

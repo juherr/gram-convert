@@ -34,16 +34,23 @@ Status: done.
 
 ### M3 — Pilot recipes and output corpus
 
-- The four pilot recipes converted faithfully (#1).
+Status: done, except one privacy decision (see Open points). Design:
+`docs/superpowers/specs/2026-12-06-m3-pilot-recipes-output-corpus-design.md`.
+
+- The four pilot recipes are converted faithfully: on the real export, each is a recipe with a
+  clean toolchain and zero faithfulness errors, checked by the opt-in acceptance test (#1).
 - The output corpus: manifest, URL mapping, JSON and Markdown migration reports (#3).
-- The output writer resolves image URLs to the files the media plan downloaded (relative
-  `images/<name>` paths, replaying the plan for the same names and collision suffixes) and lists
-  the local image references of a written document. The earlier tool's `localImageResolver` and
-  `localImageRefs` were left out of the M1 port for that reason (#4).
-- Dry-run mode and resumable migrations that keep manual corrections (#9).
-- `SiteConventions` gains user-agent, excluded slugs and output layout with the CLI (#6, #7).
-- Build `PostMeta` from a `PublishableItem` (#8).
-- Emit astro-gram's frontmatter conventions (#5).
+- Image URLs resolve to the files actually acquired (`images/<file>` relative to the document,
+  same names and collision suffixes as the media plan); the report lists the local references
+  whose file is missing (#4).
+- Dry-run mode and resumable migrations by content hashes that keep manual corrections (#9, #13).
+- The `wp2gram` CLI (`inventory`, `migrate`), run from source (#6, #12); `SiteConventions` gains
+  user-agent, excluded slugs and output layout, read from a JSON config file (#7).
+- `PostMeta` built from a `PublishableItem` (#8); astro-gram's frontmatter conventions (#5);
+  complementary metadata split between frontmatter, review file, manifest and reports (#11).
+- Password-protected posts detected and left out of the corpus (#10).
+- `<ul><li>` items read as list items (#24); `c. à soupe` read as a unit (#23); a hand-written
+  fixture for the fourth pilot shape (#2).
 
 ### Later
 
@@ -53,38 +60,46 @@ Status: done.
 
 ## MVP acceptance criteria
 
-- [ ] A real WXR export can be processed.
-- [ ] All content is inventoried and classified.
-- [ ] The four pilot recipes are converted faithfully.
-- [ ] The Gram files pass the official validation.
-- [ ] Editorial content and media are kept.
-- [ ] WordPress ids and historical URLs are preserved.
-- [ ] Missing information is not invented.
-- [ ] Losses and ambiguities are reported explicitly.
-- [ ] Private data is not exposed.
-- [ ] The corpus is directly usable by third-party tools.
-- [ ] The conversion is documented and reproducible.
-- [ ] The converter works independently of the origin blog.
+- [x] A real WXR export can be processed.
+- [x] All content is inventoried and classified.
+- [x] The four pilot recipes are converted faithfully.
+- [x] The Gram files pass the official validation: on the real export, every recipe passes the
+  official toolchain.
+- [ ] Editorial content and media are kept. Editorial content is written; copying and
+  downloading media are implemented and unit-tested, but not yet run on the real uploads.
+- [x] WordPress ids and historical URLs are preserved (manifest, `url-map.json`, review files).
+- [x] Missing information is not invented.
+- [x] Losses and ambiguities are reported explicitly.
+- [ ] Private data is not exposed. The publishable view filters the export's private fields, but
+  one published page body of the real export contains an e-mail address, which the corpus copies
+  as published; a decision is pending (see Open points).
+- [ ] The corpus is directly usable by third-party tools. Not yet checked against a consumer
+  (astro-gram).
+- [x] The conversion is documented and reproducible.
+- [x] The converter works independently of the origin blog.
 
 ## Open points
 
-- Is a recipe plugin present in the source WordPress? (#14)
-- What is the total volume (posts, pages, media, comments)? (#14)
-- Which convention stores the complementary metadata (Gram frontmatter, sidecar files, manifest)? (#11)
+- An e-mail address written in a published body reaches the corpus as published. Options: leave
+  the item out with `excludedSlugs`, redact addresses from bodies and report each as a loss, or
+  narrow the acceptance criterion to the addresses the site did not publish.
 - Which mechanism for AI-assisted extraction? (#17)
-- How is the CLI distributed (build step, published package, run from source through `tsx`)? (#12)
-- Which resume strategy after a manual correction? (#13)
 - Which source of truth in the future: the Git corpus or Mealie? (#22)
+
+Settled by the M3 design: the source has no recipe plugin and its volume is measured (#14); the
+complementary metadata is split by use (#11); the CLI runs from source through `tsx` (#12); a
+rerun resumes by content hashes (#13).
 
 ## Backlog
 
 - Comment filtering for publishable output: comment bodies stay in the raw document and are left
   out of the publishable view (`toPublishable`) until a filtering policy exists (#21).
-- One of the four pilot recipes has no fixture yet (#2).
-- Parse `post_password` and mark protected posts in the publishable view: password-protected posts
-  cannot be detected today, so their content reaches the publishable view unmarked (#10).
 - Non-Celsius temperatures: the generator assumes Celsius for a bare degree sign (#19).
 - Typed access to Gram's compiled model instead of casts (`src/check/compiled.ts`), to revisit on
   a Gram upgrade (#20).
-- The `c. à soupe` abbreviation is not read as a unit by the French ingredient-line parser (#23).
-- `htmlToLines` does not mark `<ul><li>` items as list items (#24).
+- Faithfulness errors remain on 21 of the 229 recipes of the real export outside the pilots
+  (`group-without-steps` is the most frequent code); they are listed in the migration report.
+- Editorial text after the last step of a recipe lands in the Gram as a step; no rule tells it
+  from a final step, and the check does not flag it.
+- `classifyItems` stops the run on a published item whose slug `safeSlug` refuses (a
+  percent-encoded WordPress slug, for instance) instead of reporting it.

@@ -11,8 +11,9 @@ recipe manager: the corpus it produces is meant for any Gram consumer.
 
 ## Status
 
-Early. The repository holds the project skeleton only; no conversion is implemented yet. See
-[`docs/roadmap.md`](docs/roadmap.md) for the milestones and the MVP acceptance criteria.
+Early. The `wp2gram` command inventories an export and migrates it to a corpus; it runs from
+source. See [`docs/roadmap.md`](docs/roadmap.md) for the milestones and the MVP acceptance
+criteria.
 
 ## Requirements
 
@@ -27,7 +28,72 @@ npm run verify      # typecheck + tests: what CI runs
 npm run typecheck   # tsc --noEmit
 npm test            # vitest: unit tests, plus acceptance tests when WP2GRAM_WXR is set
 WP2GRAM_WXR=/path/to/export.xml npm test   # also run the acceptance tests on a real export
+WP2GRAM_WXR=/path/to/export.xml WP2GRAM_PILOTS=slug-a,slug-b npm test   # and check pilot recipes
 ```
+
+`WP2GRAM_PILOTS` names recipes by their file slug, comma-separated. Keep it out of the repository:
+the acceptance tests print counts and codes only, never the content of the export.
+
+## Usage
+
+`wp2gram` runs from source through `tsx`; there is no build step.
+
+```bash
+npm run wp2gram -- inventory <export.xml> [--config <file>]
+npm run wp2gram -- migrate <export.xml> --out <dir> [--config <file>] [--media <dir>] [--download]
+                           [--dry-run] [--regenerate <id|slug>]...
+```
+
+- `inventory` prints a JSON inventory of the export: items per type and status, categories,
+  published and draft posts, comments, media and permalinks.
+- `migrate` writes the corpus to `--out` and prints the report totals.
+  - `--media <dir>`: a local copy of `wp-content/uploads`; images are copied from it.
+  - `--download`: fetch the images not found locally from the site, one at a time, with the
+    configured user-agent and a 30 s timeout per file. Without `--media` or `--download`, no
+    image is copied and the documents keep the remote URLs (images already in the corpus are
+    reused).
+  - `--dry-run`: print the status and path of each item and the totals; nothing is written.
+  - `--regenerate <id|slug>` (repeatable): rewrite an item even if its files were edited by hand.
+
+Exit codes: `0` when the run completes, even with faithfulness errors (they are in the report);
+`1` on an unreadable export, an invalid config or manifest, or a failed write; `2` on invalid
+usage.
+
+### Config file
+
+`--config` takes a JSON file. Without it, the language is French and the site host comes from the
+export.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `language` | required | language pack code (`fr`) |
+| `ignoredCategories` | `["uncategorized"]` | category slugs left out of the generated categories |
+| `excludedSlugs` | `[]` | WordPress slugs left out of the corpus (counted in the report) |
+| `userAgent` | `"wordpress-to-gram"` | user-agent of `--download` |
+| `outputLayout` | see below | directory names: `recipes`, `articles`, `pages`, `images`, `reports` |
+| `siteHosts` | the export's host | hosts whose images belong to the site |
+
+### Corpus
+
+```text
+<out>/
+  manifest.json             every written item and media file, with the SHA-256 of each file
+  url-map.json              historical URL to corpus path, per WordPress id
+  recipes/<slug>.gram       the recipe
+  recipes/<slug>.md         its editorial article, when it has one
+  recipes/<slug>.review.json  review declarations and WordPress provenance
+  recipes/images/<file>
+  articles/<slug>.md        published posts that are not recipes
+  articles/images/<file>
+  pages/<slug>.md           published pages
+  pages/images/<file>
+  reports/migration.json    per item: status, toolchain, faithfulness codes, losses, missing images
+  reports/migration.md
+```
+
+Only published content reaches the corpus; drafts, private and password-protected posts are
+counted in the report, nothing more. A rerun keeps any item whose files were edited by hand
+(`kept (manual)`) and never overwrites a file it did not write (`kept (unrecorded)`).
 
 ## Documentation
 
