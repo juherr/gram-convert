@@ -31,13 +31,23 @@ how the CLI is distributed (build step or not) is an open point of the roadmap.
 
 The target pipeline is in `docs/architecture.md`: WXR parsing and inventory, extraction by source
 priority, Gram generation, official validation, a faithfulness check, then the corpus and its
-reports. The generic modules of milestone M1, ported from an earlier, blog-specific migration tool
+reports. The modules of milestones M1 and M2, ported from an earlier, blog-specific migration tool
 and parameterised on the way in, are in place:
 
 - `src/wxr/`: `parse` (WXR to the raw `WxrDocument`, refusing any DTD), `entities` (HTML entity
   decoding), `media` (media references of a post), `privacy` (`toPublishable`), `types`;
 - `src/html/lines.ts`: post HTML to `Line[]`;
-- `src/gram/`: `toolchain` (wrapper over the official parse, compile and format) and `step-text`;
+- `src/language/`: `types` (the `LanguagePack` port and its `LanguageVocabulary`) and `fr/`, the
+  French pack; no French word lives outside `src/language/fr/`;
+- `src/text/`: `typography` (`normalizeTypography`, applied on both sides of every source-vs-Gram
+  comparison) and `edit-distance`;
+- `src/site/conventions.ts`: the `SiteConventions` port (language, ignored categories, permalink);
+- `src/extract/`: `segment` (post lines to intro and ingredient groups) and `inventory`;
+- `src/gram/`: `toolchain` (wrapper over the official parse, compile and format), `step-text`,
+  `annotate` (durations, temperatures, ingredient mentions) and `generate` (the deterministic
+  draft: Gram source, article, review);
+- `src/check/`: `faithfulness` (the 21-code check of a draft against its source) and `compiled`
+  (every cast read of Gram 1.6.2's compiled model);
 - `src/review/review.ts`: review data for a converted recipe;
 - `src/media/plan.ts`: the media plan, with site hosts, base URL and output layout as options;
 - `src/paths.ts`: safe slugs.

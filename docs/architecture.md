@@ -27,10 +27,92 @@ The intent is hexagonal:
   - WXR (reading the WordPress export);
   - filesystem (media, output corpus, originals);
   - language pack (language-specific parsing of quantities, ingredients, durations);
-  - site conventions (hosts, base URL, output layout, URL mapping rules).
+  - site conventions (category and permalink rules today; user-agent, excluded slugs and output
+    layout with the CLI).
 
 Nothing specific to one blog lives in the core: it comes in through the language pack and the
-site conventions.
+site conventions. Both ports are explicit arguments of the functions that need them; there is no
+module-level default and no engine factory.
+
+## Language pack
+
+`LanguagePack` (`src/language/types.ts`) holds everything that depends on the language of the
+posts. French is the first pack (`fr`, `src/language/fr/`); no French word lives outside that
+directory, and core messages (notes, reasons, error details) are in English.
+
+- **Functions**: ingredient-line parsing (`parseIngredientLine`, `quantityBefore`,
+  `statesQuantity`), section titles and yields of an ingredient heading (`sectionTitle`,
+  `yieldOf`), instruction leads, number parsing, unit-word comparison, list splitting, word
+  reordering and plural variants, and the content words and stemming used to match aliases.
+- **Vocabulary** (`LanguageVocabulary`): data the core composes into its own patterns, such as
+  duration units, range and alternative words, passive-timer, back-reference and rate patterns,
+  and the words that link an ingredient mention to its quantity. Fields name what they mean in
+  the algorithm (`passiveTimer`, `ratePer`), not how they are written.
+
+Typography is normalised in one place, `normalizeTypography` (`src/text/typography.ts`):
+no-break and narrow no-break spaces become spaces, `’` becomes `'`. Pack functions apply it to
+their input, and the core applies it on both sides of every comparison between the source and
+the Gram or article text.
+
+## Site conventions
+
+`SiteConventions` (`src/site/conventions.ts`) holds what a blog decides for itself rather than
+its language: its `LanguagePack`, the category slugs left out of the generated categories
+(`uncategorized` by default) and the permalink a post should have (`/%postname%/` by default).
+`siteConventions(language, overrides)` fills in the WordPress defaults.
+
+Images are resolved through an `ImageResolver`, `(url) => string | null`, passed to
+`generateDraft` and `checkFaithfulness` rather than built from hosts and layout; the output
+writer will supply it from the media plan. User-agent, excluded slugs and output layout join the
+conventions with the CLI.
+
+## Extraction and generation
+
+- `extract/segment` splits a post's lines into an intro and ingredient groups (heading,
+  ingredient lines, instructions), with diagnostics for posts it cannot read as a recipe.
+- `extract/inventory` builds content-free statistics over a WXR document: counts, public slugs
+  and public permalinks only.
+- `gram/annotate` marks durations, temperatures and ingredient mentions in the instruction text.
+- `gram/generate` produces the deterministic draft of a post: the Gram source with its
+  frontmatter, the editorial article in Markdown, and the `ConversionReview` that declares every
+  rewrite, interpretation and line moved to the article. Source text is written literally: the
+  article escapes Markdown and HTML syntax, and lines holding Gram-reserved characters or links
+  move to the article.
+
+## Faithfulness check
+
+`checkFaithfulness` (`src/check/faithfulness.ts`) compares a draft with its source post. A
+recipe the official toolchain accepts is not necessarily faithful: the toolchain status and the
+faithfulness errors are reported apart. Every difference the review does not declare is an
+error, under one of 21 codes, checked in this order:
+
+- **toolchain**: `gram-parse-error`, `gram-not-formatted`, `gram-warning` (unless the review
+  accepts its code);
+- **ingredients**: each list line is paired with a usage of its quantity (`ingredient-missing`,
+  `ingredient-mismatch`, `note-not-in-source`, `ingredient-added`, `alias-unrelated`,
+  `quantity-contradicts-text`), and each ingredient group stays in a section of its own with its
+  own steps (`group-split`, `groups-merged`, `group-without-steps`);
+- **timers**: a duration pointing back to one already timed is not timed again
+  (`timer-back-reference`), and a duration per unit of mass or length is a rate, never timed,
+  so it never counts in the total time (`timer-rate`);
+- **lines**: every intro line, heading and instruction is found, in order, in the Gram text
+  after the declared rewrites, in the article, in the frontmatter, or is declared interpreted or
+  dropped (`line-missing`, `step-interpreted`, `step-moved-undeclared` for an instruction moved
+  to the article without a declaration); Gram text no source line accounts for must be a
+  declared addition (`text-added`);
+- **yield**: a heading stating a yield leaves `portions` or `makes` in the frontmatter
+  (`yield-missing`);
+- **images and links**: every image is in the article, under its URL or its resolved file
+  (`image-missing`), and every http(s) link target survives or is declared dropped
+  (`link-missing`).
+
+The report also lists where each source line was found, the images, and how many times each
+rewrite applied.
+
+The check reads Gram's compiled model from `@gram-lang/kitchen` 1.6.2. Its published types do
+not cover every field the check needs (quantity shapes, preparation notes, modifiers, aliases,
+timers), so those reads go through casts gathered in `src/check/compiled.ts`: a Gram upgrade is
+checked in that one file.
 
 ## Privacy
 
@@ -69,21 +151,28 @@ The acceptance test (`test/acceptance/real-export.test.ts`) checks the publishab
 export, item bodies and excerpts left aside: no e-mail-like string, no IPv4 or IPv6 address, no
 raw e-mail or IP of the export, and well-formed pseudonyms that match no commenter name.
 
-## Planned layout
+## Layout
 
 ```text
 src/
   wxr/        parse, entities, media, types, privacy
   html/       lines
-  gram/       toolchain, step-text
+  language/   types (the LanguagePack port), fr/ (index, ingredient-line, grammar, vocabulary)
+  text/       typography, edit-distance
+  site/       conventions (the SiteConventions port)
+  extract/    segment, inventory
+  gram/       toolchain, step-text, annotate, generate
+  check/      faithfulness, compiled (reads of Gram's compiled model)
   review/     review
   media/      plan, with host and output layout as parameters
   paths.ts    safe slugs
-  cli/        inventory, then the conversion commands
+  cli/        planned: inventory, then the conversion commands
 ```
 
 ## Provenance of the code
 
 The first modules are ported from `carnet-de-saveurs/migration`, an earlier migration tool written
 for a single blog. Only its generic parts are ported, with synthetic tests; its blog-specific
-content, fixtures and URLs stay out of this repository.
+content, fixtures and URLs stay out of this repository. M2 ported its segmentation, inventory,
+annotation, generation and faithfulness check, with the French specifics moved into the `fr`
+language pack and the blog's choices into the site conventions.

@@ -23,10 +23,14 @@ tests only:
 
 ### M2 — Language pack, site conventions, faithfulness
 
-- A `LanguagePack` port (French first): ingredient lines, quantities, section titles, yields,
-  stopwords and stemming, duration vocabulary.
-- A `SiteConventions` port: hosts, base URL, output layout, URL mapping rules.
-- Then, behind those two ports: the faithfulness check, annotation and Gram generation.
+Status: done.
+
+- A `LanguagePack` port with a French pack: ingredient lines, quantities, section titles, yields,
+  stopwords and stemming, duration vocabulary; typography normalised in one place.
+- A `SiteConventions` port: the language, ignored categories and the expected permalink; images
+  resolved through a resolver passed as a parameter.
+- Behind those two ports: post segmentation and inventory, annotation, the deterministic Gram
+  draft, and the faithfulness check with its 21 error codes.
 
 ### M3 — Pilot recipes and output corpus
 
@@ -37,11 +41,14 @@ tests only:
   the local image references of a written document. The earlier tool's `localImageResolver` and
   `localImageRefs` were left out of the M1 port for that reason.
 - Dry-run mode and resumable migrations that keep manual corrections.
+- `SiteConventions` gains user-agent, excluded slugs and output layout with the CLI.
+- Build `PostMeta` from a `PublishableItem`.
 
 ### Later
 
 - Recipe-plugin structured data and Schema.org JSON-LD as extraction sources.
 - AI-assisted extraction, bound by the "never invent" rule.
+- A second language pack.
 
 ## MVP acceptance criteria
 
@@ -75,3 +82,8 @@ tests only:
 - The pilot "quiche with peas and fresh goat cheese" has no fixture yet.
 - Parse `post_password` and mark protected posts in the publishable view: password-protected posts
   cannot be detected today, so their content reaches the publishable view unmarked.
+- Non-Celsius temperatures: the generator assumes Celsius for a bare degree sign.
+- Typed access to Gram's compiled model instead of casts (`src/check/compiled.ts`), to revisit on
+  a Gram upgrade.
+- The `c. à soupe` abbreviation is not read as a unit by the French ingredient-line parser.
+- `htmlToLines` does not mark `<ul><li>` items as list items.
