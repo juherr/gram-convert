@@ -1,0 +1,61 @@
+import { readFileSync } from 'node:fs';
+
+import { describe, expect, it } from 'vitest';
+
+import { markdownDocument } from '../../../src/corpus/markdown.js';
+import type { ImageResolver } from '../../../src/gram/generate.js';
+import { postMetaOf } from '../../../src/gram/post-meta.js';
+import { fr } from '../../../src/language/fr/index.js';
+import { siteConventions } from '../../../src/site/conventions.js';
+import { parseWxr } from '../../../src/wxr/parse.js';
+import { toPublishable } from '../../../src/wxr/privacy.js';
+
+const corpusXml = readFileSync(new URL('../../fixtures/wxr/corpus.xml', import.meta.url), 'utf8');
+const doc = toPublishable(parseWxr(corpusXml));
+const conventions = siteConventions(fr);
+const itemOf = (id: number) => doc.items.find((i) => i.id === id)!;
+
+const UPLOAD = 'https://example.test/wp-content/uploads/2023/09/atelier-bocaux-yuzu.png';
+const local: ImageResolver = (url) => (url === UPLOAD ? 'images/atelier-bocaux-yuzu.png' : null);
+
+describe('markdownDocument', () => {
+  it('writes a page as its frontmatter then its lines, images resolved', () => {
+    const page = itemOf(512);
+    expect(markdownDocument(page, postMetaOf(page, doc), conventions, local)).toBe(
+      [
+        '---',
+        "title: 'L''atelier aux bocaux de yuzu'",
+        "slug: 'atelier-yuzu'",
+        'date: 2023-09-04',
+        'lastUpdated: 2023-10-11',
+        'language: fr',
+        "source: ['https://example.test/atelier-yuzu/']",
+        "image: 'images/atelier-bocaux-yuzu.png'",
+        "image_alt: ''",
+        '---',
+        '',
+        'Trois étagères de bocaux, un yuzu par semaine, aucun calendrier.',
+        '',
+        "![Bocaux de yuzu alignés sur l'étagère du fond](images/atelier-bocaux-yuzu.png)",
+        '',
+      ].join('\n'),
+    );
+  });
+
+  it('keeps the remote URL of an image the resolver does not map, and no yield key', () => {
+    const article = itemOf(511);
+    const md = markdownDocument(article, postMetaOf(article, doc), conventions, () => null);
+    expect(md).toContain('![Un étal de panais sous le givre](https://example.test/wp-content/uploads/2024/01/etal-panais-givre.jpg)');
+    expect(md).toContain("image: 'https://example.test/wp-content/uploads/2024/01/etal-panais-givre.jpg'");
+    expect(md).not.toMatch(/^image_alt:/m);
+    expect(md).not.toMatch(/^(portions|makes):/m);
+    expect(md.endsWith("l'hiver prochain.\n")).toBe(true);
+  });
+
+  it('writes only the frontmatter for an item without content', () => {
+    const page = { ...itemOf(512), contentHtml: '' };
+    const md = markdownDocument(page, postMetaOf(page, doc), conventions, local);
+    expect(md.startsWith('---\n')).toBe(true);
+    expect(md.endsWith('---\n')).toBe(true);
+  });
+});

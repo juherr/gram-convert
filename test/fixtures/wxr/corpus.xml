@@ -1,0 +1,421 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!-- Hand-written synthetic WXR export for the corpus tests: every name, text and URL is invented. -->
+<!-- generator="WordPress/6.5" created="2026-02-03 07:41" -->
+<rss version="2.0"
+  xmlns:excerpt="http://wordpress.org/export/1.2/excerpt/"
+  xmlns:content="http://purl.org/rss/1.0/modules/content/"
+  xmlns:wfw="http://wellformedweb.org/CommentAPI/"
+  xmlns:dc="http://purl.org/dc/elements/1.1/"
+  xmlns:wp="http://wordpress.org/export/1.2/">
+<channel>
+  <title>Cuisine imaginaire</title>
+  <link>https://example.test</link>
+  <description>Un blog de cuisine inventé</description>
+  <language>fr-FR</language>
+  <wp:wxr_version>1.2</wp:wxr_version>
+  <wp:base_site_url>https://example.test</wp:base_site_url>
+  <wp:base_blog_url>https://example.test</wp:base_blog_url>
+
+  <wp:author>
+    <wp:author_id>9</wp:author_id>
+    <wp:author_login><![CDATA[marmiton-fictif]]></wp:author_login>
+    <wp:author_email><![CDATA[marmiton.fictif@example.test]]></wp:author_email>
+    <wp:author_display_name><![CDATA[Odile Panaisière]]></wp:author_display_name>
+    <wp:author_first_name><![CDATA[Odile]]></wp:author_first_name>
+    <wp:author_last_name><![CDATA[Panaisière]]></wp:author_last_name>
+  </wp:author>
+
+  <wp:category>
+    <wp:term_id>31</wp:term_id>
+    <wp:category_nicename><![CDATA[uncategorized]]></wp:category_nicename>
+    <wp:category_parent><![CDATA[]]></wp:category_parent>
+    <wp:cat_name><![CDATA[Sans rubrique]]></wp:cat_name>
+  </wp:category>
+  <wp:category>
+    <wp:term_id>32</wp:term_id>
+    <wp:category_nicename><![CDATA[tuiles-biscuits]]></wp:category_nicename>
+    <wp:category_parent><![CDATA[]]></wp:category_parent>
+    <wp:cat_name><![CDATA[Tuiles et biscuits]]></wp:cat_name>
+  </wp:category>
+  <wp:category>
+    <wp:term_id>33</wp:term_id>
+    <wp:category_nicename><![CDATA[chutneys-aigres]]></wp:category_nicename>
+    <wp:category_parent><![CDATA[]]></wp:category_parent>
+    <wp:cat_name><![CDATA[Chutneys aigres]]></wp:cat_name>
+  </wp:category>
+
+  <wp:tag>
+    <wp:term_id>41</wp:term_id>
+    <wp:tag_slug><![CDATA[sumac]]></wp:tag_slug>
+    <wp:tag_name><![CDATA[sumac]]></wp:tag_name>
+  </wp:tag>
+  <wp:tag>
+    <wp:term_id>42</wp:term_id>
+    <wp:tag_slug><![CDATA[yuzu]]></wp:tag_slug>
+    <wp:tag_name><![CDATA[yuzu]]></wp:tag_name>
+  </wp:tag>
+
+  <item>
+    <title><![CDATA[tuiles-sumac-grille]]></title>
+    <link>https://example.test/tuiles-sumac/tuiles-sumac-grille/</link>
+    <dc:creator><![CDATA[marmiton-fictif]]></dc:creator>
+    <content:encoded><![CDATA[]]></content:encoded>
+    <excerpt:encoded><![CDATA[]]></excerpt:encoded>
+    <wp:post_id>501</wp:post_id>
+    <wp:post_date><![CDATA[2024-02-17 08:13:00]]></wp:post_date>
+    <wp:post_date_gmt><![CDATA[2024-02-17 07:13:00]]></wp:post_date_gmt>
+    <wp:post_modified><![CDATA[2024-02-17 08:13:00]]></wp:post_modified>
+    <wp:post_modified_gmt><![CDATA[2024-02-17 07:13:00]]></wp:post_modified_gmt>
+    <wp:post_name><![CDATA[tuiles-sumac-grille]]></wp:post_name>
+    <wp:status><![CDATA[inherit]]></wp:status>
+    <wp:post_parent>510</wp:post_parent>
+    <wp:menu_order>0</wp:menu_order>
+    <wp:post_type><![CDATA[attachment]]></wp:post_type>
+    <wp:attachment_url><![CDATA[https://example.test/wp-content/uploads/2024/02/tuiles-sumac-grille.jpg]]></wp:attachment_url>
+    <wp:postmeta>
+      <wp:meta_key><![CDATA[_wp_attached_file]]></wp:meta_key>
+      <wp:meta_value><![CDATA[2024/02/tuiles-sumac-grille.jpg]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key><![CDATA[_wp_attachment_image_alt]]></wp:meta_key>
+      <wp:meta_value><![CDATA[Neuf tuiles pourpres refroidissant sur une grille bancale]]></wp:meta_value>
+    </wp:postmeta>
+  </item>
+
+  <item>
+    <title><![CDATA[atelier-bocaux-yuzu]]></title>
+    <link>https://example.test/atelier-yuzu/atelier-bocaux-yuzu/</link>
+    <dc:creator><![CDATA[marmiton-fictif]]></dc:creator>
+    <content:encoded><![CDATA[]]></content:encoded>
+    <excerpt:encoded><![CDATA[]]></excerpt:encoded>
+    <wp:post_id>502</wp:post_id>
+    <wp:post_date><![CDATA[2023-09-04 19:02:00]]></wp:post_date>
+    <wp:post_date_gmt><![CDATA[2023-09-04 17:02:00]]></wp:post_date_gmt>
+    <wp:post_modified><![CDATA[2023-09-04 19:02:00]]></wp:post_modified>
+    <wp:post_modified_gmt><![CDATA[2023-09-04 17:02:00]]></wp:post_modified_gmt>
+    <wp:post_name><![CDATA[atelier-bocaux-yuzu]]></wp:post_name>
+    <wp:status><![CDATA[inherit]]></wp:status>
+    <wp:post_parent>512</wp:post_parent>
+    <wp:menu_order>0</wp:menu_order>
+    <wp:post_type><![CDATA[attachment]]></wp:post_type>
+    <wp:attachment_url><![CDATA[https://example.test/wp-content/uploads/2023/09/atelier-bocaux-yuzu.png]]></wp:attachment_url>
+    <wp:postmeta>
+      <wp:meta_key><![CDATA[_wp_attached_file]]></wp:meta_key>
+      <wp:meta_value><![CDATA[2023/09/atelier-bocaux-yuzu.png]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key><![CDATA[_wp_attachment_image_alt]]></wp:meta_key>
+      <wp:meta_value><![CDATA[]]></wp:meta_value>
+    </wp:postmeta>
+  </item>
+
+  <item>
+    <title><![CDATA[etal-panais-givre]]></title>
+    <link>https://example.test/marche-panais-givre/etal-panais-givre/</link>
+    <dc:creator><![CDATA[marmiton-fictif]]></dc:creator>
+    <content:encoded><![CDATA[]]></content:encoded>
+    <excerpt:encoded><![CDATA[]]></excerpt:encoded>
+    <wp:post_id>503</wp:post_id>
+    <wp:post_date><![CDATA[2024-01-23 06:47:00]]></wp:post_date>
+    <wp:post_date_gmt><![CDATA[2024-01-23 05:47:00]]></wp:post_date_gmt>
+    <wp:post_modified><![CDATA[2024-01-23 06:47:00]]></wp:post_modified>
+    <wp:post_modified_gmt><![CDATA[2024-01-23 05:47:00]]></wp:post_modified_gmt>
+    <wp:post_name><![CDATA[etal-panais-givre]]></wp:post_name>
+    <wp:status><![CDATA[inherit]]></wp:status>
+    <wp:post_parent>511</wp:post_parent>
+    <wp:menu_order>0</wp:menu_order>
+    <wp:post_type><![CDATA[attachment]]></wp:post_type>
+    <wp:attachment_url><![CDATA[https://example.test/wp-content/uploads/2024/01/etal-panais-givre.jpg]]></wp:attachment_url>
+    <wp:postmeta>
+      <wp:meta_key><![CDATA[_wp_attached_file]]></wp:meta_key>
+      <wp:meta_value><![CDATA[2024/01/etal-panais-givre.jpg]]></wp:meta_value>
+    </wp:postmeta>
+  </item>
+
+  <item>
+    <title><![CDATA[Tuiles pourpres au sumac du mardi]]></title>
+    <link>https://example.test/tuiles-sumac/</link>
+    <dc:creator><![CDATA[marmiton-fictif]]></dc:creator>
+    <guid isPermaLink="false">https://example.test/?p=510</guid>
+    <content:encoded><![CDATA[<p>Des tuiles cassantes, teintées au sumac, inventées un mardi de grêle.</p>
+<p><img class="aligncenter" src="https://example.test/wp-content/uploads/2024/02/tuiles-sumac-grille.jpg" alt="Tuiles pourpres sur la grille" width="640" height="427" /></p>
+<p><strong>Ingrédients :</strong></p>
+<ul>
+<li>37 g de beurre noisette</li>
+<li>2 c. à soupe de sumac</li>
+</ul>
+<p>Étalez la pâte en disques fins et enfournez 7 minutes à 190 °C.</p>]]></content:encoded>
+    <excerpt:encoded><![CDATA[]]></excerpt:encoded>
+    <wp:post_id>510</wp:post_id>
+    <wp:post_date><![CDATA[2024-02-17 09:26:00]]></wp:post_date>
+    <wp:post_date_gmt><![CDATA[2024-02-17 08:26:00]]></wp:post_date_gmt>
+    <wp:post_modified><![CDATA[2024-03-02 21:05:00]]></wp:post_modified>
+    <wp:post_modified_gmt><![CDATA[2024-03-02 20:05:00]]></wp:post_modified_gmt>
+    <wp:comment_status><![CDATA[open]]></wp:comment_status>
+    <wp:ping_status><![CDATA[closed]]></wp:ping_status>
+    <wp:post_name><![CDATA[tuiles-sumac]]></wp:post_name>
+    <wp:status><![CDATA[publish]]></wp:status>
+    <wp:post_parent>0</wp:post_parent>
+    <wp:menu_order>0</wp:menu_order>
+    <wp:post_type><![CDATA[post]]></wp:post_type>
+    <wp:post_password><![CDATA[]]></wp:post_password>
+    <wp:is_sticky>0</wp:is_sticky>
+    <category domain="category" nicename="uncategorized"><![CDATA[Sans rubrique]]></category>
+    <category domain="category" nicename="tuiles-biscuits"><![CDATA[Tuiles et biscuits]]></category>
+    <category domain="post_tag" nicename="sumac"><![CDATA[sumac]]></category>
+    <wp:postmeta>
+      <wp:meta_key><![CDATA[_edit_last]]></wp:meta_key>
+      <wp:meta_value><![CDATA[9]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key><![CDATA[_thumbnail_id]]></wp:meta_key>
+      <wp:meta_value><![CDATA[501]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:comment>
+      <wp:comment_id>71</wp:comment_id>
+      <wp:comment_author><![CDATA[Gaspard Ortiefolle]]></wp:comment_author>
+      <wp:comment_author_email><![CDATA[gaspard.ortiefolle@example.test]]></wp:comment_author_email>
+      <wp:comment_author_url></wp:comment_author_url>
+      <wp:comment_author_IP><![CDATA[203.0.113.58]]></wp:comment_author_IP>
+      <wp:comment_date><![CDATA[2024-02-18 22:14:00]]></wp:comment_date>
+      <wp:comment_date_gmt><![CDATA[2024-02-18 21:14:00]]></wp:comment_date_gmt>
+      <wp:comment_content><![CDATA[Les miennes ont viré au violet sombre, superbe.]]></wp:comment_content>
+      <wp:comment_approved><![CDATA[1]]></wp:comment_approved>
+      <wp:comment_type><![CDATA[comment]]></wp:comment_type>
+      <wp:comment_parent>0</wp:comment_parent>
+      <wp:comment_user_id>0</wp:comment_user_id>
+    </wp:comment>
+  </item>
+
+  <item>
+    <title><![CDATA[Carnet d'un marché aux panais givrés]]></title>
+    <link>https://example.test/marche-panais-givre/</link>
+    <dc:creator><![CDATA[marmiton-fictif]]></dc:creator>
+    <content:encoded><![CDATA[<p>Ce matin-là, les panais portaient encore leur givre et le marchand comptait en vieux francs.</p>
+<p><img src="https://example.test/wp-content/uploads/2024/01/etal-panais-givre.jpg" alt="Un étal de panais sous le givre" /></p>
+<p>Aucune recette ici, seulement une liste de vœux pour l'hiver prochain.</p>]]></content:encoded>
+    <excerpt:encoded><![CDATA[]]></excerpt:encoded>
+    <wp:post_id>511</wp:post_id>
+    <wp:post_date><![CDATA[2024-01-23 07:58:00]]></wp:post_date>
+    <wp:post_date_gmt><![CDATA[2024-01-23 06:58:00]]></wp:post_date_gmt>
+    <wp:post_modified><![CDATA[2024-01-23 07:58:00]]></wp:post_modified>
+    <wp:post_modified_gmt><![CDATA[2024-01-23 06:58:00]]></wp:post_modified_gmt>
+    <wp:post_name><![CDATA[marche-panais-givre]]></wp:post_name>
+    <wp:status><![CDATA[publish]]></wp:status>
+    <wp:post_parent>0</wp:post_parent>
+    <wp:menu_order>0</wp:menu_order>
+    <wp:post_type><![CDATA[post]]></wp:post_type>
+    <wp:post_password><![CDATA[]]></wp:post_password>
+    <category domain="category" nicename="uncategorized"><![CDATA[Sans rubrique]]></category>
+    <wp:postmeta>
+      <wp:meta_key><![CDATA[_thumbnail_id]]></wp:meta_key>
+      <wp:meta_value><![CDATA[503]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key><![CDATA[_edit_lock]]></wp:meta_key>
+      <wp:meta_value><![CDATA[1706000000:9]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:comment>
+      <wp:comment_id>72</wp:comment_id>
+      <wp:comment_author><![CDATA[Bérangère Tahinova]]></wp:comment_author>
+      <wp:comment_author_email><![CDATA[berangere.tahinova@example.test]]></wp:comment_author_email>
+      <wp:comment_author_url></wp:comment_author_url>
+      <wp:comment_author_IP><![CDATA[2001:db8::5a]]></wp:comment_author_IP>
+      <wp:comment_date><![CDATA[2024-01-24 11:31:00]]></wp:comment_date>
+      <wp:comment_date_gmt><![CDATA[2024-01-24 10:31:00]]></wp:comment_date_gmt>
+      <wp:comment_content><![CDATA[Le givre sur les panais, j'en rêve encore.]]></wp:comment_content>
+      <wp:comment_approved><![CDATA[1]]></wp:comment_approved>
+      <wp:comment_type><![CDATA[comment]]></wp:comment_type>
+      <wp:comment_parent>0</wp:comment_parent>
+      <wp:comment_user_id>0</wp:comment_user_id>
+    </wp:comment>
+  </item>
+
+  <item>
+    <title><![CDATA[L'atelier aux bocaux de yuzu]]></title>
+    <link>https://example.test/atelier-yuzu/</link>
+    <dc:creator><![CDATA[marmiton-fictif]]></dc:creator>
+    <content:encoded><![CDATA[<p>Trois étagères de bocaux, un yuzu par semaine, aucun calendrier.</p>
+<p><img src="https://example.test/wp-content/uploads/2023/09/atelier-bocaux-yuzu.png" alt="Bocaux de yuzu alignés sur l'étagère du fond" /></p>]]></content:encoded>
+    <excerpt:encoded><![CDATA[]]></excerpt:encoded>
+    <wp:post_id>512</wp:post_id>
+    <wp:post_date><![CDATA[2023-09-04 19:20:00]]></wp:post_date>
+    <wp:post_date_gmt><![CDATA[2023-09-04 17:20:00]]></wp:post_date_gmt>
+    <wp:post_modified><![CDATA[2023-10-11 08:09:00]]></wp:post_modified>
+    <wp:post_modified_gmt><![CDATA[2023-10-11 06:09:00]]></wp:post_modified_gmt>
+    <wp:post_name><![CDATA[atelier-yuzu]]></wp:post_name>
+    <wp:status><![CDATA[publish]]></wp:status>
+    <wp:post_parent>0</wp:post_parent>
+    <wp:menu_order>3</wp:menu_order>
+    <wp:post_type><![CDATA[page]]></wp:post_type>
+    <wp:post_password><![CDATA[]]></wp:post_password>
+    <wp:postmeta>
+      <wp:meta_key><![CDATA[_thumbnail_id]]></wp:meta_key>
+      <wp:meta_value><![CDATA[502]]></wp:meta_value>
+    </wp:postmeta>
+  </item>
+
+  <item>
+    <title><![CDATA[Fenugrec, essai sans titre]]></title>
+    <link>https://example.test/?p=513</link>
+    <dc:creator><![CDATA[marmiton-fictif]]></dc:creator>
+    <content:encoded><![CDATA[<p><strong>Ingrédients :</strong></p>
+<ul><li>11 g de fenugrec</li></ul>
+<p>Torréfiez à sec.</p>]]></content:encoded>
+    <excerpt:encoded><![CDATA[]]></excerpt:encoded>
+    <wp:post_id>513</wp:post_id>
+    <wp:post_date><![CDATA[2024-04-01 22:00:00]]></wp:post_date>
+    <wp:post_date_gmt><![CDATA[0000-00-00 00:00:00]]></wp:post_date_gmt>
+    <wp:post_modified><![CDATA[2024-04-01 22:00:00]]></wp:post_modified>
+    <wp:post_modified_gmt><![CDATA[2024-04-01 20:00:00]]></wp:post_modified_gmt>
+    <wp:post_name><![CDATA[]]></wp:post_name>
+    <wp:status><![CDATA[draft]]></wp:status>
+    <wp:post_parent>0</wp:post_parent>
+    <wp:menu_order>0</wp:menu_order>
+    <wp:post_type><![CDATA[post]]></wp:post_type>
+    <wp:post_password><![CDATA[]]></wp:post_password>
+  </item>
+
+  <item>
+    <title><![CDATA[Notes privées sur le tahini fumé]]></title>
+    <link>https://example.test/tahini-fume-notes/</link>
+    <dc:creator><![CDATA[marmiton-fictif]]></dc:creator>
+    <content:encoded><![CDATA[<p>Rien à montrer pour l'instant.</p>]]></content:encoded>
+    <excerpt:encoded><![CDATA[]]></excerpt:encoded>
+    <wp:post_id>514</wp:post_id>
+    <wp:post_date><![CDATA[2024-03-09 15:44:00]]></wp:post_date>
+    <wp:post_date_gmt><![CDATA[2024-03-09 14:44:00]]></wp:post_date_gmt>
+    <wp:post_modified><![CDATA[2024-03-09 15:44:00]]></wp:post_modified>
+    <wp:post_modified_gmt><![CDATA[2024-03-09 14:44:00]]></wp:post_modified_gmt>
+    <wp:post_name><![CDATA[tahini-fume-notes]]></wp:post_name>
+    <wp:status><![CDATA[private]]></wp:status>
+    <wp:post_parent>0</wp:post_parent>
+    <wp:menu_order>0</wp:menu_order>
+    <wp:post_type><![CDATA[post]]></wp:post_type>
+    <wp:post_password><![CDATA[]]></wp:post_password>
+  </item>
+
+  <item>
+    <title><![CDATA[Galettes de tahini gardées sous clé]]></title>
+    <link>https://example.test/galettes-tahini-gardees/</link>
+    <dc:creator><![CDATA[marmiton-fictif]]></dc:creator>
+    <content:encoded><![CDATA[<p><strong>Ingrédients :</strong></p>
+<ul><li>83 g de tahini</li><li>1 pincée de sumac</li></ul>
+<p>Mélangez puis aplatissez en galettes.</p>]]></content:encoded>
+    <excerpt:encoded><![CDATA[]]></excerpt:encoded>
+    <wp:post_id>515</wp:post_id>
+    <wp:post_date><![CDATA[2024-03-14 12:12:00]]></wp:post_date>
+    <wp:post_date_gmt><![CDATA[2024-03-14 11:12:00]]></wp:post_date_gmt>
+    <wp:post_modified><![CDATA[2024-03-14 12:12:00]]></wp:post_modified>
+    <wp:post_modified_gmt><![CDATA[2024-03-14 11:12:00]]></wp:post_modified_gmt>
+    <wp:post_name><![CDATA[galettes-tahini-gardees]]></wp:post_name>
+    <wp:status><![CDATA[publish]]></wp:status>
+    <wp:post_parent>0</wp:post_parent>
+    <wp:menu_order>0</wp:menu_order>
+    <wp:post_type><![CDATA[post]]></wp:post_type>
+    <wp:post_password><![CDATA[clef-de-sumac-971]]></wp:post_password>
+  </item>
+
+  <item>
+    <title><![CDATA[Page de démonstration à écarter]]></title>
+    <link>https://example.test/brouillon-vitrine-fenugrec/</link>
+    <dc:creator><![CDATA[marmiton-fictif]]></dc:creator>
+    <content:encoded><![CDATA[<p>Un billet de démonstration que le site ne veut pas migrer.</p>]]></content:encoded>
+    <excerpt:encoded><![CDATA[]]></excerpt:encoded>
+    <wp:post_id>516</wp:post_id>
+    <wp:post_date><![CDATA[2023-08-30 10:00:00]]></wp:post_date>
+    <wp:post_date_gmt><![CDATA[2023-08-30 08:00:00]]></wp:post_date_gmt>
+    <wp:post_modified><![CDATA[2023-08-30 10:00:00]]></wp:post_modified>
+    <wp:post_modified_gmt><![CDATA[2023-08-30 08:00:00]]></wp:post_modified_gmt>
+    <wp:post_name><![CDATA[brouillon-vitrine-fenugrec]]></wp:post_name>
+    <wp:status><![CDATA[publish]]></wp:status>
+    <wp:post_parent>0</wp:post_parent>
+    <wp:menu_order>0</wp:menu_order>
+    <wp:post_type><![CDATA[post]]></wp:post_type>
+    <wp:post_password><![CDATA[]]></wp:post_password>
+  </item>
+
+  <item>
+    <title><![CDATA[Chutney de yuzu au fenugrec, première version]]></title>
+    <link>https://example.test/chutney-yuzu-fenugrec/</link>
+    <dc:creator><![CDATA[marmiton-fictif]]></dc:creator>
+    <content:encoded><![CDATA[<p><strong>Ingrédients :</strong></p>
+<ul><li>5 yuzus</li><li>19 g de fenugrec</li></ul>
+<p>Faites réduire 53 minutes à feu doux.</p>]]></content:encoded>
+    <excerpt:encoded><![CDATA[]]></excerpt:encoded>
+    <wp:post_id>517</wp:post_id>
+    <wp:post_date><![CDATA[2023-11-05 17:30:00]]></wp:post_date>
+    <wp:post_date_gmt><![CDATA[2023-11-05 16:30:00]]></wp:post_date_gmt>
+    <wp:post_modified><![CDATA[2023-11-05 17:30:00]]></wp:post_modified>
+    <wp:post_modified_gmt><![CDATA[2023-11-05 16:30:00]]></wp:post_modified_gmt>
+    <wp:post_name><![CDATA[chutney-yuzu-fenugrec]]></wp:post_name>
+    <wp:status><![CDATA[publish]]></wp:status>
+    <wp:post_parent>0</wp:post_parent>
+    <wp:menu_order>0</wp:menu_order>
+    <wp:post_type><![CDATA[post]]></wp:post_type>
+    <wp:post_password><![CDATA[]]></wp:post_password>
+    <category domain="category" nicename="chutneys-aigres"><![CDATA[Chutneys aigres]]></category>
+    <category domain="post_tag" nicename="yuzu"><![CDATA[yuzu]]></category>
+  </item>
+
+  <item>
+    <title><![CDATA[Chutney de yuzu au fenugrec, seconde version]]></title>
+    <link>https://example.test/chutney-yuzu-fenugrec-2/</link>
+    <dc:creator><![CDATA[marmiton-fictif]]></dc:creator>
+    <content:encoded><![CDATA[<p><strong>Ingrédients :</strong></p>
+<ul><li>6 yuzus</li><li>23 g de fenugrec</li></ul>
+<p>Faites réduire 47 minutes à feu doux.</p>]]></content:encoded>
+    <excerpt:encoded><![CDATA[]]></excerpt:encoded>
+    <wp:post_id>518</wp:post_id>
+    <wp:post_date><![CDATA[2024-05-19 17:30:00]]></wp:post_date>
+    <wp:post_date_gmt><![CDATA[2024-05-19 15:30:00]]></wp:post_date_gmt>
+    <wp:post_modified><![CDATA[2024-05-19 17:30:00]]></wp:post_modified>
+    <wp:post_modified_gmt><![CDATA[2024-05-19 15:30:00]]></wp:post_modified_gmt>
+    <wp:post_name><![CDATA[chutney-yuzu-fenugrec]]></wp:post_name>
+    <wp:status><![CDATA[publish]]></wp:status>
+    <wp:post_parent>0</wp:post_parent>
+    <wp:menu_order>0</wp:menu_order>
+    <wp:post_type><![CDATA[post]]></wp:post_type>
+    <wp:post_password><![CDATA[]]></wp:post_password>
+    <category domain="category" nicename="chutneys-aigres"><![CDATA[Chutneys aigres]]></category>
+  </item>
+
+  <item>
+    <title><![CDATA[Panais confits en attente de relecture]]></title>
+    <link>https://example.test/?p=519</link>
+    <dc:creator><![CDATA[marmiton-fictif]]></dc:creator>
+    <content:encoded><![CDATA[<p>À relire avant publication.</p>]]></content:encoded>
+    <excerpt:encoded><![CDATA[]]></excerpt:encoded>
+    <wp:post_id>519</wp:post_id>
+    <wp:post_date><![CDATA[2024-06-02 09:00:00]]></wp:post_date>
+    <wp:post_date_gmt><![CDATA[0000-00-00 00:00:00]]></wp:post_date_gmt>
+    <wp:post_modified><![CDATA[2024-06-02 09:00:00]]></wp:post_modified>
+    <wp:post_modified_gmt><![CDATA[2024-06-02 07:00:00]]></wp:post_modified_gmt>
+    <wp:post_name><![CDATA[panais-confits-relecture]]></wp:post_name>
+    <wp:status><![CDATA[pending]]></wp:status>
+    <wp:post_parent>0</wp:post_parent>
+    <wp:menu_order>0</wp:menu_order>
+    <wp:post_type><![CDATA[post]]></wp:post_type>
+    <wp:post_password><![CDATA[]]></wp:post_password>
+  </item>
+
+  <item>
+    <title><![CDATA[Accueil]]></title>
+    <link>https://example.test/?p=520</link>
+    <dc:creator><![CDATA[marmiton-fictif]]></dc:creator>
+    <content:encoded><![CDATA[]]></content:encoded>
+    <excerpt:encoded><![CDATA[]]></excerpt:encoded>
+    <wp:post_id>520</wp:post_id>
+    <wp:post_date><![CDATA[2023-08-01 08:00:00]]></wp:post_date>
+    <wp:post_date_gmt><![CDATA[2023-08-01 06:00:00]]></wp:post_date_gmt>
+    <wp:post_modified><![CDATA[2023-08-01 08:00:00]]></wp:post_modified>
+    <wp:post_modified_gmt><![CDATA[2023-08-01 06:00:00]]></wp:post_modified_gmt>
+    <wp:post_name><![CDATA[accueil-menu]]></wp:post_name>
+    <wp:status><![CDATA[publish]]></wp:status>
+    <wp:post_parent>0</wp:post_parent>
+    <wp:menu_order>1</wp:menu_order>
+    <wp:post_type><![CDATA[nav_menu_item]]></wp:post_type>
+    <wp:post_password><![CDATA[]]></wp:post_password>
+  </item>
+</channel>
+</rss>

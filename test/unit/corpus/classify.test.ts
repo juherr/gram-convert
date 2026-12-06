@@ -1,0 +1,91 @@
+import { readFileSync } from 'node:fs';
+
+import { describe, expect, it } from 'vitest';
+
+import { classifyItems } from '../../../src/corpus/classify.js';
+import { fr } from '../../../src/language/fr/index.js';
+import { siteConventions } from '../../../src/site/conventions.js';
+import { parseWxr } from '../../../src/wxr/parse.js';
+import type { PublishableDocument, PublishableItem } from '../../../src/wxr/privacy.js';
+import { toPublishable } from '../../../src/wxr/privacy.js';
+
+const corpusXml = readFileSync(new URL('../../fixtures/wxr/corpus.xml', import.meta.url), 'utf8');
+const doc = toPublishable(parseWxr(corpusXml));
+const conventions = siteConventions(fr, { excludedSlugs: ['brouillon-vitrine-fenugrec'] });
+
+const summary = (d: PublishableDocument) =>
+  classifyItems(d, conventions).items.map((c) => ({ wpId: c.item.id, kind: c.kind, fileSlug: c.fileSlug }));
+
+/** A copy of the fixture's item `id`, changed by `over`. */
+const variant = (id: number, over: Partial<PublishableItem>): PublishableItem => ({
+  ...doc.items.find((i) => i.id === id)!,
+  ...over,
+});
+
+describe('classifyItems', () => {
+  it('keeps published posts and pages, in export order, as recipes, articles and pages', () => {
+    expect(summary(doc)).toEqual([
+      { wpId: 510, kind: 'recipe', fileSlug: 'tuiles-sumac' },
+      { wpId: 511, kind: 'article', fileSlug: 'marche-panais-givre' },
+      { wpId: 512, kind: 'page', fileSlug: 'atelier-yuzu' },
+      { wpId: 517, kind: 'recipe', fileSlug: 'chutney-yuzu-fenugrec' },
+      { wpId: 518, kind: 'recipe', fileSlug: 'chutney-yuzu-fenugrec-518' },
+    ]);
+  });
+
+  it('counts what it leaves out, and nothing excluded reaches the items', () => {
+    const result = classifyItems(doc, conventions);
+    expect(result.excluded).toEqual({ drafts: 1, private: 1, protected: 1, excludedSlugs: 1, other: 1 });
+    const ids = result.items.map((c) => c.item.id);
+    for (const excludedId of [513, 514, 515, 516, 519]) expect(ids).not.toContain(excludedId);
+  });
+
+  it('never lets a published password-protected post in, even a recipe', () => {
+    const result = classifyItems(doc, conventions);
+    expect(result.items.some((c) => c.item.passwordProtected)).toBe(false);
+    expect(result.excluded.protected).toBe(1);
+  });
+
+  it('ignores attachments and other post types without counting them', () => {
+    const result = classifyItems(doc, conventions);
+    expect(result.items.every((c) => c.item.type === 'post' || c.item.type === 'page')).toBe(true);
+    const counted = Object.values(result.excluded).reduce((a, b) => a + b, 0);
+    expect(counted).toBe(5);
+  });
+
+  it('suffixes the later of two items of one kind sharing a file slug with its wp id', () => {
+    expect(classifyItems(doc, conventions).renamed).toEqual([{ wpId: 518, fileSlug: 'chutney-yuzu-fenugrec-518' }]);
+  });
+
+  it('keeps one file slug per kind: a page and a recipe may share one', () => {
+    const page = variant(512, { id: 530, slug: 'tuiles-sumac' });
+    const result = classifyItems({ ...doc, items: [...doc.items, page] }, conventions);
+    expect(result.items.at(-1)).toMatchObject({ kind: 'page', fileSlug: 'tuiles-sumac' });
+    expect(result.renamed).toEqual([{ wpId: 518, fileSlug: 'chutney-yuzu-fenugrec-518' }]);
+  });
+
+  it('never hands out a suffixed slug another item of the kind already holds', () => {
+    const holder = variant(511, { id: 531, slug: 'chutney-yuzu-fenugrec-518' });
+    expect(summary({ ...doc, items: [...doc.items, holder] }).filter((c) => c.kind === 'article')).toEqual([
+      { wpId: 511, kind: 'article', fileSlug: 'marche-panais-givre' },
+      { wpId: 531, kind: 'article', fileSlug: 'chutney-yuzu-fenugrec-518' },
+    ]);
+    const recipeHolder = variant(510, { id: 532, slug: 'chutney-yuzu-fenugrec-518' });
+    const result = classifyItems({ ...doc, items: [...doc.items, recipeHolder] }, conventions);
+    const recipeSlugs = result.items.filter((c) => c.kind === 'recipe').map((c) => c.fileSlug);
+    expect(new Set(recipeSlugs).size).toBe(recipeSlugs.length);
+    expect(result.items.find((c) => c.item.id === 532)?.fileSlug).toBe('chutney-yuzu-fenugrec-518');
+  });
+
+  it('counts a draft page as a draft and a scheduled post as other', () => {
+    const draftPage = variant(512, { id: 533, status: 'draft' });
+    const scheduled = variant(511, { id: 534, status: 'future' });
+    const result = classifyItems({ ...doc, items: [...doc.items, draftPage, scheduled] }, conventions);
+    expect(result.excluded).toEqual({ drafts: 2, private: 1, protected: 1, excludedSlugs: 1, other: 2 });
+  });
+
+  it('refuses a published item whose slug is not safe as a file name', () => {
+    const unsafe = variant(511, { id: 535, slug: '../hors-champ' });
+    expect(() => classifyItems({ ...doc, items: [...doc.items, unsafe] }, conventions)).toThrow(/535/);
+  });
+});
