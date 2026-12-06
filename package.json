@@ -10,7 +10,8 @@
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "verify": "npm run typecheck && npm test"
+    "verify": "npm run typecheck && npm test",
+    "wp2gram": "tsx src/cli/main.ts"
   },
   "dependencies": {
     "@gram-lang/format": "1.6.2",

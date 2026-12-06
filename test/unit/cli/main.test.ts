@@ -1,0 +1,239 @@
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import { main } from '../../../src/cli/main.js';
+
+const wxrPath = fileURLToPath(new URL('../../fixtures/wxr/corpus.xml', import.meta.url));
+const repoRoot = fileURLToPath(new URL('../../../', import.meta.url));
+
+let root: string;
+let out: string;
+let stdout: string;
+let stderr: string;
+
+const io = {
+  stdout: (s: string) => {
+    stdout += s;
+  },
+  stderr: (s: string) => {
+    stderr += s;
+  },
+};
+
+const run = (...argv: string[]) => main(argv, io);
+
+/** Every file below `dir`, relative path → SHA-256; empty when `dir` is absent. */
+async function snapshot(dir: string): Promise<Record<string, string>> {
+  const files: Record<string, string> = {};
+  for (const entry of await readdir(dir, { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile()) continue;
+    const path = join(entry.parentPath, entry.name);
+    files[relative(dir, path)] = createHash('sha256').update(await readFile(path)).digest('hex');
+  }
+  return files;
+}
+
+beforeEach(async () => {
+  root = await mkdtemp(join(tmpdir(), 'wp2gram-main-'));
+  out = join(root, 'corpus');
+  stdout = '';
+  stderr = '';
+});
+
+afterEach(async () => {
+  await rm(root, { recursive: true, force: true });
+});
+
+const reset = () => {
+  stdout = '';
+  stderr = '';
+};
+
+describe('main: inventory', () => {
+  it('prints the inventory of the export as indented JSON on stdout', async () => {
+    expect(await run('inventory', wxrPath)).toBe(0);
+
+    expect(stderr).toBe('');
+    expect(stdout.endsWith('}\n')).toBe(true);
+    expect(stdout).toContain('\n  "site": {');
+    const inventory = JSON.parse(stdout);
+    expect(inventory.itemsByTypeAndStatus['post/publish']).toBe(6);
+    expect(inventory.itemsByTypeAndStatus['page/publish']).toBe(1);
+    expect(inventory.publishedPosts.count).toBe(6);
+  });
+
+  it('reads the conventions from a config file', async () => {
+    const config = join(root, 'site-fenugrec.json');
+    await writeFile(config, JSON.stringify({ language: 'fr', excludedSlugs: ['brouillon-vitrine-fenugrec'] }));
+
+    expect(await run('inventory', wxrPath, '--config', config)).toBe(0);
+    expect(JSON.parse(stdout).publishedPosts.count).toBe(6);
+  });
+
+  it('refuses a migrate-only option with exit code 2 and a usage line', async () => {
+    expect(await run('inventory', wxrPath, '--out', out)).toBe(2);
+    expect(stdout).toBe('');
+    expect(stderr).toContain('Usage: wp2gram');
+  });
+});
+
+describe('main: migrate', () => {
+  it('prints one status and one path per item, then the totals, in a dry run, and writes nothing', async () => {
+    expect(await run('migrate', wxrPath, '--out', out, '--dry-run')).toBe(0);
+
+    expect(stderr).toBe('');
+    expect(stdout).toBe(
+      [
+        'new\trecipes/tuiles-sumac.gram',
+        'new\tarticles/marche-panais-givre.md',
+        'new\tpages/atelier-yuzu.md',
+        'new\tarticles/brouillon-vitrine-fenugrec.md',
+        'new\trecipes/chutney-yuzu-fenugrec.gram',
+        'new\trecipes/chutney-yuzu-fenugrec-518.gram',
+        '',
+        'items: 6',
+        'kind:recipe: 3',
+        'kind:article: 2',
+        'kind:page: 1',
+        'status:new: 6',
+        'status:updated: 0',
+        'status:unchanged: 0',
+        'status:kept (manual): 0',
+        'status:kept (unrecorded): 0',
+        'toolchain:failed: 0',
+        'faithfulness:failed: 0',
+        'errors: 0',
+        'orphaned: 0',
+        '',
+        'Dry run: nothing written.',
+        '',
+      ].join('\n'),
+    );
+    expect(stdout).not.toContain('Tuiles pourpres');
+    await expect(stat(out)).rejects.toThrow();
+  });
+
+  it('writes the corpus and prints the totals and the reports location', async () => {
+    expect(await run('migrate', wxrPath, '--out', out)).toBe(0);
+
+    expect(stderr).toBe('');
+    expect(stdout).toContain('status:new: 6\n');
+    expect(stdout).toContain(`Reports: ${join(out, 'reports', 'migration.json')}, ${join(out, 'reports', 'migration.md')}\n`);
+    expect(stdout).not.toContain('\trecipes/');
+    await stat(join(out, 'recipes', 'tuiles-sumac.gram'));
+    await stat(join(out, 'reports', 'migration.json'));
+  });
+
+  it('applies every repeated --regenerate', async () => {
+    await run('migrate', wxrPath, '--out', out);
+    const gram = join(out, 'recipes', 'tuiles-sumac.gram');
+    await writeFile(gram, 'retouché au fenugrec\n');
+    await writeFile(join(out, 'pages', 'atelier-yuzu.md'), 'retouché au yuzu confit\n');
+    reset();
+
+    expect(await run('migrate', wxrPath, '--out', out, '--dry-run', '--regenerate', '510', '--regenerate', 'atelier-yuzu')).toBe(
+      0,
+    );
+    expect(stdout).toContain('updated\trecipes/tuiles-sumac.gram\n');
+    expect(stdout).toContain('updated\tpages/atelier-yuzu.md\n');
+  });
+
+  it('completes with exit code 0 when an item has faithfulness errors', async () => {
+    await run('migrate', wxrPath, '--out', out);
+    const gram = join(out, 'recipes', 'tuiles-sumac.gram');
+    // A hand edit that contradicts the source quantity of an ingredient.
+    await writeFile(gram, (await readFile(gram, 'utf8')).replace('{37 g}', '{73 g}'));
+    reset();
+
+    expect(await run('migrate', wxrPath, '--out', out)).toBe(0);
+    expect(stderr).toBe('');
+    expect(stdout).toContain('faithfulness:failed: 1\n');
+  });
+});
+
+describe('main: usage errors exit with code 2', () => {
+  const cases: [string, string[]][] = [
+    ['no command', []],
+    ['an unknown command', ['transmute', wxrPath]],
+    ['an unknown option', ['migrate', wxrPath, '--out', 'x', '--sumac']],
+    ['a missing --out', ['migrate', wxrPath]],
+    ['a missing positional', ['migrate', '--out', 'x']],
+    ['a second positional', ['inventory', wxrPath, wxrPath]],
+    ['an option without its value', ['migrate', wxrPath, '--out']],
+  ];
+  for (const [name, argv] of cases) {
+    it(`on ${name}`, async () => {
+      expect(await run(...argv)).toBe(2);
+      expect(stdout).toBe('');
+      expect(stderr).toContain('Usage: wp2gram');
+    });
+  }
+});
+
+describe('main: input errors exit with code 1', () => {
+  const expectFailure = async (code: number, fragment: string) => {
+    expect(code).toBe(1);
+    expect(stdout).toBe('');
+    expect(stderr).toContain(fragment);
+    expect(stderr).not.toMatch(/\n\s+at /);
+    expect(stderr).not.toContain('Usage: wp2gram');
+  };
+
+  it('on an unreadable WXR', async () => {
+    const missing = join(root, 'absent-panais.xml');
+    await expectFailure(await run('migrate', missing, '--out', out), missing);
+    reset();
+    await expectFailure(await run('inventory', missing), missing);
+  });
+
+  it('on a config file that does not parse as JSON', async () => {
+    const config = join(root, 'tronque-yuzu.json');
+    await writeFile(config, '{ "language": "fr",');
+    await expectFailure(await run('migrate', wxrPath, '--out', out, '--config', config), 'config: ');
+    reset();
+    await expectFailure(await run('inventory', wxrPath, '--config', config), 'config: ');
+  });
+
+  it('on a config file with an invalid shape', async () => {
+    const config = join(root, 'cle-fenugrec.json');
+    await writeFile(config, JSON.stringify({ language: 'fr', saveurDuJour: 'tahini' }));
+    await expectFailure(await run('migrate', wxrPath, '--out', out, '--config', config), 'config: unknown key "saveurDuJour"');
+  });
+
+  it('on an absent config file', async () => {
+    const config = join(root, 'absent-sumac.json');
+    await expectFailure(await run('inventory', wxrPath, '--config', config), config);
+  });
+
+  it('on a corrupted manifest, modifying nothing', async () => {
+    await run('migrate', wxrPath, '--out', out);
+    await writeFile(join(out, 'manifest.json'), '{ "version": 1, "items": [');
+    await writeFile(join(out, 'recipes', 'tuiles-sumac.gram'), 'retouché au panais\n');
+    const before = await snapshot(out);
+    reset();
+
+    await expectFailure(await run('migrate', wxrPath, '--out', out), 'manifest');
+    expect(await snapshot(out)).toEqual(before);
+  });
+});
+
+describe('main: direct execution', () => {
+  it('runs as a script under tsx and exits with the code of main', () => {
+    const tsx = join(repoRoot, 'node_modules', '.bin', 'tsx');
+    const script = join(repoRoot, 'src', 'cli', 'main.ts');
+
+    const ok = spawnSync(tsx, [script, 'inventory', wxrPath], { encoding: 'utf8' });
+    expect(ok.status).toBe(0);
+    expect(JSON.parse(ok.stdout).publishedPosts.count).toBe(6);
+
+    const usage = spawnSync(tsx, [script, 'transmute'], { encoding: 'utf8' });
+    expect(usage.status).toBe(2);
+    expect(usage.stderr).toContain('Usage: wp2gram');
+  }, 30_000);
+});
