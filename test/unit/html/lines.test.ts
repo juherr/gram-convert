@@ -105,6 +105,39 @@ describe('htmlToLines on a block-editor post', () => {
   it('collects inline links with their text', () => {
     expect(lines[9]?.links).toEqual([{ href: 'https://example.test/vanilla-custard/', text: 'vanilla custard' }]);
   });
+
+  it('marks the lines of <ul> and <ol> items as list items, and only those', () => {
+    expect(lines.map((l) => l.listItem)).toEqual([false, true, true, false, true, true, false, false, false, false]);
+  });
+});
+
+describe('htmlToLines list items', () => {
+  it('marks each <li> line as a list item and keeps its text unchanged', () => {
+    const lines = htmlToLines('<ul><li>200 g de farine</li><li>1 œuf</li></ul>');
+    expect(lines.map((l) => [l.text, l.listItem])).toEqual([
+      ['200 g de farine', true],
+      ['1 œuf', true],
+    ]);
+  });
+
+  it('does not mark a paragraph or a typed bullet as a list item', () => {
+    const lines = htmlToLines('<p>200 g de farine</p>\n- 1 œuf');
+    expect(lines.map((l) => [l.text, l.listItem])).toEqual([
+      ['200 g de farine', false],
+      ['- 1 œuf', false],
+    ]);
+  });
+
+  it('marks every line of a multi-line item, a nested list and nothing after the list', () => {
+    const lines = htmlToLines('<ul><li>3 coings<br>pelés<ul><li>1 yuzu</li></ul>et râpés</li></ul><p>Fin.</p>');
+    expect(lines.map((l) => [l.text, l.listItem])).toEqual([
+      ['3 coings', true],
+      ['pelés', true],
+      ['1 yuzu', true],
+      ['et râpés', true],
+      ['Fin.', false],
+    ]);
+  });
 });
 
 describe('htmlToLines marks', () => {

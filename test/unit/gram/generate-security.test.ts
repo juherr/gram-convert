@@ -8,7 +8,7 @@ import type { Line } from '../../../src/html/lines.js';
 import { fr } from '../../../src/language/fr/index.js';
 import { siteConventions } from '../../../src/site/conventions.js';
 
-const line = (overrides: Partial<Line>): Line => ({ text: '', marks: [], links: [], images: [], paragraph: 0, ...overrides });
+const line = (overrides: Partial<Line>): Line => ({ text: '', marks: [], links: [], images: [], paragraph: 0, listItem: false, ...overrides });
 
 describe('markdownLine keeps source text literal', () => {
   it('escapes Markdown link syntax written as plain text', () => {

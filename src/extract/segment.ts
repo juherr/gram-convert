@@ -30,7 +30,8 @@ export interface SegmentedPost {
 }
 
 const BULLET = /^[-–•]\s+/;
-const isListItem = (l: Line) => BULLET.test(l.text);
+/** A line of an HTML list, or a line opening with a typed bullet. */
+const isListItem = (l: Line) => l.listItem || BULLET.test(l.text);
 const stripBullet = (l: Line): Line => ({ ...l, text: l.text.replace(BULLET, '') });
 const endsWithColon = (l: Line) => /:\s*$/.test(l.text);
 /**

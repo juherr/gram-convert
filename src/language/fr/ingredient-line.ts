@@ -15,6 +15,7 @@ const OPTIONAL = /^facultatifs?\s*:\s*/i;
 const NUMBER = String.raw`\d+(?:[.,]\d+)?(?:\/\d+)?`;
 const UNITS = [
   'cuillères? (?:à|a) (?:soupe|café|cafe)',
+  'c\\. ?(?:à|a) ?(?:soupe|café|cafe)',
   'c\\. ?(?:à|a) ?(?:s|c)\\.?',
   'pointes? de couteau',
   'sachets?',

@@ -9,9 +9,45 @@ import { fr } from '../../../src/language/fr/index.js';
 const fixture = (name: string) => readFileSync(new URL(`../../fixtures/html/${name}`, import.meta.url), 'utf8');
 const segment = (name: string) => segmentPost(htmlToLines(fixture(name)), fr);
 const texts = (lines: Line[]) => lines.map((l) => l.text).filter((t) => t !== '');
-const line = (text: string, marks: Mark[] = []): Line => ({ text, marks, links: [], images: [], paragraph: 0 });
+const line = (text: string, marks: Mark[] = [], listItem = false): Line => ({
+  text,
+  marks,
+  links: [],
+  images: [],
+  paragraph: 0,
+  listItem,
+});
 
 describe('segmentPost', () => {
+  it('reads the items of an HTML list after an ingredient heading as the ingredient lines', () => {
+    const post = segment('ul-ingredients.html');
+
+    expect(texts(post.intro)).toEqual(['Une compote de coings au fenugrec, notée au dos d\'un ticket de bus un jeudi venteux.']);
+    expect(post.groups).toHaveLength(1);
+    expect(post.groups[0]?.heading?.text).toBe('Ingrédients :');
+    expect(texts(post.groups[0]?.ingredients ?? [])).toEqual(['7 coings', '13 cl de sirop d\'érable']);
+    expect(texts(post.groups[0]?.body ?? [])).toEqual([
+      'Pelez les coings et faites-les compoter 41 minutes dans le sirop d\'érable.',
+    ]);
+    expect(post.diagnostics).toEqual([]);
+  });
+
+  it('reads a list item line without a typed bullet like a bulleted one', () => {
+    const post = segmentPost(
+      [line('Ingrédients :'), line('2 panais', [], true), line('Râpez les panais.'), line('9 g de sumac', [], true)],
+      fr,
+    );
+
+    expect(texts(post.groups[0]?.ingredients ?? [])).toEqual(['2 panais']);
+    expect(post.diagnostics).toEqual([{ code: 'list-in-steps', lines: ['9 g de sumac'] }]);
+  });
+
+  it('keeps the typed-bullet fixtures free of HTML list items', () => {
+    for (const name of ['list-in-steps.html', 'two-preparations.html']) {
+      expect(htmlToLines(fixture(name)).some((l) => l.listItem)).toBe(false);
+    }
+  });
+
   it('splits two preparations into two groups, apart from the intro', () => {
     const post = segment('two-preparations.html');
 

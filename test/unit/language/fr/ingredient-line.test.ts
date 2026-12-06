@@ -17,7 +17,9 @@ describe('parseIngredientLine', () => {
     ['200 g de farine', { amount: '200', unit: 'g', name: 'farine' }],
     ['1,5 kg de pommes de terre', { amount: '1,5', unit: 'kg', name: 'pommes de terre' }],
     ["2 cuillères à soupe d'huile d'olive", { amount: '2', unit: 'cuillères à soupe', name: "huile d'olive" }],
-    ['1/2 sachet de levure', { amount: '1/2', unit: 'sachet', name: 'levure' }],
+    ['2 c. à soupe de sucre', { amount: '2', unit: 'c. à soupe', name: 'sucre' }],
+    ['1 c. à café de fenugrec moulu', { amount: '1', unit: 'c. à café', name: 'fenugrec moulu' }],
+    ['1/2 sachet de levure',{ amount: '1/2', unit: 'sachet', name: 'levure' }],
     ['3 à 4 œufs', { amount: '3-4', unit: null, name: 'œufs' }],
     ['5 ou 10 g de sel', { amount: '5-10', unit: 'g', name: 'sel' }],
     ['sel', { amount: null, unit: null, name: 'sel', issues: ['no-quantity'] }],
@@ -129,6 +131,7 @@ describe('statesQuantity', () => {
     ['ajouter 1,5 kg de ', '1,5', 'kg', true],
     ['ajouter 1/2 sachet de ', '0,5', 'sachets', true],
     ['ajouter les 2 ', '2', null, true],
+    ['délayer 3 c. à soupe de ', '3', 'c. à soupe', true],
     ['verser 20 cl de ', '20', 'cl', true],
   ])('statesQuantity(%j, %j, %j) is %s', (text, amount, unit, expected) => {
     expect(statesQuantity(text, amount, unit)).toBe(expected);

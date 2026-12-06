@@ -27,6 +27,8 @@ export interface Line {
   images: LineImage[];
   /** Index of the paragraph (block element or blank-line separated run). */
   paragraph: number;
+  /** Whether the line comes from an HTML list item (`<li>`), whatever its text. */
+  listItem: boolean;
 }
 
 interface P5Node {
@@ -70,6 +72,8 @@ export function htmlToLines(html: string): Line[] {
   let images: LineImage[] = [];
   let paragraph = 0;
   let paragraphHasContent = false;
+  /** Number of `<li>` elements being walked: a line flushed inside one is a list item. */
+  let listDepth = 0;
   /** Anchor being walked, and where its text starts among the current line's segments. */
   let openLink: { href: string; start: number } | null = null;
 
@@ -88,7 +92,7 @@ export function htmlToLines(html: string): Line[] {
       const marks = (['em', 'strong', 'underline'] as Mark[]).filter(
         (m) => covering.length > 0 && covering.every((s) => s.marks.has(m)),
       );
-      lines.push({ text, marks, links, images, paragraph });
+      lines.push({ text, marks, links, images, paragraph, listItem: listDepth > 0 });
       paragraphHasContent = true;
     }
     segments = [];
@@ -130,6 +134,8 @@ export function htmlToLines(html: string): Line[] {
     }
     const isBlock = BLOCKS.has(name);
     if (isBlock) breakParagraph();
+    const isItem = name === 'li';
+    if (isItem) listDepth++;
     const childMarks = new Set([...marks, ...marksOf(node)]);
     const childHref = name === 'a' ? attr(node, 'href') : href;
     const anchor = name === 'a' && childHref ? { href: childHref, start: segments.length } : null;
@@ -142,6 +148,7 @@ export function htmlToLines(html: string): Line[] {
       openLink = outer;
     }
     if (isBlock) breakParagraph();
+    if (isItem) listDepth--;
   };
 
   const root = parseFragment(html) as unknown as P5Node;

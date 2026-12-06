@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
+import { checkFaithfulness } from '../../../src/check/faithfulness.js';
 import { generateDraft, markdownLine, REVIEW_METHOD } from '../../../src/gram/generate.js';
 import type { ImageResolver, PostMeta } from '../../../src/gram/generate.js';
 import { runToolchain } from '../../../src/gram/toolchain.js';
@@ -245,8 +246,40 @@ describe('generateDraft', () => {
   });
 });
 
+describe('generateDraft on a pastry post with editorial text around one preparation', () => {
+  const html = fixture('pastry-editorial.html');
+  const image = 'https://example.test/wp-content/uploads/2019/11/semoule-yuzu-craquante.jpg';
+  const resolveImage: ImageResolver = (url) => (url === image ? 'images/semoule-yuzu-craquante.jpg' : null);
+  const result = draft(html, meta({ featuredImage: null }), resolveImage);
+  const report = checkFaithfulness(
+    { sourceHtml: html, gramSource: result.gram, articleMarkdown: result.article, review: result.review },
+    { pack: fr, resolveImage },
+  );
+
+  it('passes the faithfulness check without error', () => {
+    expect(report.errors).toEqual([]);
+    expect(report.images).toEqual([{ src: image, found: true }]);
+  });
+
+  // The paragraph after the steps still lands in the Gram as a step: no rule tells a closing
+  // editorial paragraph from a last step yet. Only the editorial text before the recipe is
+  // asserted here.
+  it('keeps the editorial text before the recipe and its image in the article', () => {
+    expect(result.article).toContain('né d\'un pari perdu contre une voisine');
+    expect(result.article).toContain('la voisine ricane derrière sa haie de buis.');
+    expect(result.article).toContain('images/semoule-yuzu-craquante.jpg');
+  });
+
+  it('declares the four list ingredients with their quantities and reads the yield', () => {
+    expect(ingredientNames(result.gram).sort()).toEqual(['lait-d-amande', 'miel-de-sarrasin', 'semoule-fine', 'yuzu']);
+    expect(result.gram).toContain('@lait d\'amande{67 cl}');
+    expect(result.gram).toContain('@miel de sarrasin{2 c. à soupe}');
+    expect(valueOf(result.gram, 'makes')).toBe('\'7 parts\'');
+  });
+});
+
 describe('markdownLine', () => {
-  const line = (overrides: Partial<Line>): Line => ({ text: '', marks: [], links: [], images: [], paragraph: 0, ...overrides });
+  const line = (overrides: Partial<Line>): Line => ({ text: '', marks: [], links: [], images: [], paragraph: 0, listItem: false, ...overrides });
 
   it('escapes HTML in the text', () => {
     expect(markdownLine(line({ text: 'un <script>tahini</script> & co' }))).toBe('un &lt;script&gt;tahini&lt;/script&gt; &amp; co');
