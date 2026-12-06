@@ -34,21 +34,22 @@ Status: done.
 
 ### M3 — Pilot recipes and output corpus
 
-- The four pilot recipes converted faithfully.
-- The output corpus: manifest, URL mapping, JSON and Markdown migration reports.
+- The four pilot recipes converted faithfully (#1).
+- The output corpus: manifest, URL mapping, JSON and Markdown migration reports (#3).
 - The output writer resolves image URLs to the files the media plan downloaded (relative
   `images/<name>` paths, replaying the plan for the same names and collision suffixes) and lists
   the local image references of a written document. The earlier tool's `localImageResolver` and
-  `localImageRefs` were left out of the M1 port for that reason.
-- Dry-run mode and resumable migrations that keep manual corrections.
-- `SiteConventions` gains user-agent, excluded slugs and output layout with the CLI.
-- Build `PostMeta` from a `PublishableItem`.
+  `localImageRefs` were left out of the M1 port for that reason (#4).
+- Dry-run mode and resumable migrations that keep manual corrections (#9).
+- `SiteConventions` gains user-agent, excluded slugs and output layout with the CLI (#6, #7).
+- Build `PostMeta` from a `PublishableItem` (#8).
+- Emit astro-gram's frontmatter conventions (#5).
 
 ### Later
 
-- Recipe-plugin structured data and Schema.org JSON-LD as extraction sources.
-- AI-assisted extraction, bound by the "never invent" rule.
-- A second language pack.
+- Recipe-plugin structured data and Schema.org JSON-LD as extraction sources (#15).
+- AI-assisted extraction, bound by the "never invent" rule (#16).
+- A second language pack (#18).
 
 ## MVP acceptance criteria
 
@@ -67,23 +68,23 @@ Status: done.
 
 ## Open points
 
-- Is a recipe plugin present in the source WordPress?
-- What is the total volume (posts, pages, media, comments)?
-- Which convention stores the complementary metadata (Gram frontmatter, sidecar files, manifest)?
-- Which mechanism for AI-assisted extraction?
-- How is the CLI distributed (build step, published package, run from source through `tsx`)?
-- Which resume strategy after a manual correction?
-- Which source of truth in the future: the Git corpus or Mealie?
+- Is a recipe plugin present in the source WordPress? (#14)
+- What is the total volume (posts, pages, media, comments)? (#14)
+- Which convention stores the complementary metadata (Gram frontmatter, sidecar files, manifest)? (#11)
+- Which mechanism for AI-assisted extraction? (#17)
+- How is the CLI distributed (build step, published package, run from source through `tsx`)? (#12)
+- Which resume strategy after a manual correction? (#13)
+- Which source of truth in the future: the Git corpus or Mealie? (#22)
 
 ## Backlog
 
 - Comment filtering for publishable output: comment bodies stay in the raw document and are left
-  out of the publishable view (`toPublishable`) until a filtering policy exists.
-- The pilot "quiche with peas and fresh goat cheese" has no fixture yet.
+  out of the publishable view (`toPublishable`) until a filtering policy exists (#21).
+- The pilot "quiche with peas and fresh goat cheese" has no fixture yet (#2).
 - Parse `post_password` and mark protected posts in the publishable view: password-protected posts
-  cannot be detected today, so their content reaches the publishable view unmarked.
-- Non-Celsius temperatures: the generator assumes Celsius for a bare degree sign.
+  cannot be detected today, so their content reaches the publishable view unmarked (#10).
+- Non-Celsius temperatures: the generator assumes Celsius for a bare degree sign (#19).
 - Typed access to Gram's compiled model instead of casts (`src/check/compiled.ts`), to revisit on
-  a Gram upgrade.
-- The `c. à soupe` abbreviation is not read as a unit by the French ingredient-line parser.
-- `htmlToLines` does not mark `<ul><li>` items as list items.
+  a Gram upgrade (#20).
+- The `c. à soupe` abbreviation is not read as a unit by the French ingredient-line parser (#23).
+- `htmlToLines` does not mark `<ul><li>` items as list items (#24).
