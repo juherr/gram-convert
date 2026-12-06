@@ -44,7 +44,13 @@ export const REVIEW_METHOD = 'deterministic draft';
 
 type Yields = { portions?: string; makes?: string };
 
-const q = (v: string) => `'${v.replace(/'/g, "''")}'`;
+/**
+ * Line breaks and control characters, with the spaces around them: in a frontmatter value they
+ * could close the quoted scalar or the block, so each run becomes one space.
+ */
+const CONTROL_RUN = /[ \p{Cc}\p{Zl}\p{Zp}]*[\p{Cc}\p{Zl}\p{Zp}][ \p{Cc}\p{Zl}\p{Zp}]*/gu;
+const oneLine = (v: string) => v.replace(CONTROL_RUN, ' ');
+const q = (v: string) => `'${oneLine(v).replace(/'/g, "''")}'`;
 const list = (vs: string[]) => `[${vs.map(q).join(', ')}]`;
 const isoGmt = (wp: string) => `${wp.replace(' ', 'T')}Z`;
 
@@ -72,6 +78,11 @@ function frontmatter(meta: PostMeta, yields: Yields, conventions: SiteConvention
 
 /** Source text is untrusted: decoded entities must not become live HTML in Markdown. */
 const escapeHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+/**
+ * Source text is literal: Markdown link, image, emphasis and code syntax it holds is
+ * backslash-escaped (`<` is already an entity), so only the links read from the HTML are live.
+ */
+const literal = (s: string) => escapeHtml(s).replace(/[\\[\]()*_`!]/g, '\\$&');
 /** Only absolute http(s) URLs survive; `javascript:`, `data:` and the like are dropped. */
 const safeUrl = (u: string | null): string | null => (u && /^https?:\/\/[^\s()<>]+$/i.test(u.trim()) ? u.trim() : null);
 
@@ -82,19 +93,19 @@ export function markdownLine(line: Line, resolveImage: ImageResolver = () => nul
     const remote = safeUrl(img.src);
     if (!remote) continue;
     const src = resolveImage(remote) ?? remote;
-    const md = `![${escapeHtml(img.alt)}](${src})`;
+    const md = `![${literal(oneLine(img.alt))}](${src})`;
     const remoteHref = safeUrl(img.href);
     const href = remoteHref ? (resolveImage(remoteHref) ?? remoteHref) : null;
     parts.push(href ? `[${md}](${href})` : md);
   }
-  let text = escapeHtml(line.text);
+  let text = literal(line.text);
   // Links come in document order: each one is searched after the previous one, so two links
   // sharing a text wrap their own occurrences.
   let from = 0;
   for (const link of line.links) {
     const href = safeUrl(link.href);
     if (!href) continue;
-    const label = escapeHtml(link.text);
+    const label = literal(link.text);
     const at = text.indexOf(label, from);
     if (at < 0) continue;
     const wrapped = `[${label}](${href})`;

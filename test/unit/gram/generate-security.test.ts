@@ -1,0 +1,105 @@
+import { describe, expect, it } from 'vitest';
+import { parse } from 'yaml';
+
+import { generateDraft, markdownLine } from '../../../src/gram/generate.js';
+import type { PostMeta } from '../../../src/gram/generate.js';
+import { runToolchain } from '../../../src/gram/toolchain.js';
+import type { Line } from '../../../src/html/lines.js';
+import { fr } from '../../../src/language/fr/index.js';
+import { siteConventions } from '../../../src/site/conventions.js';
+
+const line = (overrides: Partial<Line>): Line => ({ text: '', marks: [], links: [], images: [], paragraph: 0, ...overrides });
+
+describe('markdownLine keeps source text literal', () => {
+  it('escapes Markdown link syntax written as plain text', () => {
+    const md = markdownLine(line({ text: 'lisez [la suite](javascript:void(77)) avec *soin*' }));
+    expect(md).toBe('lisez \\[la suite\\]\\(javascript:void\\(77\\)\\) avec \\*soin\\*');
+  });
+
+  it('escapes the Markdown metacharacters of the text', () => {
+    expect(markdownLine(line({ text: 'a\\b _c_ `d` !e' }))).toBe('a\\\\b \\_c\\_ \\`d\\` \\!e');
+  });
+
+  it('escapes the label of a real link and still wraps it', () => {
+    const links = [{ href: 'https://example.test/tahini-9/', text: '[tahini]' }];
+    expect(markdownLine(line({ text: 'voyez [tahini] ici', links }))).toBe('voyez [\\[tahini\\]](https://example.test/tahini-9/) ici');
+  });
+
+  it('keeps no link whose target is not absolute http(s)', () => {
+    const links = [
+      { href: '/relatif/panais', text: 'relatif' },
+      { href: 'vbscript:msgbox(3)', text: 'script' },
+      { href: 'https://example.test/a b', text: 'espace' },
+    ];
+    expect(markdownLine(line({ text: 'relatif script espace', links }))).toBe('relatif script espace');
+  });
+
+  it('escapes the alt text of an image and strips its newlines', () => {
+    const images = [{ src: 'https://example.test/i-31.jpg', alt: 'yuzu](javascript:void(5))\n![bis', href: null }];
+    expect(markdownLine(line({ images }))).toBe('![yuzu\\]\\(javascript:void\\(5\\)\\) \\!\\[bis](https://example.test/i-31.jpg)');
+  });
+});
+
+const meta = (overrides: Partial<PostMeta>): PostMeta => ({
+  id: 8803,
+  title: 'Panais rôtis au fenugrec',
+  slug: 'panais-rotis-au-fenugrec',
+  link: 'https://example.test/panais-rotis-au-fenugrec/',
+  postDate: '2019-11-23 07:13:52',
+  postDateGmt: '2019-11-23 06:13:52',
+  modifiedDateGmt: '2019-11-24 21:08:30',
+  categories: [{ slug: 'legumes-racines', name: 'Légumes racines' }],
+  tags: [{ slug: 'fenugrec', name: 'Fenugrec' }],
+  featuredImage: null,
+  ...overrides,
+});
+
+const html = '<strong>Ingrédients (pour 3 bocaux de 17 cl) :</strong>\n- 3 panais\nRâpez les panais.\n';
+
+const frontmatterOf = (gram: string): Record<string, unknown> => {
+  const block = /^---\n([\s\S]*?)\n---\n/.exec(gram)?.[1];
+  if (block === undefined) throw new Error('no frontmatter block');
+  return parse(block) as Record<string, unknown>;
+};
+
+describe('generateDraft frontmatter values', () => {
+  it.each([
+    ['a newline closing the block', 'Panais\n---\nwp_id: 666', 'Panais --- wp_id: 666'],
+    ['a blank line', 'Panais\n\nwp_id: 7', 'Panais wp_id: 7'],
+    ['a control character', 'Panais\u0007 sonores', 'Panais sonores'],
+    ['a line separator', 'Panais\u2028fondants', 'Panais fondants'],
+    ['a carriage return and a tab', 'Panais\r\n\tconfits', 'Panais confits'],
+  ])('normalise %s in a value into one space', (_label, title, expected) => {
+    const { gram } = generateDraft(html, meta({ title, categories: [{ slug: 'x', name: `Racines\n${title}` }], tags: [{ slug: 't\nwp_id: 5', name: 'T' }] }), {
+      conventions: siteConventions(fr),
+      resolveImage: () => null,
+    });
+    expect(frontmatterOf(gram)).toMatchObject({
+      title: expected,
+      category: `Racines ${expected}`,
+      wp_id: 8803,
+      wp_tags: ['t wp_id: 5'],
+      makes: '3 bocaux de 17 cl',
+    });
+    expect(runToolchain(gram).compiled?.meta['title']).toBe(expected);
+  });
+
+  it('writes a plain post as YAML that parses back to its values', () => {
+    const { gram } = generateDraft(html, meta({ title: "L'hiver des panais" }), { conventions: siteConventions(fr), resolveImage: () => null });
+    expect(frontmatterOf(gram)).toStrictEqual({
+      title: "L'hiver des panais",
+      date: '2019-11-23',
+      category: 'Légumes racines',
+      tags: ['Fenugrec'],
+      language: 'fr',
+      makes: '3 bocaux de 17 cl',
+      source: ['https://example.test/panais-rotis-au-fenugrec/'],
+      permalink: '/panais-rotis-au-fenugrec/',
+      published: '2019-11-23T06:13:52Z',
+      updated: '2019-11-24T21:08:30Z',
+      wp_id: 8803,
+      wp_categories: ['legumes-racines'],
+      wp_tags: ['fenugrec'],
+    });
+  });
+});
