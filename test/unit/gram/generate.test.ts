@@ -1,0 +1,283 @@
+import { readFileSync } from 'node:fs';
+
+import { describe, expect, it } from 'vitest';
+
+import { generateDraft, markdownLine, REVIEW_METHOD } from '../../../src/gram/generate.js';
+import type { ImageResolver, PostMeta } from '../../../src/gram/generate.js';
+import { runToolchain } from '../../../src/gram/toolchain.js';
+import type { Line } from '../../../src/html/lines.js';
+import { fr } from '../../../src/language/fr/index.js';
+import { siteConventions } from '../../../src/site/conventions.js';
+
+const fixture = (name: string) => readFileSync(new URL(`../../fixtures/html/${name}`, import.meta.url), 'utf8');
+
+const meta = (overrides: Partial<PostMeta> = {}): PostMeta => ({
+  id: 4127,
+  title: 'Velouté brumeux de panais',
+  slug: 'veloute-brumeux-de-panais',
+  link: 'https://example.test/veloute-brumeux-de-panais/',
+  postDate: '2020-01-17 18:42:09',
+  postDateGmt: '2020-01-17 17:42:09',
+  modifiedDateGmt: '2021-03-02 08:05:41',
+  categories: [
+    { slug: 'uncategorized', name: 'Sans rubrique du test' },
+    { slug: 'soupes-d-hiver', name: "Soupes d'hiver" },
+    { slug: 'news', name: 'News' },
+  ],
+  tags: [{ slug: 'yuzu', name: 'Yuzu' }],
+  featuredImage: { url: 'https://example.test/wp-content/uploads/2020/01/a.jpg' },
+  ...overrides,
+});
+
+const noImage: ImageResolver = () => null;
+const conventions = siteConventions(fr);
+const draft = (html: string, m: PostMeta = meta(), resolveImage: ImageResolver = noImage, c = conventions) =>
+  generateDraft(html, m, { conventions: c, resolveImage });
+
+/** The frontmatter block of a Gram document, as `key -> raw value`. */
+const frontmatter = (gram: string): [string, string][] => {
+  const block = /^---\n([\s\S]*?)\n---\n/.exec(gram)?.[1] ?? '';
+  return block.split('\n').map((l) => {
+    const at = l.indexOf(':');
+    return [l.slice(0, at), l.slice(at + 1).trim()];
+  });
+};
+const valueOf = (gram: string, key: string) => frontmatter(gram).find(([k]) => k === key)?.[1];
+
+const ingredientNames = (gram: string) => Object.keys(runToolchain(gram).compiled?.registry.ingredients ?? {});
+
+describe('recipe-simple fixture', () => {
+  it('holds the typography the end-to-end test relies on', () => {
+    const html = fixture('recipe-simple.html');
+    expect(html).toContain(' ');
+    expect(html).toContain(' ');
+    expect(html).toContain('’');
+  });
+});
+
+describe('generateDraft', () => {
+  it('produces a Gram document the official toolchain accepts', () => {
+    const result = runToolchain(draft(fixture('recipe-simple.html')).gram);
+    expect(result.parseError).toBeNull();
+    expect(result.compiled).not.toBeNull();
+  });
+
+  it('writes the fixed frontmatter keys, the source yield and the pack language', () => {
+    const { gram } = draft(fixture('recipe-simple.html'));
+    const keys = frontmatter(gram).map(([k]) => k);
+    // The plan names eleven keys; the source also writes date, tags and the yield (portions or
+    // makes), which the faithfulness check reads: kept.
+    expect(keys).toEqual([
+      'title',
+      'date',
+      'category',
+      'tags',
+      'language',
+      'portions',
+      'source',
+      'permalink',
+      'published',
+      'updated',
+      'wp_id',
+      'wp_categories',
+      'wp_tags',
+      'featured_image',
+    ]);
+    expect(valueOf(gram, 'language')).toBe('fr');
+    expect(valueOf(gram, 'portions')).toBe('5');
+    expect(valueOf(gram, 'permalink')).toBe("'/veloute-brumeux-de-panais/'");
+    expect(valueOf(gram, 'source')).toBe("['https://example.test/veloute-brumeux-de-panais/']");
+    expect(valueOf(gram, 'published')).toBe('2020-01-17T17:42:09Z');
+    expect(valueOf(gram, 'updated')).toBe('2021-03-02T08:05:41Z');
+    expect(valueOf(gram, 'wp_id')).toBe('4127');
+    expect(valueOf(gram, 'wp_tags')).toBe("['yuzu']");
+  });
+
+  it('takes the language code from the conventions', () => {
+    const pack = { ...fr, code: 'fr-CA' };
+    const { gram } = draft(fixture('recipe-simple.html'), meta(), noImage, siteConventions(pack));
+    expect(valueOf(gram, 'language')).toBe('fr-CA');
+  });
+
+  it('leaves the ignored categories out of category and wp_categories', () => {
+    const { gram } = draft(fixture('recipe-simple.html'));
+    expect(valueOf(gram, 'category')).toBe("'Soupes d''hiver'");
+    expect(valueOf(gram, 'wp_categories')).toBe("['soupes-d-hiver', 'news']");
+  });
+
+  it('applies an ignoredCategories override in place of the default', () => {
+    const c = siteConventions(fr, { ignoredCategories: ['news'] });
+    const { gram } = draft(fixture('recipe-simple.html'), meta(), noImage, c);
+    // The override replaces the default list: uncategorized is no longer filtered.
+    expect(valueOf(gram, 'category')).toBe("'Sans rubrique du test'");
+    expect(valueOf(gram, 'wp_categories')).toBe("['uncategorized', 'soupes-d-hiver']");
+  });
+
+  it('writes no category when every category is ignored', () => {
+    const { gram } = draft(fixture('recipe-simple.html'), meta({ categories: [{ slug: 'uncategorized', name: 'U' }] }));
+    expect(valueOf(gram, 'category')).toBeUndefined();
+    expect(valueOf(gram, 'wp_categories')).toBe('[]');
+  });
+
+  it('writes the resolved featured image, else its URL', () => {
+    const resolved = draft(fixture('recipe-simple.html'), meta(), (url) => (url.endsWith('/a.jpg') ? 'images/a-resolved-7.jpg' : null));
+    expect(valueOf(resolved.gram, 'featured_image')).toBe("'images/a-resolved-7.jpg'");
+    const kept = draft(fixture('recipe-simple.html'));
+    expect(valueOf(kept.gram, 'featured_image')).toBe("'https://example.test/wp-content/uploads/2020/01/a.jpg'");
+    const none = draft(fixture('recipe-simple.html'), meta({ featuredImage: null }));
+    expect(valueOf(none.gram, 'featured_image')).toBeUndefined();
+  });
+
+  it('records the neutral review method and the post slug', () => {
+    const { review } = draft(fixture('recipe-simple.html'));
+    expect(REVIEW_METHOD).toBe('deterministic draft');
+    expect(review.method).toBe(REVIEW_METHOD);
+    expect(review.slug).toBe('veloute-brumeux-de-panais');
+  });
+
+  it('gives each rewrite an English reason, quoting the range word from the source', () => {
+    const { review } = draft(fixture('recipe-simple.html'));
+    expect(review.rewrites).toStrictEqual([
+      { from: '23 à 37 minutes', to: '23-37 minutes', reason: "Gram ranges use '-'; 'à' is mis-read" },
+      { from: '170°', to: '170°C', reason: 'Gram temperatures need a unit; Celsius assumed' },
+    ]);
+  });
+
+  it('quotes the alternative word when it is the one replaced', () => {
+    const { review } = draft('<strong>Ingrédients :</strong>\n- 3 panais\nRôtissez les panais 40 ou 55 minutes.\n');
+    expect(review.rewrites.map((r) => r.reason)).toEqual(["Gram ranges use '-'; 'ou' is mis-read"]);
+    for (const r of review.rewrites) expect(Object.keys(r).sort()).toEqual(['from', 'reason', 'to']);
+  });
+
+  it('annotates timers through the language pack', () => {
+    const { gram } = draft(fixture('recipe-simple.html'));
+    expect(gram).toContain('~{4 minutes}');
+    expect(gram).toContain('~_{23-37 minutes}');
+  });
+
+  it('moves a step holding a link to the article and the review (RF 4)', () => {
+    const { gram, article, review } = draft(fixture('recipe-simple.html'));
+    expect(gram).not.toContain('variante au tahini');
+    expect(article).toContain('[dans ce billet](https://example.test/veloute-tahini/)');
+    expect(review.movedToArticle).toContainEqual({
+      source: 'Une variante au tahini est décrite dans ce billet.',
+      reason: 'links or Gram-reserved characters cannot live in Gram text',
+    });
+  });
+
+  it.each([
+    ['an @', 'Parsemez de fenugrec, voir @carnet pour la variante.'],
+    ['a #', 'Réservez au frais, comme pour la recette #12 du carnet.'],
+    ['a ~', 'Servez tiède ~ou froid selon la saison.'],
+    ['a brace', 'Ajoutez le sumac {facultatif} au dernier moment.'],
+    ['a caret before a brace', 'Chauffez la plaque ^{très fort} sans attendre.'],
+  ])('moves a step holding %s to the article and keeps the Gram valid (RF 4)', (_label, step) => {
+    const html = `<strong>Ingrédients :</strong>\n- 3 panais\nRôtissez les panais.\n${step}\n`;
+    const { gram, article, review } = draft(html);
+    expect(review.movedToArticle.map((m) => m.source)).toEqual([step]);
+    expect(article).toContain(step.replace(/&/g, '&amp;'));
+    expect(gram).not.toContain(step);
+    const result = runToolchain(gram);
+    expect(result.parseError).toBeNull();
+    expect(ingredientNames(gram)).toEqual(['panais']);
+  });
+
+  it('keeps a bare caret in the Gram, as the source does', () => {
+    const { gram, review } = draft('<strong>Ingrédients :</strong>\n- 3 panais\nRôtissez les panais ^^ sans façon.\n');
+    expect(review.movedToArticle).toEqual([]);
+    expect(gram).toContain('^^ sans façon');
+    expect(runToolchain(gram).parseError).toBeNull();
+  });
+
+  it('declares a line without quantity without one and notes it for review (RF 2)', () => {
+    const { gram, notes } = draft(fixture('recipe-simple.html'));
+    // The source links `sel` to the seasoning verb of the step, still without quantity.
+    expect(gram).toContain('@sel:Salez{}');
+    expect(notes).toContain('ingredient needs review (no-quantity): sel');
+    expect(ingredientNames(gram)).toContain('sel');
+  });
+
+  it('declares an unmentioned line without quantity in a leading step, without one (RF 2)', () => {
+    const { gram, notes } = draft('<strong>Ingrédients :</strong>\n- 3 panais\n- poivre de Sichuan\nRâpez les panais.\n');
+    expect(gram).toContain('@poivre de sichuan:poivre de Sichuan{}');
+    expect(notes).toContain('ingredient needs review (no-quantity): poivre de Sichuan');
+    expect(runToolchain(gram).parseError).toBeNull();
+  });
+
+  it('links the list ingredients into the steps', () => {
+    const { gram } = draft(fixture('recipe-simple.html'));
+    expect(gram).toContain('@panais{460 g}');
+    expect(gram).toContain("l'@huile de noix{3 cl}");
+    expect(gram).toContain('@yuzu{1}');
+  });
+
+  it('returns a post without ingredients to the article, inventing none (RF 3)', () => {
+    const { gram, article, notes } = draft(fixture('no-ingredients.html'));
+    expect(runToolchain(gram).parseError).toBeNull();
+    expect(ingredientNames(gram)).toEqual([]);
+    expect(gram).not.toContain('@');
+    expect(article).toContain('Quelques mots sur notre escapade dans une fromagerie de montagne.');
+    expect(article).toContain('*Le fenugrec n\'y était pas au rendez-vous.*');
+    expect(notes.some((n) => n.startsWith('segmentation: no-ingredient-group'))).toBe(true);
+  });
+
+  it('titles the sections of a two-preparation post and reads the yield of a heading', () => {
+    const html = [
+      '<strong>Pour la pâte (pour 6 personnes) :</strong>',
+      '- 230 g de farine d\'épeautre',
+      'Pétrissez la farine d\'épeautre longuement.',
+      '',
+      '<strong>Pour la garniture aux panais :</strong>',
+      '- 3 panais',
+      'Râpez les panais.',
+    ].join('\n');
+    const { gram, review } = draft(html);
+    expect(gram).toContain('## pâte');
+    expect(gram).toContain('## garniture aux panais');
+    expect(valueOf(gram, 'portions')).toBe('6');
+    expect(review.interpretations).toContainEqual({
+      source: 'Pour la pâte (pour 6 personnes) :',
+      as: 'section "pâte" with inline ingredient declarations',
+      reason: "Gram declares ingredients inside the steps; the heading's yield goes to portions/makes",
+    });
+    expect(review.additions).toContainEqual({ text: 'pâte', reason: 'section title derived from heading "Pour la pâte (pour 6 personnes) :"' });
+    expect(runToolchain(gram).parseError).toBeNull();
+  });
+});
+
+describe('markdownLine', () => {
+  const line = (overrides: Partial<Line>): Line => ({ text: '', marks: [], links: [], images: [], paragraph: 0, ...overrides });
+
+  it('escapes HTML in the text', () => {
+    expect(markdownLine(line({ text: 'un <script>tahini</script> & co' }))).toBe('un &lt;script&gt;tahini&lt;/script&gt; &amp; co');
+  });
+
+  it('keeps only http(s) links', () => {
+    const text = 'voir ici et là';
+    const links = [
+      { href: 'javascript:void(42)', text: 'ici' },
+      { href: 'https://example.test/la/', text: 'là' },
+    ];
+    expect(markdownLine(line({ text, links }))).toBe('voir ici et [là](https://example.test/la/)');
+  });
+
+  it('passes image sources and their link targets through the resolver', () => {
+    const seen: string[] = [];
+    const resolve: ImageResolver = (url) => {
+      seen.push(url);
+      return url.endsWith('a.jpg') ? 'images/a-resolved-7.jpg' : null;
+    };
+    const images = [{ src: 'https://example.test/wp-content/uploads/2020/01/a.jpg', alt: 'yuzu <rôti>', href: 'https://example.test/full.jpg' }];
+    expect(markdownLine(line({ images }), resolve)).toBe('[![yuzu &lt;rôti&gt;](images/a-resolved-7.jpg)](https://example.test/full.jpg)');
+    expect(seen).toEqual(['https://example.test/wp-content/uploads/2020/01/a.jpg', 'https://example.test/full.jpg']);
+  });
+
+  it('drops an image whose source is not http(s)', () => {
+    expect(markdownLine(line({ images: [{ src: 'data:image/png;base64,AAAA', alt: '', href: null }] }))).toBe('');
+  });
+
+  it('wraps a fully emphasised line', () => {
+    expect(markdownLine(line({ text: 'sous une cloche', marks: ['em'] }))).toBe('*sous une cloche*');
+    expect(markdownLine(line({ text: 'sous une cloche', marks: ['strong'] }))).toBe('**sous une cloche**');
+  });
+});
