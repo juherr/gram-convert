@@ -19,6 +19,7 @@ const meta = (overrides: Partial<PostMeta> = {}): PostMeta => ({
   link: 'https://example.test/veloute-brumeux-de-panais/',
   postDate: '2020-01-17 18:42:09',
   postDateGmt: '2020-01-17 17:42:09',
+  modifiedDate: '2021-03-02 09:05:41',
   modifiedDateGmt: '2021-03-02 08:05:41',
   categories: [
     { slug: 'uncategorized', name: 'Sans rubrique du test' },
@@ -26,7 +27,7 @@ const meta = (overrides: Partial<PostMeta> = {}): PostMeta => ({
     { slug: 'news', name: 'News' },
   ],
   tags: [{ slug: 'yuzu', name: 'Yuzu' }],
-  featuredImage: { url: 'https://example.test/wp-content/uploads/2020/01/a.jpg' },
+  featuredImage: { url: 'https://example.test/wp-content/uploads/2020/01/a.jpg', alt: 'Bol de velouté au panais', attachmentId: 4130 },
   ...overrides,
 });
 
@@ -63,35 +64,30 @@ describe('generateDraft', () => {
     expect(result.compiled).not.toBeNull();
   });
 
-  it('writes the fixed frontmatter keys, the source yield and the pack language', () => {
+  it('writes the astro-gram frontmatter keys, the source yield and the pack language', () => {
     const { gram } = draft(fixture('recipe-simple.html'));
     const keys = frontmatter(gram).map(([k]) => k);
-    // The plan names eleven keys; the source also writes date, tags and the yield (portions or
-    // makes), which the faithfulness check reads: kept.
-    expect(keys).toEqual([
-      'title',
-      'date',
-      'category',
-      'tags',
-      'language',
-      'portions',
-      'source',
-      'permalink',
-      'published',
-      'updated',
-      'wp_id',
-      'wp_categories',
-      'wp_tags',
-      'featured_image',
-    ]);
+    expect(keys).toEqual(['title', 'slug', 'date', 'lastUpdated', 'category', 'tags', 'language', 'portions', 'source', 'image', 'image_alt']);
+    expect(valueOf(gram, 'slug')).toBe("'veloute-brumeux-de-panais'");
+    expect(valueOf(gram, 'date')).toBe('2020-01-17');
+    expect(valueOf(gram, 'lastUpdated')).toBe('2021-03-02');
     expect(valueOf(gram, 'language')).toBe('fr');
     expect(valueOf(gram, 'portions')).toBe('5');
-    expect(valueOf(gram, 'permalink')).toBe("'/veloute-brumeux-de-panais/'");
     expect(valueOf(gram, 'source')).toBe("['https://example.test/veloute-brumeux-de-panais/']");
-    expect(valueOf(gram, 'published')).toBe('2020-01-17T17:42:09Z');
-    expect(valueOf(gram, 'updated')).toBe('2021-03-02T08:05:41Z');
-    expect(valueOf(gram, 'wp_id')).toBe('4127');
-    expect(valueOf(gram, 'wp_tags')).toBe("['yuzu']");
+    expect(valueOf(gram, 'tags')).toBe("['Yuzu']");
+    expect(valueOf(gram, 'image_alt')).toBe("'Bol de velouté au panais'");
+  });
+
+  it('gives the article the same frontmatter without the yield', () => {
+    const { gram, article } = draft(fixture('recipe-simple.html'));
+    const gramKeys = frontmatter(gram).filter(([k]) => k !== 'portions' && k !== 'makes');
+    expect(frontmatter(article)).toEqual(gramKeys);
+    expect(article.slice(/^---\n[\s\S]*?\n---\n/.exec(article)?.[0].length)).toContain('[dans ce billet]');
+  });
+
+  it('leaves an article without content empty, frontmatter included', () => {
+    const { article } = draft('<strong>Ingrédients :</strong>\n- 3 panais\nRâpez les panais.\n', meta({ featuredImage: null }));
+    expect(article).toBe('\n');
   });
 
   it('takes the language code from the conventions', () => {
@@ -100,10 +96,9 @@ describe('generateDraft', () => {
     expect(valueOf(gram, 'language')).toBe('fr-CA');
   });
 
-  it('leaves the ignored categories out of category and wp_categories', () => {
+  it('leaves the ignored categories out of category', () => {
     const { gram } = draft(fixture('recipe-simple.html'));
     expect(valueOf(gram, 'category')).toBe("'Soupes d''hiver'");
-    expect(valueOf(gram, 'wp_categories')).toBe("['soupes-d-hiver', 'news']");
   });
 
   it('applies an ignoredCategories override in place of the default', () => {
@@ -111,22 +106,20 @@ describe('generateDraft', () => {
     const { gram } = draft(fixture('recipe-simple.html'), meta(), noImage, c);
     // The override replaces the default list: uncategorized is no longer filtered.
     expect(valueOf(gram, 'category')).toBe("'Sans rubrique du test'");
-    expect(valueOf(gram, 'wp_categories')).toBe("['uncategorized', 'soupes-d-hiver']");
   });
 
   it('writes no category when every category is ignored', () => {
     const { gram } = draft(fixture('recipe-simple.html'), meta({ categories: [{ slug: 'uncategorized', name: 'U' }] }));
     expect(valueOf(gram, 'category')).toBeUndefined();
-    expect(valueOf(gram, 'wp_categories')).toBe('[]');
   });
 
   it('writes the resolved featured image, else its URL', () => {
     const resolved = draft(fixture('recipe-simple.html'), meta(), (url) => (url.endsWith('/a.jpg') ? 'images/a-resolved-7.jpg' : null));
-    expect(valueOf(resolved.gram, 'featured_image')).toBe("'images/a-resolved-7.jpg'");
+    expect(valueOf(resolved.gram, 'image')).toBe("'images/a-resolved-7.jpg'");
     const kept = draft(fixture('recipe-simple.html'));
-    expect(valueOf(kept.gram, 'featured_image')).toBe("'https://example.test/wp-content/uploads/2020/01/a.jpg'");
+    expect(valueOf(kept.gram, 'image')).toBe("'https://example.test/wp-content/uploads/2020/01/a.jpg'");
     const none = draft(fixture('recipe-simple.html'), meta({ featuredImage: null }));
-    expect(valueOf(none.gram, 'featured_image')).toBeUndefined();
+    expect(valueOf(none.gram, 'image')).toBeUndefined();
   });
 
   it('records the neutral review method and the post slug', () => {

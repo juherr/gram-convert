@@ -156,6 +156,7 @@ function toItem(i: Node): WxrItem {
     modifiedDateGmt: text(i['wp:post_modified_gmt']),
     parentId: int(i['wp:post_parent']),
     menuOrder: int(i['wp:menu_order']),
+    postPassword: text(i['wp:post_password']),
     contentHtml: text(i['content:encoded']),
     excerptHtml: text(i['excerpt:encoded']),
     categories,

@@ -47,6 +47,7 @@ const meta = (overrides: Partial<PostMeta>): PostMeta => ({
   link: 'https://example.test/panais-rotis-au-fenugrec/',
   postDate: '2019-11-23 07:13:52',
   postDateGmt: '2019-11-23 06:13:52',
+  modifiedDate: '2019-11-24 22:08:30',
   modifiedDateGmt: '2019-11-24 21:08:30',
   categories: [{ slug: 'legumes-racines', name: 'Légumes racines' }],
   tags: [{ slug: 'fenugrec', name: 'Fenugrec' }],
@@ -70,17 +71,29 @@ describe('generateDraft frontmatter values', () => {
     ['a line separator', 'Panais\u2028fondants', 'Panais fondants'],
     ['a carriage return and a tab', 'Panais\r\n\tconfits', 'Panais confits'],
   ])('normalise %s in a value into one space', (_label, title, expected) => {
-    const { gram } = generateDraft(html, meta({ title, categories: [{ slug: 'x', name: `Racines\n${title}` }], tags: [{ slug: 't\nwp_id: 5', name: 'T' }] }), {
-      conventions: siteConventions(fr),
-      resolveImage: () => null,
-    });
+    const { gram } = generateDraft(
+      html,
+      meta({
+        title,
+        slug: `panais-${title}`,
+        categories: [{ slug: 'x', name: `Racines\n${title}` }],
+        tags: [{ slug: 't', name: `T\n${title}` }],
+        featuredImage: { url: 'https://example.test/wp-content/uploads/p-19.jpg', alt: `Bocal\n${title}`, attachmentId: 8810 },
+      }),
+      {
+        conventions: siteConventions(fr),
+        resolveImage: () => null,
+      },
+    );
     expect(frontmatterOf(gram)).toMatchObject({
       title: expected,
+      slug: `panais-${expected}`,
       category: `Racines ${expected}`,
-      wp_id: 8803,
-      wp_tags: ['t wp_id: 5'],
+      tags: [`T ${expected}`],
       makes: '3 bocaux de 17 cl',
+      image_alt: `Bocal ${expected}`,
     });
+    expect(frontmatterOf(gram)).not.toHaveProperty('wp_id');
     expect(runToolchain(gram).compiled?.meta['title']).toBe(expected);
   });
 
@@ -88,18 +101,14 @@ describe('generateDraft frontmatter values', () => {
     const { gram } = generateDraft(html, meta({ title: "L'hiver des panais" }), { conventions: siteConventions(fr), resolveImage: () => null });
     expect(frontmatterOf(gram)).toStrictEqual({
       title: "L'hiver des panais",
+      slug: 'panais-rotis-au-fenugrec',
       date: '2019-11-23',
+      lastUpdated: '2019-11-24',
       category: 'Légumes racines',
       tags: ['Fenugrec'],
       language: 'fr',
       makes: '3 bocaux de 17 cl',
       source: ['https://example.test/panais-rotis-au-fenugrec/'],
-      permalink: '/panais-rotis-au-fenugrec/',
-      published: '2019-11-23T06:13:52Z',
-      updated: '2019-11-24T21:08:30Z',
-      wp_id: 8803,
-      wp_categories: ['legumes-racines'],
-      wp_tags: ['fenugrec'],
     });
   });
 });

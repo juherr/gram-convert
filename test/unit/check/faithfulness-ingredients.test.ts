@@ -19,6 +19,7 @@ const meta: PostMeta = {
   link: 'https://example.test/essai-fidelite-panais/',
   postDate: '2019-11-23 07:14:52',
   postDateGmt: '2019-11-23 06:14:52',
+  modifiedDate: '2020-02-09 22:03:17',
   modifiedDateGmt: '2020-02-09 21:03:17',
   categories: [],
   tags: [],

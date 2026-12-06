@@ -161,6 +161,17 @@ describe('parseWxr', () => {
     expect(() => parseWxr(xxe)).toThrow(UnsafeXmlError);
   });
 
+  it('reads the post password, empty when the item has none', () => {
+    const xml = minimal.replace(
+      '<wp:post_password><![CDATA[]]></wp:post_password>',
+      '<wp:post_password><![CDATA[quokka-sumac-9137]]></wp:post_password>',
+    );
+    const items = parseWxr(xml).items;
+    expect(items.find((i) => i.id === 101)?.postPassword).toBe('quokka-sumac-9137');
+    expect(items.find((i) => i.id === 102)?.postPassword).toBe('');
+    expect(itemById(101).postPassword).toBe('');
+  });
+
   it('rejects a document that is not a WXR export', () => {
     expect(() => parseWxr('<html></html>')).toThrow(/not a WXR/);
   });

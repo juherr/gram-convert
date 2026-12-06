@@ -70,6 +70,8 @@ export interface PublishableItem {
   modifiedDateGmt: string;
   parentId: number;
   menuOrder: number;
+  /** Whether the post has a password; the password itself never leaves the raw view. */
+  passwordProtected: boolean;
   contentHtml: string;
   excerptHtml: string;
   categories: WxrTermRef[];
@@ -146,6 +148,7 @@ function toPublishableItem(
     modifiedDateGmt: item.modifiedDateGmt,
     parentId: item.parentId,
     menuOrder: item.menuOrder,
+    passwordProtected: item.postPassword !== '',
     contentHtml: item.contentHtml,
     excerptHtml: item.excerptHtml,
     categories: item.categories.map(termRef),

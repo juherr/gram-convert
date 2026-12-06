@@ -585,6 +585,9 @@ function checkLinks(ctx: CheckContext) {
   }
 }
 
+/** A `---` block opening a Markdown document. */
+const LEADING_FRONTMATTER = /^---\n[\s\S]*?\n---\n/;
+
 /**
  * Checks a Gram draft and its article against the source post. Checks run in a fixed order
  * (toolchain, ingredients, timers, lines, yields, images, links), read the same `CheckContext`,
@@ -594,7 +597,9 @@ export function checkFaithfulness(input: FaithfulnessInput, options: Faithfulnes
   const errors: FaithfulnessError[] = [];
   const tc = checkToolchain(input, errors);
   const ctx: CheckContext = {
-    input,
+    // The article's frontmatter repeats the post's metadata (source URL, featured image): it
+    // keeps no source line, image or link of the body.
+    input: { ...input, articleMarkdown: input.articleMarkdown.replace(LEADING_FRONTMATTER, '') },
     pack: options.pack,
     resolveImage: options.resolveImage,
     compiled: tc.compiled,

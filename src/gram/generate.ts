@@ -13,19 +13,27 @@ import type { ConversionReview } from '../review/review.js';
 import { emptyReview } from '../review/review.js';
 import type { SiteConventions } from '../site/conventions.js';
 import { annotateDurations, annotateTemperatures, gramQuantity, ingredientSigil, linkIngredient } from './annotate.js';
+import { documentFrontmatter, oneLine } from './frontmatter.js';
 
-/** Public post metadata a draft is generated from. */
+/** Public post metadata a draft is generated from; `postMetaOf` reads it from the publishable view. */
 export interface PostMeta {
   id: number;
   title: string;
   slug: string;
   link: string;
+  /** Site-local time, as WordPress stores it (`YYYY-MM-DD HH:MM:SS`). */
   postDate: string;
   postDateGmt: string;
+  /** Site-local time, as WordPress stores it. */
+  modifiedDate: string;
   modifiedDateGmt: string;
   categories: { slug: string; name: string }[];
   tags: { slug: string; name: string }[];
-  featuredImage: { url: string } | null;
+  /**
+   * The featured attachment; `alt` is its `_wp_attachment_image_alt`, null when it has none and
+   * an empty string when the source left it empty.
+   */
+  featuredImage: { url: string; alt: string | null; attachmentId: number } | null;
 }
 
 export interface Draft {
@@ -43,38 +51,6 @@ export type ImageResolver = (url: string) => string | null;
 export const REVIEW_METHOD = 'deterministic draft';
 
 type Yields = { portions?: string; makes?: string };
-
-/**
- * Line breaks and control characters, with the spaces around them: in a frontmatter value they
- * could close the quoted scalar or the block, so each run becomes one space.
- */
-const CONTROL_RUN = /[ \p{Cc}\p{Zl}\p{Zp}]*[\p{Cc}\p{Zl}\p{Zp}][ \p{Cc}\p{Zl}\p{Zp}]*/gu;
-const oneLine = (v: string) => v.replace(CONTROL_RUN, ' ');
-const q = (v: string) => `'${oneLine(v).replace(/'/g, "''")}'`;
-const list = (vs: string[]) => `[${vs.map(q).join(', ')}]`;
-const isoGmt = (wp: string) => `${wp.replace(' ', 'T')}Z`;
-
-function frontmatter(meta: PostMeta, yields: Yields, conventions: SiteConventions, resolveImage: ImageResolver): string {
-  const categories = meta.categories.filter((c) => !conventions.ignoredCategories.includes(c.slug));
-  const lines = [
-    `title: ${q(meta.title)}`,
-    `date: ${meta.postDate.slice(0, 10)}`,
-    ...(categories[0] ? [`category: ${q(categories[0].name)}`] : []),
-    `tags: ${list(meta.tags.map((t) => t.name))}`,
-    `language: ${conventions.language.code}`,
-    ...(yields.portions ? [`portions: ${yields.portions}`] : []),
-    ...(yields.makes ? [`makes: ${q(yields.makes)}`] : []),
-    `source: [${q(meta.link)}]`,
-    `permalink: ${q(new URL(meta.link).pathname)}`,
-    `published: ${isoGmt(meta.postDateGmt)}`,
-    `updated: ${isoGmt(meta.modifiedDateGmt)}`,
-    `wp_id: ${meta.id}`,
-    `wp_categories: ${list(categories.map((c) => c.slug))}`,
-    `wp_tags: ${list(meta.tags.map((t) => t.slug))}`,
-    ...(meta.featuredImage ? [`featured_image: ${q(resolveImage(meta.featuredImage.url) ?? meta.featuredImage.url)}`] : []),
-  ];
-  return `---\n${lines.join('\n')}\n---\n`;
-}
 
 /** Source text is untrusted: decoded entities must not become live HTML in Markdown. */
 const escapeHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -271,10 +247,13 @@ export function generateDraft(
     body.push(...lines);
   }
   if (linkedListLines.length) article.push(linkedListLines.join('\n'));
+  // The article carries the recipe's frontmatter without the yield; an article without content
+  // stays empty, so no Markdown file is written for it.
+  const articleBody = article.filter(Boolean).join('\n\n');
 
   return {
-    gram: `${frontmatter(meta, yields, conventions, resolveImage)}\n${body.join('\n\n')}\n`,
-    article: `${article.filter(Boolean).join('\n\n')}\n`,
+    gram: `${documentFrontmatter(meta, conventions, resolveImage, yields)}\n${body.join('\n\n')}\n`,
+    article: articleBody ? `${documentFrontmatter(meta, conventions, resolveImage)}\n${articleBody}\n` : '\n',
     review,
     notes,
   };

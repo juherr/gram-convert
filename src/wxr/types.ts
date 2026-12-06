@@ -5,8 +5,8 @@
  * commenter e-mails, URLs and IP addresses, comment bodies and meta, every
  * postmeta key): it exists in memory only. Anything that leaves the process
  * goes through `toPublishable` (`privacy.ts`), never through this type.
- * Not every WXR element is parsed (post passwords, GUIDs, comment and ping
- * status are not read).
+ * Not every WXR element is parsed (GUIDs, comment and ping status are not
+ * read). Post passwords are read, and never leave this raw view.
  */
 export interface WxrDocument {
   site: WxrSite;
@@ -89,6 +89,8 @@ export interface WxrItem {
   modifiedDateGmt: string;
   parentId: number;
   menuOrder: number;
+  /** `wp:post_password`; empty when the post is not password-protected. Private. */
+  postPassword: string;
   contentHtml: string;
   excerptHtml: string;
   categories: WxrTermRef[];

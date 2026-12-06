@@ -38,6 +38,16 @@ const withComments = (comments: WxrComment[]): WxrDocument => {
 };
 
 describe('toPublishable', () => {
+  it('flags a password-protected item without ever copying its password', () => {
+    const password = 'quokka-sumac-9137-fenugrec';
+    const doc = parseWxr(minimal);
+    const view = toPublishable({ ...doc, items: doc.items.map((i) => (i.id === 102 ? { ...i, postPassword: password } : i)) });
+    expect(itemOf(view, 102).passwordProtected).toBe(true);
+    expect(itemOf(view, 101).passwordProtected).toBe(false);
+    expect(itemOf(view, 102)).not.toHaveProperty('postPassword');
+    expect(JSON.stringify(view)).not.toContain(password);
+  });
+
   it('drops author logins and e-mails, keeping the display name', () => {
     const view = toPublishable(parseWxr(minimal));
     expect(view.authors).toEqual([{ id: 3, displayName: 'Chef Example' }]);
@@ -167,6 +177,7 @@ describe('toPublishable', () => {
         'modifiedDateGmt',
         'otherTerms',
         'parentId',
+        'passwordProtected',
         'postDate',
         'postDateGmt',
         'slug',

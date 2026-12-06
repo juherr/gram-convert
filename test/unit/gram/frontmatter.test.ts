@@ -1,0 +1,157 @@
+import { canonicalFrontmatterKeys } from '@gram-lang/kitchen';
+import { describe, expect, it } from 'vitest';
+import { parse } from 'yaml';
+
+import { documentFrontmatter } from '../../../src/gram/frontmatter.js';
+import type { ImageResolver, PostMeta } from '../../../src/gram/generate.js';
+import { runToolchain } from '../../../src/gram/toolchain.js';
+import { fr } from '../../../src/language/fr/index.js';
+import { siteConventions } from '../../../src/site/conventions.js';
+
+const featuredUrl = 'https://example.test/wp-content/uploads/2017/02/yuzu-confit-413.jpg';
+
+const meta = (overrides: Partial<PostMeta> = {}): PostMeta => ({
+  id: 6271,
+  title: "Yuzu confit d'un soir de grêle",
+  slug: 'yuzu-confit-soir-de-grele',
+  link: 'https://example.test/yuzu-confit-soir-de-grele/',
+  postDate: '2017-02-28 23:30:12',
+  postDateGmt: '2017-02-28 22:30:12',
+  modifiedDate: '2023-06-01 00:45:03',
+  modifiedDateGmt: '2023-05-31 22:45:03',
+  categories: [
+    { slug: 'uncategorized', name: 'Sans rubrique du test' },
+    { slug: 'agrumes-confits', name: 'Agrumes confits' },
+  ],
+  tags: [
+    { slug: 'yuzu', name: 'Yuzu' },
+    { slug: 'gingembre', name: 'Gingembre' },
+  ],
+  featuredImage: { url: featuredUrl, alt: 'Écorces de yuzu luisantes dans un bol bleu', attachmentId: 6280 },
+  ...overrides,
+});
+
+const conventions = siteConventions(fr);
+const remote: ImageResolver = () => null;
+const local: ImageResolver = (url) => (url === featuredUrl ? 'images/yuzu-confit-413.jpg' : null);
+
+const blockOf = (fm: string): string => {
+  const block = /^---\n([\s\S]*?)\n---\n$/.exec(fm)?.[1];
+  if (block === undefined) throw new Error('no frontmatter block');
+  return block;
+};
+const keysOf = (fm: string) => blockOf(fm).split('\n').map((l) => l.slice(0, l.indexOf(':')));
+const valuesOf = (fm: string) => parse(blockOf(fm)) as Record<string, unknown>;
+
+describe('documentFrontmatter', () => {
+  it('writes the keys in the order astro-gram reads them', () => {
+    const fm = documentFrontmatter(meta(), conventions, local, { portions: '6', makes: '2 pots de 31 cl' });
+    expect(keysOf(fm)).toEqual([
+      'title',
+      'slug',
+      'date',
+      'lastUpdated',
+      'category',
+      'tags',
+      'language',
+      'portions',
+      'makes',
+      'source',
+      'image',
+      'image_alt',
+    ]);
+    expect(valuesOf(fm)).toStrictEqual({
+      title: "Yuzu confit d'un soir de grêle",
+      slug: 'yuzu-confit-soir-de-grele',
+      date: '2017-02-28',
+      lastUpdated: '2023-06-01',
+      category: 'Agrumes confits',
+      tags: ['Yuzu', 'Gingembre'],
+      language: 'fr',
+      portions: 6,
+      makes: '2 pots de 31 cl',
+      source: ['https://example.test/yuzu-confit-soir-de-grele/'],
+      image: 'images/yuzu-confit-413.jpg',
+      image_alt: 'Écorces de yuzu luisantes dans un bol bleu',
+    });
+  });
+
+  it('takes date and lastUpdated from the local dates, as YYYY-MM-DD', () => {
+    const fm = documentFrontmatter(meta(), conventions, remote);
+    // The GMT dates fall on the day before: the local ones are written.
+    expect(fm).toContain('\ndate: 2017-02-28\n');
+    expect(fm).toContain('\nlastUpdated: 2023-06-01\n');
+  });
+
+  it('writes no yield without one', () => {
+    const keys = keysOf(documentFrontmatter(meta(), conventions, remote));
+    expect(keys).not.toContain('portions');
+    expect(keys).not.toContain('makes');
+  });
+
+  it('keeps the remote URL of a featured image the resolver does not map', () => {
+    expect(valuesOf(documentFrontmatter(meta(), conventions, remote))['image']).toBe(featuredUrl);
+  });
+
+  it('writes the image without image_alt when the source has no alt text', () => {
+    const fm = documentFrontmatter(meta({ featuredImage: { url: featuredUrl, alt: null, attachmentId: 6280 } }), conventions, local);
+    expect(valuesOf(fm)['image']).toBe('images/yuzu-confit-413.jpg');
+    expect(keysOf(fm)).not.toContain('image_alt');
+  });
+
+  it("keeps an empty alt text as image_alt: ''", () => {
+    const fm = documentFrontmatter(meta({ featuredImage: { url: featuredUrl, alt: '', attachmentId: 6280 } }), conventions, local);
+    expect(fm).toContain("\nimage_alt: ''\n");
+    expect(valuesOf(fm)['image_alt']).toBe('');
+  });
+
+  it('writes neither image nor image_alt without a featured image', () => {
+    const keys = keysOf(documentFrontmatter(meta({ featuredImage: null }), conventions, local));
+    expect(keys).not.toContain('image');
+    expect(keys).not.toContain('image_alt');
+  });
+
+  it('writes none of the WordPress provenance keys', () => {
+    const keys = keysOf(documentFrontmatter(meta(), conventions, local, { portions: '6' }));
+    for (const gone of ['permalink', 'published', 'updated', 'wp_id', 'wp_categories', 'wp_tags', 'featured_image']) {
+      expect(keys).not.toContain(gone);
+    }
+  });
+
+  it('leaves out every value the source does not have', () => {
+    const fm = documentFrontmatter(
+      meta({ categories: [{ slug: 'uncategorized', name: 'U' }], tags: [], postDate: '0000-00-00 00:00:00', modifiedDate: '', link: '', featuredImage: null }),
+      conventions,
+      remote,
+    );
+    expect(keysOf(fm)).toEqual(['title', 'slug', 'language']);
+  });
+
+  it('never lets a malformed date reach the block unquoted', () => {
+    const fm = documentFrontmatter(meta({ postDate: '2017-02-28x: 9\n---', modifiedDate: 'mardi 7' }), conventions, remote);
+    expect(keysOf(fm)).not.toContain('date');
+    expect(keysOf(fm)).not.toContain('lastUpdated');
+  });
+
+  it('keeps the slug and the alt text on one quoted line', () => {
+    const fm = documentFrontmatter(
+      meta({ slug: 'yuzu\n---\nwp_id: 3', featuredImage: { url: featuredUrl, alt: "zeste\n---\nl'écorce", attachmentId: 6280 } }),
+      conventions,
+      remote,
+    );
+    expect(valuesOf(fm)).toMatchObject({ slug: 'yuzu --- wp_id: 3', image_alt: "zeste --- l'écorce" });
+  });
+
+  it('is accepted by the official toolchain without a warning', () => {
+    const fm = documentFrontmatter(meta(), conventions, local, { portions: '6', makes: '2 pots de 31 cl' });
+    const result = runToolchain(`${fm}\nConfisez les écorces.\n`);
+    expect(result.parseError).toBeNull();
+    expect(result.warnings).toEqual([]);
+  });
+
+  it('only writes keys Gram knows, apart from those astro-gram hides', () => {
+    const fm = documentFrontmatter(meta(), conventions, local, { portions: '6', makes: '2 pots de 31 cl' });
+    const known = new Set(canonicalFrontmatterKeys().map((d) => d.key));
+    expect(keysOf(fm).filter((k) => !known.has(k))).toEqual(['slug', 'image', 'image_alt']);
+  });
+});

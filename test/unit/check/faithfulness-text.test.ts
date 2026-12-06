@@ -21,6 +21,7 @@ const meta: PostMeta = {
   link: 'https://example.test/essai-minuteries-fenugrec/',
   postDate: '2018-03-17 05:41:09',
   postDateGmt: '2018-03-17 04:41:09',
+  modifiedDate: '2021-08-02 15:26:44',
   modifiedDateGmt: '2021-08-02 13:26:44',
   categories: [],
   tags: [],
@@ -223,5 +224,16 @@ describe('checkFaithfulness: images and links', () => {
     expect(check(html, draft, { article }).errors).toEqual([{ code: 'link-missing', detail: href }]);
     const review = { ...draft.review, dropped: [{ source: href, reason: 'test' }] };
     expect(check(html, draft, { article, review }).errors).toEqual([]);
+  });
+
+  it("does not count the article's frontmatter as keeping an image or a link", () => {
+    // The featured image is the body image and the source URL is the body link: only the
+    // frontmatter still names them once the body loses both.
+    const remote = generateDraft(html, { ...meta, link: href, featuredImage: { url: src, alt: null, attachmentId: 6130 } }, { conventions, resolveImage: () => null });
+    expect(remote.article).toContain(`image: '${src}'`);
+    expect(remote.article).toContain(`source: ['${href}']`);
+    const article = replaceOnce(replaceOnce(remote.article, `[![Le velouté fumant](${src})](${src})`, ''), `[dans ce billet](${href})`, 'dans ce billet');
+    const gram = remote.gram.replace(`source: ['${href}']`, "source: ['https://example.test/ailleurs-31/']");
+    expect(codes(check(html, remote, { article, gram }))).toEqual(['image-missing', 'link-missing']);
   });
 });

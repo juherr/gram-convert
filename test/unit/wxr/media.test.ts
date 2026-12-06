@@ -17,6 +17,7 @@ const item = (over: Partial<WxrItem>): WxrItem => ({
   modifiedDateGmt: '',
   parentId: 0,
   menuOrder: 0,
+  postPassword: '',
   contentHtml: '',
   excerptHtml: '',
   categories: [],
