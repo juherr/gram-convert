@@ -53,6 +53,19 @@ describe('imageResolverFor', () => {
     expect(resolve(`${uploads}/2020/01/yuzu-fendu-640x480.jpg`)).toBe('images/yuzu-fendu-2.jpg');
   });
 
+  it('resolves each upload to its single path in a plan of several sources', () => {
+    const plan = planMedia(
+      [
+        source({ slug: 'sumac-b', html: `<img src="${uploads}/2016/06/fenugrec-doux-300x300.jpg">` }),
+        source({ slug: 'sumac-a', html: `<img src="${uploads}/2016/02/fenugrec-doux.jpg"><img src="${uploads}/2016/06/fenugrec-doux.jpg">` }),
+      ],
+      site,
+    );
+    const resolve = imageResolverFor(plan, new Set(plan.downloads.map((d) => d.path)), site, 'recipes');
+    expect(resolve(`${uploads}/2016/06/fenugrec-doux-1024x1024.jpg`)).toBe('images/fenugrec-doux.jpg');
+    expect(resolve(`${uploads}/2016/02/fenugrec-doux.jpg`)).toBe('images/fenugrec-doux-2.jpg');
+  });
+
   it('gives a path relative to the directory of the document', () => {
     const nested: MediaPlanOptions = { ...site, imagePath: (_s, name) => `content/pages/images/${name}` };
     const plan = planMedia([source({ kind: 'pages', featured: `${uploads}/2023/05/fenugrec.webp` })], nested);

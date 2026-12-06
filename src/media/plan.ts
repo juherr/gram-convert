@@ -118,15 +118,21 @@ export function draftSlug(title: string, taken: Set<string>): string {
 
 const URL_ATTR = /\b(?:src|href)\s*=\s*["']([^"']+)["']/gi;
 
+/**
+ * Plans the downloads of every source. Within one call a destination path belongs to exactly
+ * one upload, even across sources that share an images directory: a name taken by another
+ * upload gets the next suffix, and an upload already planned at a path by an earlier source
+ * is planned at that same path again, so one path may appear in several downloads.
+ */
 export function planMedia(sources: readonly MediaSource[], options: MediaPlanOptions): MediaPlan {
   const plan: MediaPlan = { downloads: [], skipped: [] };
+  const owners = new Map<string, string>();
   for (const src of sources) {
     const slug = safeSlug(src.slug);
     const safeSource: MediaSource = { ...src, slug };
     const raws = [...src.html.matchAll(URL_ATTR)].map((m) => m[1] ?? '');
     if (src.featured) raws.push(src.featured);
     const seen = new Set<string>();
-    const names = new Set<string>();
     for (const raw of raws) {
       const isImage = IMAGE_EXT.test(raw.split(/[?#]/)[0] ?? '');
       const url = originalUploadUrl(raw, options);
@@ -141,10 +147,12 @@ export function planMedia(sources: readonly MediaSource[], options: MediaPlanOpt
       seen.add(url);
       const file = mediaFileName(url);
       const dot = file.lastIndexOf('.');
-      let name = file;
-      for (let n = 2; names.has(name); n++) name = `${file.slice(0, dot)}-${n}${file.slice(dot)}`;
-      names.add(name);
-      plan.downloads.push({ slug, url, path: options.imagePath(safeSource, name) });
+      let path = options.imagePath(safeSource, file);
+      for (let n = 2; (owners.get(path) ?? url) !== url; n++) {
+        path = options.imagePath(safeSource, `${file.slice(0, dot)}-${n}${file.slice(dot)}`);
+      }
+      owners.set(path, url);
+      plan.downloads.push({ slug, url, path });
     }
   }
   return plan;

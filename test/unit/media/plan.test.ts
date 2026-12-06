@@ -175,6 +175,38 @@ describe('planMedia', () => {
     ]);
   });
 
+  it('keeps file names unique across the sources of one plan when they share an images directory', () => {
+    const shared: MediaPlanOptions = { ...rootSite, imagePath: (s, name) => `${s.kind}/images/${name}` };
+    const first = 'https://example.test/wp-content/uploads/2018/09/sumac-grille.jpg';
+    const second = 'https://example.test/wp-content/uploads/2019/04/sumac-grille.jpg';
+    const third = 'https://example.test/wp-content/uploads/2020/12/sumac-grille.jpg';
+    const plan = planMedia(
+      [
+        source({ slug: 'fenugrec-a', html: `<img src="${first}"><img src="${second}">` }),
+        source({ slug: 'fenugrec-b', html: `<img src="${second}"><img src="${third}">` }),
+      ],
+      shared,
+    );
+    expect(plan.downloads).toEqual([
+      { slug: 'fenugrec-a', url: first, path: 'recipes/images/sumac-grille.jpg' },
+      { slug: 'fenugrec-a', url: second, path: 'recipes/images/sumac-grille-2.jpg' },
+      { slug: 'fenugrec-b', url: second, path: 'recipes/images/sumac-grille-2.jpg' },
+      { slug: 'fenugrec-b', url: third, path: 'recipes/images/sumac-grille-3.jpg' },
+    ]);
+  });
+
+  it('does not suffix the same file name across sources with their own images directory', () => {
+    const url = (month: string) => `https://example.test/wp-content/uploads/2017/${month}/yuzu-panais.png`;
+    const plan = planMedia(
+      [source({ slug: 'tahini-a', featured: url('03') }), source({ slug: 'tahini-b', featured: url('08') })],
+      rootSite,
+    );
+    expect(plan.downloads.map((d) => d.path)).toEqual([
+      'recipes/tahini-a/images/yuzu-panais.png',
+      'recipes/tahini-b/images/yuzu-panais.png',
+    ]);
+  });
+
   it('rejects an unsafe slug before building any path', () => {
     expect(() => planMedia([source({ slug: '../etc' })], rootSite)).toThrow(/Unsafe/);
   });
