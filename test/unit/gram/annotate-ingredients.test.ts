@@ -1,0 +1,130 @@
+import { describe, expect, it } from 'vitest';
+
+import { gramQuantity, ingredientSigil, linkIngredient } from '../../../src/gram/annotate.js';
+import type { IngredientSpec } from '../../../src/gram/annotate.js';
+import { fr } from '../../../src/language/fr/index.js';
+
+const spec = (name: string, amount: string | null = null, unit: string | null = null, note: string | null = null): IngredientSpec => ({
+  name,
+  amount,
+  unit,
+  note,
+});
+
+describe('gramQuantity', () => {
+  it('writes amount and unit separated by a space, then the note', () => {
+    // The plan expected `{200%g}(tamisée)`; the source writes a space.
+    expect(gramQuantity(spec('farine', '200', 'g', 'tamisée'))).toBe('{200 g}(tamisée)');
+  });
+
+  it('writes an empty quantity when none is known', () => {
+    expect(gramQuantity(spec('fenugrec'))).toBe('{}');
+  });
+
+  it('writes a count without unit', () => {
+    expect(gramQuantity(spec('panais', '3'))).toBe('{3}');
+  });
+});
+
+describe('ingredientSigil', () => {
+  it('marks an optional ingredient with @?', () => {
+    expect(ingredientSigil({ ...spec('sumac'), optional: true })).toBe('@?');
+  });
+
+  it('marks a required ingredient with @', () => {
+    expect(ingredientSigil(spec('sumac'))).toBe('@');
+  });
+});
+
+describe('linkIngredient', () => {
+  it('annotates the first mention only', () => {
+    const lines = ['Tamisez la farine sur le sumac.', 'Remettez de la farine au besoin.'];
+    const result = linkIngredient(lines, spec('farine', '200', 'g', 'tamisée'), fr);
+    expect(result).toStrictEqual({
+      lines: ['Tamisez la @farine{200 g}(tamisée) sur le sumac.', 'Remettez de la farine au besoin.'],
+      line: 0,
+      matched: 'farine',
+    });
+  });
+
+  it('finds the head noun of a longer name', () => {
+    const result = linkIngredient(['Faites mousser le beurre en douceur.'], spec('beurre doux', '45', 'g'), fr);
+    expect(result.matched).toBe('beurre');
+    expect(result.lines).toStrictEqual(['Faites mousser le @beurre doux:beurre{45 g} en douceur.']);
+  });
+
+  it('drops a size adjective to find the noun', () => {
+    const result = linkIngredient(['Râpez le panais au-dessus du bol.'], spec('gros panais', '1'), fr);
+    expect(result.matched).toBe('panais');
+  });
+
+  it('finds a powder name written the other way round', () => {
+    const result = linkIngredient(["Incorporez la poudre d'amande au yuzu."], spec('amande en poudre', '60', 'g'), fr);
+    expect(result.matched).toBe("poudre d'amande");
+    expect(result.lines).toStrictEqual(["Incorporez la @amande en poudre:poudre d'amande{60 g} au yuzu."]);
+  });
+
+  it('finds a mention written in the other number', () => {
+    const result = linkIngredient(['Coupez les figues en quartiers obliques.'], spec('figue', '7'), fr);
+    expect(result.matched).toBe('figues');
+    expect(result.lines).toStrictEqual(['Coupez les @figue:figues{7} en quartiers obliques.']);
+  });
+
+  it('never reduces petits pois to pois', () => {
+    const lines = ['Rincez les pois chiches au tahini.', 'Versez les petits pois ensuite.'];
+    const result = linkIngredient(lines, spec('petits pois', '150', 'g'), fr);
+    expect(result.line).toBe(1);
+    expect(result.matched).toBe('petits pois');
+    expect(linkIngredient(['Rincez les pois chiches au tahini.'], spec('petits pois'), fr).matched).toBeNull();
+  });
+
+  it('avoids a mention in a conditional clause when another mention exists', () => {
+    const lines = ['Ajoutez de la farine si la pâte colle.', 'Farinez le plan de travail avec la farine.'];
+    const result = linkIngredient(lines, spec('farine'), fr);
+    expect(result.line).toBe(1);
+  });
+
+  it('reads a comma as the end of the conditional clause, as the source does', () => {
+    // The plan expected this mention to be avoided; the source bounds the "si" clause at the comma.
+    const lines = ['si la pâte colle, ajoutez de la farine', 'Farinez le plan de travail avec la farine.'];
+    const result = linkIngredient(lines, spec('farine'), fr);
+    expect(result.line).toBe(0);
+  });
+
+  it('keeps a conditional mention when it is the only one', () => {
+    const result = linkIngredient(['Ajoutez de la farine si la pâte colle.'], spec('farine'), fr);
+    expect(result.line).toBe(0);
+  });
+
+  it('avoids a mention following an exclusion word', () => {
+    const lines = ['Mélangez tout sauf le beurre de cacao.', 'Faites fondre le beurre de cacao au bain-marie.'];
+    const result = linkIngredient(lines, spec('beurre de cacao', '30', 'g'), fr);
+    expect(result.line).toBe(1);
+  });
+
+  it('links salt to the verb that adds it', () => {
+    const result = linkIngredient(['Salez et poivrez la soupe de panais.'], spec('sel'), fr);
+    expect(result).toStrictEqual({ lines: ['@sel:Salez{} et poivrez la soupe de panais.'], line: 0, matched: 'Salez' });
+  });
+
+  it('returns no match and leaves the lines intact without a mention', () => {
+    const lines = ['Torréfiez les graines à sec.'];
+    const result = linkIngredient(lines, spec('fenugrec', '2', 'c. à c.'), fr);
+    expect(result).toStrictEqual({ lines: ['Torréfiez les graines à sec.'], line: -1, matched: null });
+  });
+
+  it('invents no quantity for an ingredient listed without one', () => {
+    const result = linkIngredient(['Parsemez 2 pincées de fenugrec moulu.'], spec('fenugrec'), fr);
+    expect(result.lines).toStrictEqual(['Parsemez 2 pincées de @fenugrec{} moulu.']);
+  });
+
+  it('matches across typographic apostrophes and no-break spaces on both sides', () => {
+    const typographic = linkIngredient(['Incorporez la poudre d’amande au yuzu.'], spec('amande en poudre'), fr);
+    expect(typographic.matched).toBe("poudre d'amande");
+    expect(typographic.lines).toStrictEqual(["Incorporez la @amande en poudre:poudre d'amande{} au yuzu."]);
+    const named = linkIngredient(["Versez l'huile d'argan tiède."], spec('huile d’argan'), fr);
+    expect(named.lines).toStrictEqual(["Versez l'@huile d'argan{} tiède."]);
+    const spaced = linkIngredient(['Émiettez le kumquat givré dessus.'], spec('kumquat givré'), fr);
+    expect(spaced.lines).toStrictEqual(['Émiettez le @kumquat givré{} dessus.']);
+  });
+});

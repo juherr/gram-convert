@@ -4,6 +4,7 @@
  * be declared in the review. Language-dependent words and patterns come from the language pack.
  */
 import type { LanguagePack, LanguageVocabulary } from '../language/types.js';
+import { withinOneEdit } from '../text/edit-distance.js';
 import { normalizeTypography } from '../text/typography.js';
 
 export interface Rewrite {
@@ -223,4 +224,323 @@ export function annotateDurations(line: string, pack: LanguagePack): AnnotatedDu
     },
   );
   return { text, rewrites, untimed };
+}
+
+export interface IngredientSpec {
+  name: string;
+  amount: string | null;
+  unit: string | null;
+  note: string | null;
+  /** Declared with Gram's optional marker `@?`. */
+  optional?: boolean;
+}
+
+/** The start of an ingredient's markup: `@` or, when optional, `@?`. */
+export const ingredientSigil = (spec: IngredientSpec): '@' | '@?' => (spec.optional ? '@?' : '@');
+
+/** The quantity part of an ingredient's markup: `{amount unit}(note)`; `{}` when none is known. */
+export function gramQuantity(spec: IngredientSpec): string {
+  const qty = [spec.amount, spec.unit].filter(Boolean).join(' ');
+  return `{${qty}}${spec.note ? `(${spec.note})` : ''}`;
+}
+
+/** Whether a word is the "of" word, whole or elided onto the next word. */
+const isOf = (word: string, vocabulary: LanguageVocabulary) =>
+  vocabulary.ofWord.test(word) || vocabulary.elidedOf.test(word);
+
+/** The words after a leading "of" word, the elided word kept. */
+function afterOf(words: string[], vocabulary: LanguageVocabulary): string[] {
+  const first = words[0] ?? '';
+  return vocabulary.ofWord.test(first) ? words.slice(1) : [first.replace(vocabulary.elidedOf, ''), ...words.slice(1)];
+}
+
+/** Whether a phrase holds nothing but quantifier, shape, number and linking words. */
+function contentFree(words: string[], vocabulary: LanguageVocabulary): boolean {
+  return words.every((w) => {
+    const word = w.toLowerCase().replace(vocabulary.elidedOf, '');
+    return (
+      word === '' ||
+      /^\d/.test(word) ||
+      vocabulary.linkingWords.has(word) ||
+      vocabulary.quantifierWords.has(word) ||
+      vocabulary.shapeWord.test(word)
+    );
+  });
+}
+
+/**
+ * The head noun phrase a step may use instead of the whole name: the words after a leading size
+ * adjective, after "<part word> of", or after a flavouring word and an optional "of". Null
+ * otherwise.
+ */
+function headNoun(words: string[], vocabulary: LanguageVocabulary): string[] | null {
+  const [first = '', second = ''] = words;
+  if (words.length > 1 && vocabulary.sizeAdjective.test(first) && !vocabulary.sizeCompound.test(`${first} ${second}`)) {
+    return words.slice(1);
+  }
+  if (vocabulary.partWord.test(first) && isOf(second, vocabulary)) return afterOf(words.slice(1), vocabulary);
+  if (words.length > 1 && vocabulary.flavourWord.test(first)) {
+    return isOf(second, vocabulary) ? afterOf(words.slice(1), vocabulary) : words.slice(1);
+  }
+  return null;
+}
+
+/** Whether a phrase is written, as whole words and in either number, in another list line's name. */
+function namedIn(others: string[], forms: string[], pack: LanguagePack): boolean {
+  return forms.some((f) => {
+    const words = f.split(/\s+/);
+    const other = [...words.slice(0, -1), pack.pluralVariant(words.at(-1) ?? '')].join(' ');
+    const re = new RegExp(String.raw`(?<![\p{L}\p{N}])(?:${escapeRe(f)}|${escapeRe(other)})(?![\p{L}\p{N}])`, 'iu');
+    return others.some((o) => re.test(normalizeTypography(o)));
+  });
+}
+
+/**
+ * Phrases a text may use to mention the ingredient, longest first. A level holds one phrase,
+ * with its shape word in both numbers: the first mention of either wins. The head noun ranks
+ * after the whole name with the name's shorter phrases, by length, and only when no other list
+ * line (`others`) names it too.
+ */
+function candidates(name: string, others: string[], pack: LanguagePack): string[][] {
+  const vocabulary = pack.vocabulary;
+  const words = name.split(/\s+/);
+  if (vocabulary.unitWord.test(words[0] ?? '')) return [];
+  const core = name.replace(vocabulary.quantifierPrefix, '').split(/\s+/);
+  if (vocabulary.unitWord.test(core[0] ?? '')) return [];
+  const quantified = vocabulary.quantifierPrefix.test(name);
+  const shaped = vocabulary.shapeWord.test(core[0] ?? '') && isOf(core[1] ?? '', vocabulary);
+  const levels = prefixLevels(words, shaped ? words.length - core.length : -1, pack);
+  const whole = levels.findIndex((forms) => wordCount(forms) < words.length);
+  const head = headNoun(core, vocabulary);
+  const turned = pack.turnedAround(core);
+  const headLevels = head ? prefixLevels(head, -1, pack).filter((forms) => !namedIn(others, forms, pack)) : [];
+  // Longer phrases first, the name's own before the head noun's at equal length; a lone size
+  // adjective or part word only after the head noun.
+  const rank = (forms: string[]) =>
+    wordCount(forms) === 1 && (vocabulary.sizeAdjective.test(forms[0] ?? '') || vocabulary.partWord.test(forms[0] ?? ''))
+      ? 0.5
+      : wordCount(forms);
+  const shorter = whole < 0 ? [] : levels.splice(whole);
+  levels.push(...(turned.length ? [turned] : []), ...[...shorter, ...headLevels].sort((a, b) => rank(b) - rank(a)));
+  // Without its quantifier.
+  if (quantified) levels.push(...prefixLevels(core, shaped ? 0 : -1, pack));
+  // The ingredient's own words, after "<shape> of".
+  if (shaped) levels.push(...prefixLevels(afterOf(core.slice(1), vocabulary), -1, pack));
+  // Some seasonings are often written only as the verb that adds them: the verb is a last
+  // resort, after any mention of the ingredient itself.
+  const key = (core[0] ?? '').toLowerCase();
+  const verb = Object.hasOwn(vocabulary.seasoningVerb, key) ? vocabulary.seasoningVerb[key] : undefined;
+  if (verb) levels.push([verb]);
+  const seen = new Set<string>();
+  return levels.map((forms) => forms.filter((f) => !seen.has(f) && seen.add(f))).filter((forms) => forms.length > 0);
+}
+
+/**
+ * Prefixes of `words`, longest first, each followed by its other-number last word, with the
+ * shape word at `shapeAt` in both numbers. A lone letter is never a prefix: it matches elisions.
+ */
+function prefixLevels(words: string[], shapeAt: number, pack: LanguagePack): string[][] {
+  const out: string[][] = [];
+  for (let n = words.length; n >= 1; n--) {
+    const phrase = words.slice(0, n);
+    const last = phrase[n - 1] ?? '';
+    if (
+      pack.vocabulary.linkingWords.has(last.toLowerCase()) ||
+      contentFree(phrase, pack.vocabulary) ||
+      (n === 1 && [...last].length === 1)
+    ) {
+      continue;
+    }
+    for (const lastForm of [last, pack.pluralVariant(last)]) {
+      const form = [...phrase.slice(0, -1), lastForm];
+      const forms = [form.join(' ')];
+      if (shapeAt >= 0 && shapeAt < n - 1) {
+        form[shapeAt] = pack.pluralVariant(form[shapeAt] ?? '');
+        forms.push(form.join(' '));
+      }
+      out.push(forms);
+    }
+  }
+  return out;
+}
+
+/**
+ * Phrases of `lines` that write a multi-word form with one word one letter off: a typo in the
+ * list or in the step. The tolerance is the gate's own for aliases (`withinOneEdit`, words of 3+
+ * letters). A one-word form gets none: two short nouns can be one letter apart.
+ */
+function nearMentions(forms: string[], lines: string[]): string[] {
+  const near = new Set<string>();
+  for (const form of forms) {
+    const words = form.toLowerCase().split(/\s+/);
+    if (words.length < 2) continue;
+    const phrase = words.map(() => String.raw`[\p{L}\p{N}'’-]+`).join(String.raw`\s+`);
+    // A lookahead at every word start, so that overlapping phrases are all read.
+    const re = new RegExp(String.raw`(?<![\p{L}\p{N}'’@&#-])(?=(${phrase})(?![\p{L}\p{N}]))`, 'gu');
+    for (const text of lines) {
+      for (const m of text.matchAll(re)) {
+        const written = m[1] ?? '';
+        const off = written
+          .toLowerCase()
+          .split(/\s+/)
+          .flatMap((w, k): [string, string][] => (w === words[k] ? [] : [[w, words[k] ?? '']]));
+        const [pair] = off;
+        if (off.length === 1 && pair && pair[0].length >= 3 && pair[1].length >= 3 && withinOneEdit(...pair)) {
+          near.add(written);
+        }
+      }
+    }
+  }
+  return [...near];
+}
+
+/** The number of words of a level's first phrase. */
+const wordCount = (forms: string[]) => (forms[0] ?? '').split(/\s+/).length;
+
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** A list line's quantity, as a step text may state it. */
+type StatedQuantity = { amount: string | null; unit: string | null };
+
+/**
+ * Annotates the first mention of an ingredient across `lines`. Returns the index of the
+ * annotated line, or -1 when the text never names it (the ingredient then needs a human
+ * decision). By default the longest phrase the text uses wins; with `readingOrder`, list lines
+ * sharing an id take their mentions as the gate pairs them: the earliest mention of any phrase
+ * whose text states the line's quantity (`stated`, by default the spec's), else the earliest
+ * whose text states no quantity of `claims` (the later list lines sharing the id), else the
+ * earliest. Either way a mention in parentheses is taken only when no phrase of the name is
+ * written outside one. `others` holds the names of the recipe's other list lines, which keep a
+ * shared head noun from anchoring this one.
+ *
+ * The name and the lines are compared through `normalizeTypography`, which keeps every
+ * character at its index: only the annotated span of the returned line is rewritten, the rest
+ * of every line is returned as given. The markup never carries a quantity the spec lacks.
+ */
+export function linkIngredient(
+  lines: string[],
+  spec: IngredientSpec,
+  pack: LanguagePack,
+  {
+    readingOrder = false,
+    others = [],
+    stated = spec,
+    claims = [],
+  }: {
+    readingOrder?: boolean;
+    others?: string[];
+    stated?: StatedQuantity;
+    claims?: StatedQuantity[];
+  } = {},
+): { lines: string[]; line: number; matched: string | null } {
+  type Mention = { i: number; at: number; written: string };
+  const before = (a: Mention, b: Mention | null) =>
+    !b || a.i < b.i || (a.i === b.i && (a.at < b.at || (a.at === b.at && a.written.length > b.written.length)));
+  const vocabulary = pack.vocabulary;
+  const name = normalizeTypography(spec.name);
+  const texts = lines.map(normalizeTypography);
+  const annotate = (m: Mention) => annotateAt(lines, spec, name, m);
+  let earliest: Mention | null = null;
+  let earliestStated: Mention | null = null;
+  let earliestUnclaimed: Mention | null = null;
+  let earliestFallback: Mention | null = null;
+  // A mention in an aside, used only when no phrase of the name is written elsewhere.
+  let aside: Mention | null = null;
+  for (const forms of candidates(name, others, pack)) {
+    const alternatives = [...forms, ...nearMentions(forms, texts)]
+      .sort((a, b) => b.length - a.length)
+      .map(escapeRe)
+      .join('|');
+    const re = new RegExp(String.raw`(?<![\p{L}\p{N}@&#])(?:${alternatives})(?![\p{L}\p{N}])`, 'giu');
+    let fallback: Mention | null = null;
+    for (let i = 0; i < texts.length; i++) {
+      const text = texts[i] ?? '';
+      for (const m of text.matchAll(re)) {
+        const at = m.index ?? 0;
+        if (!outsideMarkup(text, at, m[0].length)) continue;
+        const mention = { i, at, written: m[0] };
+        // A parenthetical is often an aside or an alternative: the last resort, after every
+        // phrase of the name.
+        if (enclosingParentheses(text, at) !== null) {
+          if (readingOrder ? before(mention, aside) : !aside) aside = mention;
+          continue;
+        }
+        // A conditional clause is a step done only sometimes, an exclusion names what the step
+        // does not use, a variant is one of several ways to do it, and a heading-like line
+        // heads the steps that use it: keep them as a fallback for this phrase.
+        if (
+          inClauseMatching(text, at, (clause) => vocabulary.conditional.test(clause)) ||
+          inClauseMatching(text, at, (clause, start) => vocabulary.exclusion.test(clause.slice(0, at - start))) ||
+          headingLike(text) ||
+          inVariant(texts, i)
+        ) {
+          fallback ??= mention;
+          continue;
+        }
+        if (!readingOrder) return annotate(mention);
+        if (before(mention, earliest)) earliest = mention;
+        const lead = text.slice(0, at);
+        if (pack.statesQuantity(lead, stated.amount, stated.unit)) {
+          if (before(mention, earliestStated)) earliestStated = mention;
+        } else if (!claims.some((c) => pack.statesQuantity(lead, c.amount, c.unit))) {
+          if (before(mention, earliestUnclaimed)) earliestUnclaimed = mention;
+        }
+      }
+    }
+    if (fallback && !readingOrder) return annotate(fallback);
+    if (fallback && before(fallback, earliestFallback)) earliestFallback = fallback;
+  }
+  const chosen = earliestStated ?? earliestUnclaimed ?? earliest ?? earliestFallback ?? aside;
+  if (chosen) return annotate(chosen);
+  return { lines, line: -1, matched: null };
+}
+
+/** A bullet opening with a short label and a colon ("- label : step text"). */
+const LABELLED_BULLET = /^\s*-\s+[^\s:,.;!?()][^:,.;!?()]{0,29}\s:\s+\S/;
+
+/**
+ * Whether line `i` is one of several labelled bullets in a row: alternative ways to do a step.
+ * A lone labelled bullet is a plain step.
+ */
+function inVariant(lines: string[], i: number): boolean {
+  if (!LABELLED_BULLET.test(lines[i] ?? '')) return false;
+  const neighbour = (step: number) => {
+    for (let j = i + step; j >= 0 && j < lines.length; j += step) if ((lines[j] ?? '').trim()) return lines[j] ?? '';
+    return '';
+  };
+  return LABELLED_BULLET.test(neighbour(-1)) || LABELLED_BULLET.test(neighbour(1));
+}
+
+/**
+ * A short line ending with ":" and holding no other punctuation heads the steps that follow it.
+ * A long step introducing a list does not.
+ */
+function headingLike(text: string): boolean {
+  const body = text.trimEnd();
+  if (!body.endsWith(':')) return false;
+  const words = body.slice(0, -1).trim();
+  return !/[,.;!?]/.test(words) && words.split(/\s+/).length <= 8;
+}
+
+function annotateAt(lines: string[], spec: IngredientSpec, name: string, { i, at, written }: { i: number; at: number; written: string }) {
+  const text = lines[i] ?? '';
+  const id = name.toLowerCase();
+  const alias = written === id ? '' : `:${written}`;
+  const markup = `${ingredientSigil(spec)}${id}${alias}${gramQuantity(spec)}`;
+  const next = [...lines];
+  next[i] = text.slice(0, at) + markup + text.slice(at + written.length);
+  return { lines: next, line: i, matched: written };
+}
+
+/**
+ * Whether the clause holding `index`, bounded by the punctuation around it and read with Gram
+ * markup hidden, satisfies `test` (given the clause and the index where it starts).
+ */
+function inClauseMatching(text: string, index: number, test: (clause: string, start: number) => boolean): boolean {
+  for (const m of maskMarkup(text).matchAll(/[^,;:.!?()]+/g)) {
+    const start = m.index ?? 0;
+    if (index < start || index >= start + m[0].length) continue;
+    return test(m[0], start);
+  }
+  return false;
 }
