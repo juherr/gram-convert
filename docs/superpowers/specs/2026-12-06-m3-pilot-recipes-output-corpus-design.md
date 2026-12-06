@@ -116,10 +116,16 @@ A build comes with a publishable licence.
 - The manifest records, per file, the SHA-256 of the content the tool generated.
 - On a rerun, an item is **kept (manual)** when any of its files on disk differs from its recorded
   hash (a missing file counts as a difference only if it was recorded). Its files are left
-  untouched; the faithfulness check is rerun on the files read from disk (Gram and review), and
-  the report lists it. The recorded hashes stay those of the last generation, so it stays
+  untouched; the faithfulness check is rerun on the files read from disk (the `.gram`, the `.md`
+  and the `review` field of the `.review.json`), and the report lists it. A hand-edited
+  `.review.json` that does not parse is a reported error on that item, never a crash. The recorded hashes stay those of the last generation, so it stays
   detected as manual.
-- `--regenerate <slug>` (repeatable) overrides that for the named items.
+- A planned path that already exists on disk but is not recorded in the manifest (a non-empty
+  `--out` without `manifest.json`, or a file added by hand) is never overwritten: the item is
+  `kept (unrecorded)` and reported.
+- A `manifest.json` that does not parse, or has an invalid shape, stops the run (exit code 1);
+  it is never treated as empty.
+- `--regenerate <slug>` (repeatable) overrides both rules for the named items.
 - Other items are **new**, **updated** (generated content changed) or **unchanged**.
 - An item in the manifest that is no longer in the export (or no longer published) is reported
   **orphaned** and never deleted.
