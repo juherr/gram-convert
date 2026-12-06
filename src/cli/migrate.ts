@@ -1,0 +1,313 @@
+/**
+ * `migrate`: from a WXR export to the corpus on disk. Parses and classifies the export, plans
+ * and acquires the media, generates and checks every item, plans the corpus against the state
+ * on disk, builds the report, then applies the plan (nothing at all in a dry run).
+ */
+import { readFile } from 'node:fs/promises';
+import { posix } from 'node:path';
+
+import { checkFaithfulness } from '../check/faithfulness.js';
+import type { FaithfulnessReport } from '../check/faithfulness.js';
+import { classifyItems } from '../corpus/classify.js';
+import type { CorpusItem } from '../corpus/classify.js';
+import type { Manifest, ManifestItem } from '../corpus/manifest.js';
+import { markdownDocument } from '../corpus/markdown.js';
+import { planCorpus } from '../corpus/plan.js';
+import type { CorpusPlan, GeneratedItem, PlannedFile } from '../corpus/plan.js';
+import { provenanceOf } from '../corpus/provenance.js';
+import type { ItemKind } from '../corpus/provenance.js';
+import { buildReport, reportJson, reportMarkdown } from '../corpus/report.js';
+import type { MigrationReport, ReportItemInput } from '../corpus/report.js';
+import { generateDraft } from '../gram/generate.js';
+import type { ImageResolver } from '../gram/generate.js';
+import { postMetaOf } from '../gram/post-meta.js';
+import { runToolchain } from '../gram/toolchain.js';
+import type { ToolchainResult } from '../gram/toolchain.js';
+import { acquireMedia } from '../media/acquire.js';
+import type { MediaFetcher } from '../media/acquire.js';
+import { planMedia } from '../media/plan.js';
+import type { MediaDownload, MediaPlan } from '../media/plan.js';
+import { imageResolverFor } from '../media/resolve.js';
+import type { ConversionReview } from '../review/review.js';
+import type { SiteConfig } from '../site/config.js';
+import type { OutputLayout, SiteConventions } from '../site/conventions.js';
+import { parseWxr } from '../wxr/parse.js';
+import { toPublishable } from '../wxr/privacy.js';
+import type { PublishableItem } from '../wxr/privacy.js';
+import type { WxrSite } from '../wxr/types.js';
+import { corpusFiles, MANIFEST_FILE, readCorpusFile, readState, uploadFiles, writeCorpus } from './fs.js';
+
+export interface MigrateOptions {
+  wxrPath: string;
+  outDir: string;
+  config: SiteConfig;
+  /** A copy of `wp-content/uploads`, or null. */
+  mediaDir: string | null;
+  /** Fetch the media found in no other source; the fetcher is used only then. */
+  download: boolean;
+  /** Plan and report without writing anything. */
+  dryRun: boolean;
+  /** WordPress ids or file slugs regenerated over manual corrections. */
+  regenerate: string[];
+  fetcher: MediaFetcher;
+}
+
+/** Timeout of one media download. */
+export const DOWNLOAD_TIMEOUT_MS = 30_000;
+
+export const URL_MAP_FILE = 'url-map.json';
+
+const KINDS: readonly ItemKind[] = ['recipe', 'article', 'page'];
+const KIND_DIRS: Readonly<Record<ItemKind, keyof OutputLayout>> = { recipe: 'recipes', article: 'articles', page: 'pages' };
+
+/** JSON as the corpus writes it: 2-space indentation and a trailing newline. */
+const json = (value: unknown): string => `${JSON.stringify(value, null, 2)}\n`;
+const text = (bytes: Uint8Array): string => new TextDecoder('utf-8').decode(bytes);
+const message = (err: unknown): string => (err instanceof Error ? err.message : String(err));
+
+/**
+ * The hosts the site serves its uploads from: those of the config, or else the host of the
+ * export's site URL.
+ */
+export function siteHostsOf(config: SiteConfig, site: WxrSite): string[] {
+  if (config.siteHosts.length > 0) return config.siteHosts;
+  let url: URL;
+  try {
+    url = new URL(site.baseSiteUrl);
+  } catch {
+    throw new Error(`The export has no valid site URL: "${site.baseSiteUrl}"`);
+  }
+  return [url.hostname];
+}
+
+/** The corpus-relative paths an item may be written to. */
+function itemPaths(layout: OutputLayout, kind: ItemKind, fileSlug: string) {
+  const dir = layout[KIND_DIRS[kind]];
+  return {
+    gram: posix.join(dir, `${fileSlug}.gram`),
+    md: posix.join(dir, `${fileSlug}.md`),
+    review: posix.join(dir, `${fileSlug}.review.json`),
+  };
+}
+
+export async function migrate(options: MigrateOptions): Promise<{ report: MigrationReport; plan: CorpusPlan }> {
+  const { config, outDir } = options;
+  const conventions = config.conventions;
+  const layout = conventions.outputLayout;
+  const doc = toPublishable(parseWxr(await readFile(options.wxrPath, 'utf8')));
+  const classification = classifyItems(doc, conventions);
+  const mediaOptions = { siteHosts: siteHostsOf(config, doc.site), baseUrl: doc.site.baseSiteUrl };
+  const metas = new Map(classification.items.map((c) => [c.item.id, postMetaOf(c.item, doc)]));
+  const metaOf = (c: CorpusItem) => metas.get(c.item.id)!;
+
+  // Media are planned once per kind, so a file name belongs to one upload within a directory.
+  const mediaPlans = new Map<ItemKind, MediaPlan>();
+  for (const kind of KINDS) {
+    const sources = classification.items
+      .filter((c) => c.kind === kind)
+      .map((c) => ({ slug: c.fileSlug, kind, html: c.item.contentHtml, featured: metaOf(c).featuredImage?.url ?? null }));
+    const dir = layout[KIND_DIRS[kind]];
+    mediaPlans.set(kind, planMedia(sources, { ...mediaOptions, imagePath: (_, file) => posix.join(dir, layout.images, file) }));
+  }
+  const downloads = distinctByPath([...mediaPlans.values()].flatMap((p) => p.downloads));
+
+  const plannedPaths = classification.items.flatMap((c) => {
+    const paths = itemPaths(layout, c.kind, c.fileSlug);
+    return c.kind === 'recipe' ? [paths.gram, paths.md, paths.review] : [paths.md];
+  });
+  const { previous, diskHashes } = await readState(outDir, [...plannedPaths, ...downloads.map((d) => d.path)]);
+  const recordedMedia = previous?.media ?? {};
+
+  const media = await acquireMedia(downloads, {
+    corpus: corpusFiles(outDir),
+    recordedHash: (path) => (Object.hasOwn(recordedMedia, path) ? recordedMedia[path]! : null),
+    local: options.mediaDir === null ? null : uploadFiles(options.mediaDir, mediaOptions.baseUrl),
+    fetcher: options.download ? options.fetcher : null,
+    userAgent: conventions.userAgent,
+    timeoutMs: DOWNLOAD_TIMEOUT_MS,
+  });
+  // A file already on disk stays a local image, even when no source gave its bytes this run.
+  const available = new Set([
+    ...media.filter((m) => m.origin !== 'missing').map((m) => m.path),
+    ...downloads.filter((d) => (diskHashes.get(d.path) ?? null) !== null).map((d) => d.path),
+  ]);
+
+  const generated: GeneratedItem[] = [];
+  const checks = new Map<number, ReportItemInput>();
+  const resolvers = new Map<number, ImageResolver>();
+  for (const c of classification.items) {
+    const resolveImage = imageResolverFor(mediaPlans.get(c.kind)!, available, mediaOptions, layout[KIND_DIRS[c.kind]]);
+    resolvers.set(c.item.id, resolveImage);
+    const { files, check } = generateItem(c, metaOf(c), conventions, resolveImage);
+    generated.push({ corpus: c, files });
+    checks.set(c.item.id, check);
+  }
+
+  const plan = planCorpus({ generated, media, previous, diskHashes, regenerate: new Set(options.regenerate) });
+
+  // A kept (manual) item is checked as it stands on disk, not as it would be generated.
+  const byId = new Map(classification.items.map((c) => [c.item.id, c]));
+  for (const status of plan.statuses) {
+    if (status.status !== 'kept (manual)') continue;
+    const c = byId.get(status.wpId)!;
+    const entry = previousEntry(previous, status.wpId);
+    checks.set(status.wpId, await recheckFromDisk(outDir, c, entry, layout, conventions, resolvers.get(status.wpId)!));
+  }
+
+  const report = buildReport({
+    classification,
+    plan,
+    media,
+    available,
+    items: plan.statuses.map((s) => checks.get(s.wpId)!),
+  });
+
+  if (!options.dryRun) {
+    await writeCorpus(outDir, [
+      ...plan.writes,
+      { path: MANIFEST_FILE, content: json(plan.manifest) },
+      { path: URL_MAP_FILE, content: json(plan.urlMap) },
+      { path: posix.join(layout.reports, 'migration.json'), content: reportJson(report) },
+      { path: posix.join(layout.reports, 'migration.md'), content: reportMarkdown(report) },
+    ]);
+  }
+  return { report, plan };
+}
+
+function distinctByPath(downloads: MediaDownload[]): MediaDownload[] {
+  const seen = new Set<string>();
+  return downloads.filter((d) => !seen.has(d.path) && seen.add(d.path));
+}
+
+function previousEntry(previous: Manifest | null, wpId: number): ManifestItem {
+  const entry = previous?.items.find((i) => i.wpId === wpId);
+  if (entry === undefined) throw new Error(`Item ${wpId}: kept (manual) without a manifest entry`);
+  return entry;
+}
+
+/** The files of one item and the checks of what was generated. */
+function generateItem(
+  c: CorpusItem,
+  meta: ReturnType<typeof postMetaOf>,
+  conventions: SiteConventions,
+  resolveImage: ImageResolver,
+): { files: PlannedFile[]; check: ReportItemInput } {
+  const paths = itemPaths(conventions.outputLayout, c.kind, c.fileSlug);
+  const wpId = c.item.id;
+  if (c.kind !== 'recipe') {
+    const content = markdownDocument(c.item, meta, conventions, resolveImage);
+    return {
+      files: [{ path: paths.md, content }],
+      check: { wpId, documents: [{ path: paths.md, content }], toolchain: null, faithfulness: null, losses: [] },
+    };
+  }
+  const draft = generateDraft(c.item.contentHtml, meta, { conventions, resolveImage });
+  const files: PlannedFile[] = [{ path: paths.gram, content: draft.gram }];
+  if (draft.article.trim() !== '') files.push({ path: paths.md, content: draft.article });
+  files.push({ path: paths.review, content: json({ review: draft.review, provenance: provenanceOf(c.item, meta, c.kind) }) });
+  const toolchain = runToolchain(draft.gram);
+  const faithfulness = checkRecipe(c.item, draft.gram, draft.article, draft.review, conventions, resolveImage);
+  return {
+    files,
+    check: {
+      wpId,
+      documents: files.filter((f) => f.path !== paths.review).map((f) => ({ path: f.path, content: f.content as string })),
+      toolchain,
+      faithfulness,
+      losses: draft.review.losses,
+    },
+  };
+}
+
+function checkRecipe(
+  item: PublishableItem,
+  gramSource: string,
+  articleMarkdown: string,
+  review: ConversionReview,
+  conventions: SiteConventions,
+  resolveImage: ImageResolver,
+): FaithfulnessReport {
+  return checkFaithfulness(
+    { sourceHtml: item.contentHtml, gramSource, articleMarkdown, review },
+    { pack: conventions.language, resolveImage },
+  );
+}
+
+/**
+ * The checks of a kept (manual) item, on its files as they stand on disk: the `.gram`, the `.md`
+ * (empty when absent) and the `review` field of the `.review.json`. A missing or unreadable file
+ * is a reported error on the item, never a crash.
+ */
+async function recheckFromDisk(
+  outDir: string,
+  c: CorpusItem,
+  entry: ManifestItem,
+  layout: OutputLayout,
+  conventions: SiteConventions,
+  resolveImage: ImageResolver,
+): Promise<ReportItemInput> {
+  const recorded = Object.keys(entry.files);
+  const defaults = itemPaths(layout, entry.kind, entry.fileSlug);
+  const pathOf = (extension: string, fallback: string) => recorded.find((p) => p.endsWith(extension)) ?? fallback;
+  const errors: string[] = [];
+  const documents: ReportItemInput['documents'] = [];
+  const readDocument = async (path: string): Promise<string | null> => {
+    const bytes = await readCorpusFile(outDir, path);
+    if (bytes === null) return null;
+    const content = text(bytes);
+    documents.push({ path, content });
+    return content;
+  };
+
+  if (c.kind !== 'recipe') {
+    const mdPath = pathOf('.md', defaults.md);
+    if ((await readDocument(mdPath)) === null) errors.push(`${mdPath} is missing`);
+    return { wpId: c.item.id, documents, toolchain: null, faithfulness: null, losses: [], ...errorField(errors) };
+  }
+
+  const gramPath = pathOf('.gram', defaults.gram);
+  const reviewPath = pathOf('.review.json', defaults.review);
+  const gram = await readDocument(gramPath);
+  const article = (await readDocument(pathOf('.md', defaults.md))) ?? '';
+  if (gram === null) errors.push(`${gramPath} is missing`);
+  const review = await readReview(outDir, reviewPath, errors);
+
+  let toolchain: ToolchainResult | null = null;
+  let faithfulness: FaithfulnessReport | null = null;
+  if (gram !== null) toolchain = runToolchain(gram);
+  if (gram !== null && review !== null) {
+    try {
+      faithfulness = checkRecipe(c.item, gram, article, review, conventions, resolveImage);
+    } catch (err) {
+      errors.push(`the faithfulness check failed on the files on disk: ${message(err)}`);
+    }
+  }
+  const losses = Array.isArray(review?.losses) ? review.losses.filter((l): l is string => typeof l === 'string') : [];
+  return { wpId: c.item.id, documents, toolchain, faithfulness, losses, ...errorField(errors) };
+}
+
+/** The `review` field of a hand-edited `.review.json`, or null with the reason added to `errors`. */
+async function readReview(outDir: string, path: string, errors: string[]): Promise<ConversionReview | null> {
+  const bytes = await readCorpusFile(outDir, path);
+  if (bytes === null) {
+    errors.push(`${path} is missing`);
+    return null;
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text(bytes));
+  } catch (err) {
+    errors.push(`${path} does not parse: ${message(err)}`);
+    return null;
+  }
+  const review = typeof parsed === 'object' && parsed !== null ? (parsed as Record<string, unknown>)['review'] : undefined;
+  if (typeof review !== 'object' || review === null || Array.isArray(review)) {
+    errors.push(`${path} has no "review" object`);
+    return null;
+  }
+  return review as ConversionReview;
+}
+
+function errorField(errors: string[]): { error?: string } {
+  return errors.length === 0 ? {} : { error: errors.join('; ') };
+}

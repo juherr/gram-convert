@@ -1,0 +1,416 @@
+import { createHash } from 'node:crypto';
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import { httpFetcher } from '../../../src/cli/fetch.js';
+import { readState } from '../../../src/cli/fs.js';
+import { migrate } from '../../../src/cli/migrate.js';
+import type { MigrateOptions } from '../../../src/cli/migrate.js';
+import type { MediaFetcher } from '../../../src/media/acquire.js';
+import { siteConfigFrom } from '../../../src/site/config.js';
+import { countEmailLike, countIpv4, countIpv6, countPresent } from '../../support/leaks.js';
+
+const wxrPath = fileURLToPath(new URL('../../fixtures/wxr/corpus.xml', import.meta.url));
+
+/** Upload-relative paths of the attachments of corpus.xml, with arbitrary bytes. */
+const UPLOADS: Record<string, Uint8Array> = {
+  '2024/02/tuiles-sumac-grille.jpg': new Uint8Array([0xff, 0xd8, 0x51, 0x07, 0x2a]),
+  '2023/09/atelier-bocaux-yuzu.png': new Uint8Array([0x89, 0x50, 0x4e, 0x13, 0x77, 0x05]),
+  '2024/01/etal-panais-givre.jpg': new Uint8Array([0xff, 0xd8, 0x3c, 0x61]),
+};
+
+const CONFIG = { language: 'fr', excludedSlugs: ['brouillon-vitrine-fenugrec'], userAgent: 'atelier-sumac-robot/3.7' };
+
+let root: string;
+let out: string;
+let uploads: string;
+let fetched: { url: string; userAgent: string }[];
+
+/** Fails the test if called: no run may touch the network unless `download` is on. */
+const forbiddenFetcher: MediaFetcher = async (url, init) => {
+  fetched.push({ url, userAgent: init.userAgent });
+  throw new Error('fetcher called without download');
+};
+
+function options(overrides: Partial<MigrateOptions> = {}): MigrateOptions {
+  return {
+    wxrPath,
+    outDir: out,
+    config: siteConfigFrom(CONFIG),
+    mediaDir: uploads,
+    download: false,
+    dryRun: false,
+    regenerate: [],
+    fetcher: forbiddenFetcher,
+    ...overrides,
+  };
+}
+
+/** Every file below `dir`, relative path → SHA-256; empty when `dir` is absent. */
+async function snapshot(dir: string): Promise<Record<string, string>> {
+  const files: Record<string, string> = {};
+  let entries;
+  try {
+    entries = await readdir(dir, { recursive: true, withFileTypes: true });
+  } catch {
+    return files;
+  }
+  for (const entry of entries) {
+    if (!entry.isFile()) continue;
+    const path = join(entry.parentPath, entry.name);
+    files[relative(dir, path)] = createHash('sha256').update(await readFile(path)).digest('hex');
+  }
+  return Object.fromEntries(Object.entries(files).sort(([a], [b]) => a.localeCompare(b)));
+}
+
+const withoutReports = (files: Record<string, string>) =>
+  Object.fromEntries(Object.entries(files).filter(([path]) => !path.startsWith('reports/')));
+
+const statusOf =(report: { items: { wpId: number; status: string }[] }, wpId: number) =>
+  report.items.find((i) => i.wpId === wpId)?.status;
+
+beforeEach(async () => {
+  root = await mkdtemp(join(tmpdir(), 'wp2gram-migrate-'));
+  out = join(root, 'corpus');
+  uploads = join(root, 'uploads');
+  fetched = [];
+  for (const [path, bytes] of Object.entries(UPLOADS)) {
+    await mkdir(dirname(join(uploads, path)), { recursive: true });
+    await writeFile(join(uploads, path), bytes);
+  }
+});
+
+afterEach(async () => {
+  await rm(root, { recursive: true, force: true });
+});
+
+describe('migrate', () => {
+  it('writes the corpus layout of the spec on a first run', async () => {
+    const { report } = await migrate(options());
+
+    const files = Object.keys(await snapshot(out));
+    expect(files).toEqual(
+      [
+        'articles/images/etal-panais-givre.jpg',
+        'articles/marche-panais-givre.md',
+        'manifest.json',
+        'pages/atelier-yuzu.md',
+        'pages/images/atelier-bocaux-yuzu.png',
+        'recipes/chutney-yuzu-fenugrec-518.gram',
+        'recipes/chutney-yuzu-fenugrec-518.review.json',
+        'recipes/chutney-yuzu-fenugrec.gram',
+        'recipes/chutney-yuzu-fenugrec.review.json',
+        'recipes/images/tuiles-sumac-grille.jpg',
+        'recipes/tuiles-sumac.gram',
+        'recipes/tuiles-sumac.md',
+        'recipes/tuiles-sumac.review.json',
+        'reports/migration.json',
+        'reports/migration.md',
+        'url-map.json',
+      ].sort((a, b) => a.localeCompare(b)),
+    );
+    expect(report.items.map((i) => [i.wpId, i.status])).toEqual([
+      [510, 'new'],
+      [511, 'new'],
+      [512, 'new'],
+      [517, 'new'],
+      [518, 'new'],
+    ]);
+    expect(await readFile(join(out, 'recipes/images/tuiles-sumac-grille.jpg'))).toEqual(
+      Buffer.from(UPLOADS['2024/02/tuiles-sumac-grille.jpg']!),
+    );
+    expect(fetched).toEqual([]);
+
+    const gram = await readFile(join(out, 'recipes/tuiles-sumac.gram'), 'utf8');
+    expect(gram).toContain("image: 'images/tuiles-sumac-grille.jpg'");
+    const article = await readFile(join(out, 'articles/marche-panais-givre.md'), 'utf8');
+    expect(article).toContain('images/etal-panais-givre.jpg');
+    expect(article).not.toContain('https://example.test/wp-content/uploads');
+
+    const review = JSON.parse(await readFile(join(out, 'recipes/tuiles-sumac.review.json'), 'utf8'));
+    expect(Object.keys(review)).toEqual(['review', 'provenance']);
+    expect(review.provenance.wpId).toBe(510);
+
+    const manifest = JSON.parse(await readFile(join(out, 'manifest.json'), 'utf8'));
+    expect(manifest.version).toBe(1);
+    expect(manifest.items.map((i: { wpId: number }) => i.wpId)).toEqual([510, 511, 512, 517, 518]);
+    expect(Object.keys(manifest.media)).toHaveLength(3);
+
+    const urlMap = JSON.parse(await readFile(join(out, 'url-map.json'), 'utf8'));
+    expect(urlMap[0]).toEqual({ wpId: 510, url: 'https://example.test/tuiles-sumac/', path: 'recipes/tuiles-sumac.gram' });
+    for (const name of ['manifest.json', 'url-map.json', 'reports/migration.json']) {
+      const content = await readFile(join(out, name), 'utf8');
+      expect(content).toBe(`${JSON.stringify(JSON.parse(content), null, 2)}\n`);
+    }
+    const reportJson = JSON.parse(await readFile(join(out, 'reports/migration.json'), 'utf8'));
+    expect(reportJson.excluded).toEqual({ drafts: 1, private: 1, protected: 1, excludedSlugs: 1, other: 1 });
+  });
+
+  it('leaves every file unchanged, byte for byte, on a second run', async () => {
+    await migrate(options());
+    const first = await snapshot(out);
+
+    const { report, plan } = await migrate(options());
+
+    expect(report.items.every((i) => i.status === 'unchanged')).toBe(true);
+    expect(plan.mediaStatuses.every((m) => m.status === 'unchanged')).toBe(true);
+    expect(plan.writes).toEqual([]);
+    // The reports state this run's statuses (`unchanged` where the first said `new`); every
+    // other file keeps its bytes, and a third run rewrites the reports byte for byte.
+    const second = await snapshot(out);
+    expect(withoutReports(second)).toEqual(withoutReports(first));
+    await migrate(options());
+    expect(await snapshot(out)).toEqual(second);
+  });
+
+  it('keeps documents unchanged and images local on a second run without a media directory', async () => {
+    await migrate(options());
+    const first = await snapshot(out);
+
+    const { report, plan } = await migrate(options({ mediaDir: null }));
+
+    expect(report.items.every((i) => i.status === 'unchanged')).toBe(true);
+    expect(plan.mediaStatuses.every((m) => m.status === 'unchanged')).toBe(true);
+    expect(report.items.every((i) => i.missingImages.length === 0)).toBe(true);
+    expect(report.media.fromCorpus).toBe(3);
+    expect(withoutReports(await snapshot(out))).toEqual(withoutReports(first));
+    expect(await readFile(join(out, 'recipes/tuiles-sumac.gram'), 'utf8')).toContain("image: 'images/tuiles-sumac-grille.jpg'");
+    expect(fetched).toEqual([]);
+  });
+
+  it('keeps a hand-replaced image local on a rerun without a media directory', async () => {
+    await migrate(options());
+    const imagePath = join(out, 'recipes/images/tuiles-sumac-grille.jpg');
+    await writeFile(imagePath, new Uint8Array([0x42, 0x13, 0x99]));
+    const before = withoutReports(await snapshot(out));
+
+    const { report, plan } = await migrate(options({ mediaDir: null }));
+
+    expect(plan.mediaStatuses.find((m) => m.path === 'recipes/images/tuiles-sumac-grille.jpg')?.status).toBe('kept (manual)');
+    expect(statusOf(report, 510)).toBe('unchanged');
+    expect(withoutReports(await snapshot(out))).toEqual(before);
+  });
+
+  it('keeps a recipe whose article was edited by hand, and rechecks it from disk', async () => {
+    const first = await migrate(options());
+    const mdPath = join(out, 'recipes/tuiles-sumac.md');
+    const edited = '---\ntitle: corrigé à la main\n---\n\nUne note de panais confit ajoutée à la main.\n';
+    await writeFile(mdPath, edited);
+    const before = await snapshot(join(out, 'recipes'));
+
+    const { report } = await migrate(options());
+
+    expect(statusOf(report, 510)).toBe('kept (manual)');
+    expect(await readFile(mdPath, 'utf8')).toBe(edited);
+    expect(await snapshot(join(out, 'recipes'))).toEqual(before);
+    const item = report.items.find((i) => i.wpId === 510)!;
+    const firstItem = first.report.items.find((i) => i.wpId === 510)!;
+    // The intro lines the hand edit removed are now reported missing: the check read the disk.
+    expect(item.faithfulness!.errors.length).toBeGreaterThan(firstItem.faithfulness!.errors.length);
+    const written = JSON.parse(await readFile(join(out, 'reports/migration.json'), 'utf8'));
+    expect(statusOf(written, 510)).toBe('kept (manual)');
+  });
+
+  it('reports an unparsable hand-edited review as an error on the item and completes the run', async () => {
+    await migrate(options());
+    const reviewPath = join(out, 'recipes/tuiles-sumac.review.json');
+    await writeFile(reviewPath, '{ "review": { oublié');
+
+    const { report } = await migrate(options());
+
+    const item = report.items.find((i) => i.wpId === 510)!;
+    expect(item.status).toBe('kept (manual)');
+    expect(item.error).toMatch(/review\.json/);
+    expect(item.faithfulness).toBeNull();
+    expect(await readFile(reviewPath, 'utf8')).toBe('{ "review": { oublié');
+    expect(report.items.filter((i) => i.wpId !== 510).every((i) => i.status === 'unchanged')).toBe(true);
+  });
+
+  it('reports a review without a review field as an error on the item', async () => {
+    await migrate(options());
+    await writeFile(join(out, 'recipes/tuiles-sumac.review.json'), '{ "provenance": {} }\n');
+
+    const { report } = await migrate(options());
+
+    const item = report.items.find((i) => i.wpId === 510)!;
+    expect(item.status).toBe('kept (manual)');
+    expect(item.error).toMatch(/review/);
+    expect(item.faithfulness).toBeNull();
+  });
+
+  it('keeps a recipe whose .gram was deleted by hand, reporting the missing file', async () => {
+    await migrate(options());
+    await rm(join(out, 'recipes/tuiles-sumac.gram'));
+
+    const { report } = await migrate(options());
+
+    const item = report.items.find((i) => i.wpId === 510)!;
+    expect(item.status).toBe('kept (manual)');
+    expect(item.error).toMatch(/tuiles-sumac\.gram/);
+    expect(item.toolchain).toBeNull();
+    await expect(stat(join(out, 'recipes/tuiles-sumac.gram'))).rejects.toThrow();
+  });
+
+  it('never overwrites a file of a non-empty output directory without a manifest', async () => {
+    const gramPath = join(out, 'recipes/tuiles-sumac.gram');
+    await mkdir(dirname(gramPath), { recursive: true });
+    await writeFile(gramPath, 'écrit à la main avant toute migration\n');
+
+    const { report } = await migrate(options());
+
+    expect(await readFile(gramPath, 'utf8')).toBe('écrit à la main avant toute migration\n');
+    expect(statusOf(report, 510)).toBe('kept (unrecorded)');
+    expect(statusOf(report, 511)).toBe('new');
+    const manifest = JSON.parse(await readFile(join(out, 'manifest.json'), 'utf8'));
+    expect(manifest.items.map((i: { wpId: number }) => i.wpId)).not.toContain(510);
+  });
+
+  it.each([
+    ['does not parse', '{ "version": 1, "items": ['],
+    ['has an invalid shape', '{ "version": 7, "items": [], "media": {} }\n'],
+  ])('stops without modifying anything when manifest.json %s', async (_, manifest) => {
+    await migrate(options());
+    await writeFile(join(out, 'recipes/tuiles-sumac.md'), 'retouché\n');
+    await writeFile(join(out, 'manifest.json'), manifest);
+    const before = await snapshot(out);
+
+    await expect(migrate(options())).rejects.toThrow(/manifest/);
+
+    expect(await snapshot(out)).toEqual(before);
+  });
+
+  it('writes nothing in a dry run on an absent output directory', async () => {
+    const { report, plan } = await migrate(options({ dryRun: true }));
+
+    expect(report.items.every((i) => i.status === 'new')).toBe(true);
+    expect(plan.writes.length).toBeGreaterThan(0);
+    await expect(stat(out)).rejects.toThrow();
+  });
+
+  it('modifies nothing in a dry run over an existing corpus', async () => {
+    await migrate(options());
+    await writeFile(join(out, 'recipes/tuiles-sumac.md'), 'retouché pour le sumac\n');
+    await rm(join(out, 'pages/atelier-yuzu.md'));
+    const before = await snapshot(out);
+
+    const { report } = await migrate(options({ dryRun: true, regenerate: ['510'] }));
+
+    expect(statusOf(report, 510)).toBe('updated');
+    expect(statusOf(report, 512)).toBe('kept (manual)');
+    expect(await snapshot(out)).toEqual(before);
+  });
+
+  it('downloads with the conventions user-agent only when download is on', async () => {
+    const stub: MediaFetcher = async (url, init) => {
+      fetched.push({ url, userAgent: init.userAgent });
+      expect(init.signal).toBeInstanceOf(AbortSignal);
+      return new Uint8Array([0x2f, 0x11, url.length % 256]);
+    };
+
+    const { report } = await migrate(options({ mediaDir: null, download: true, fetcher: stub }));
+
+    expect(fetched.map((f) => f.url)).toEqual([
+      'https://example.test/wp-content/uploads/2024/02/tuiles-sumac-grille.jpg',
+      'https://example.test/wp-content/uploads/2024/01/etal-panais-givre.jpg',
+      'https://example.test/wp-content/uploads/2023/09/atelier-bocaux-yuzu.png',
+    ]);
+    expect(fetched.every((f) => f.userAgent === 'atelier-sumac-robot/3.7')).toBe(true);
+    expect(report.media.downloaded).toBe(3);
+    expect(await stat(join(out, 'pages/images/atelier-bocaux-yuzu.png'))).toBeTruthy();
+  });
+
+  it('keeps remote URLs and reports missing media when no source has them', async () => {
+    const { report } = await migrate(options({ mediaDir: null }));
+
+    expect(fetched).toEqual([]);
+    expect(report.media.missing).toHaveLength(3);
+    const gram = await readFile(join(out, 'recipes/tuiles-sumac.gram'), 'utf8');
+    expect(gram).toContain('https://example.test/wp-content/uploads/2024/02/tuiles-sumac-grille.jpg');
+  });
+
+  it('lets an unsafe corpus slug error propagate before anything is written', async () => {
+    const xml = (await readFile(wxrPath, 'utf8')).replace(
+      '<wp:post_name><![CDATA[tuiles-sumac]]></wp:post_name>',
+      '<wp:post_name><![CDATA[tuiles-%c3%a9-sumac]]></wp:post_name>',
+    );
+    expect(xml).toContain('tuiles-%c3%a9-sumac');
+    const unsafe = join(root, 'unsafe.xml');
+    await writeFile(unsafe, xml);
+
+    await expect(migrate(options({ wxrPath: unsafe }))).rejects.toThrow(/510/);
+    await expect(stat(out)).rejects.toThrow();
+  });
+
+  it('writes no e-mail address, IP address or post password of the export to the corpus', async () => {
+    await migrate(options());
+    await migrate(options());
+
+    const snap = await snapshot(out);
+    const text = (await Promise.all(Object.keys(snap).map((p) => readFile(join(out, p), 'latin1')))).join('\n');
+    expect(Object.keys(snap).length).toBeGreaterThan(10);
+    expect(countEmailLike(text)).toBe(0);
+    expect(countIpv4(text)).toBe(0);
+    expect(countIpv6(text)).toBe(0);
+    expect(
+      countPresent(text, [
+        'gaspard.ortiefolle@example.test',
+        'berangere.tahinova@example.test',
+        'marmiton.fictif@example.test',
+        'marmiton-fictif',
+        '203.0.113.58',
+        '2001:db8::5a',
+        'clef-de-sumac-971',
+      ]),
+    ).toBe(0);
+  });
+});
+
+describe('readState', () => {
+  it('hashes the recorded and the planned paths, null when absent', async () => {
+    await migrate(options());
+
+    const { previous, diskHashes } = await readState(out, ['recipes/absent-panais.gram', 'pages/atelier-yuzu.md']);
+
+    expect(previous?.items).toHaveLength(5);
+    expect(diskHashes.get('recipes/absent-panais.gram')).toBeNull();
+    expect(diskHashes.get('pages/atelier-yuzu.md')).toBe(previous?.items[2]?.files['pages/atelier-yuzu.md']);
+    expect(diskHashes.get('recipes/images/tuiles-sumac-grille.jpg')).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it('reads a missing manifest as no previous run', async () => {
+    const { previous, diskHashes } = await readState(join(root, 'nowhere'), ['a.md']);
+
+    expect(previous).toBeNull();
+    expect(diskHashes.get('a.md')).toBeNull();
+  });
+});
+
+describe('httpFetcher', () => {
+  it('sends the user-agent and returns the bytes of a 2xx response', async () => {
+    const seen: { url: string; ua: string | null }[] = [];
+    const fetcher = httpFetcher(async (input, init) => {
+      seen.push({ url: String(input), ua: new Headers(init?.headers).get('user-agent') });
+      return new Response(new Uint8Array([7, 9, 11]), { status: 200 });
+    });
+
+    const bytes = await fetcher('https://example.test/wp-content/uploads/x.jpg', {
+      userAgent: 'atelier-sumac-robot/3.7',
+      signal: new AbortController().signal,
+    });
+
+    expect([...bytes]).toEqual([7, 9, 11]);
+    expect(seen).toEqual([{ url: 'https://example.test/wp-content/uploads/x.jpg', ua: 'atelier-sumac-robot/3.7' }]);
+  });
+
+  it('throws on a non-2xx status', async () => {
+    const fetcher = httpFetcher(async () => new Response('gone', { status: 404 }));
+
+    await expect(
+      fetcher('https://example.test/wp-content/uploads/x.jpg', { userAgent: 'u', signal: new AbortController().signal }),
+    ).rejects.toThrow(/404/);
+  });
+});
