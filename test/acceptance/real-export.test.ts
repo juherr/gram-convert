@@ -2,6 +2,9 @@ import { readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
+import { buildInventory } from '../../src/extract/inventory.js';
+import { fr } from '../../src/language/fr/index.js';
+import { siteConventions } from '../../src/site/conventions.js';
 import { parseWxr } from '../../src/wxr/parse.js';
 import { normaliseCommenterName, toPublishable } from '../../src/wxr/privacy.js';
 import { countEmailLike, countIpv4, countIpv6, countPresent } from '../support/leaks.js';
@@ -50,5 +53,21 @@ describe.skipIf(!exportPath)('real WXR export', () => {
       pubComments.filter((c) => rawNames.has(normaliseCommenterName(c.pseudonym))).length,
       'raw commenter names in pseudonyms',
     ).toBe(0);
+  });
+
+  it('builds an inventory of the export', () => {
+    const inventory = buildInventory(parseWxr(readFileSync(exportPath ?? '', 'utf8')), siteConventions(fr));
+
+    // Counts only: the inventory lists slugs and links, which are not printed.
+    const counts = {
+      publishedPosts: inventory.publishedPosts.count,
+      ingredientLines: inventory.publishedPosts.ingredientLines,
+      postsWithoutGroup: inventory.publishedPosts.postsWithoutGroup.length,
+      permalinksMatching: inventory.permalinks.publishedMatchingRootSlug,
+    };
+    console.log('real export inventory counts', JSON.stringify(counts));
+    expect(counts.publishedPosts, 'published posts').toBeGreaterThan(0);
+    expect(counts.ingredientLines, 'ingredient lines').toBeGreaterThan(0);
+    expect(counts.permalinksMatching, 'matching permalinks').toBeGreaterThan(0);
   });
 });
