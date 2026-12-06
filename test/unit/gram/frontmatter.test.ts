@@ -50,7 +50,9 @@ describe('documentFrontmatter', () => {
       'title',
       'slug',
       'date',
+      'published',
       'lastUpdated',
+      'updated',
       'category',
       'tags',
       'language',
@@ -64,7 +66,9 @@ describe('documentFrontmatter', () => {
       title: "Yuzu confit d'un soir de grêle",
       slug: 'yuzu-confit-soir-de-grele',
       date: '2017-02-28',
+      published: '2017-02-28T22:30:12Z',
       lastUpdated: '2023-06-01',
+      updated: '2023-05-31T22:45:03Z',
       category: 'Agrumes confits',
       tags: ['Yuzu', 'Gingembre'],
       language: 'fr',
@@ -81,6 +85,28 @@ describe('documentFrontmatter', () => {
     // The GMT dates fall on the day before: the local ones are written.
     expect(fm).toContain('\ndate: 2017-02-28\n');
     expect(fm).toContain('\nlastUpdated: 2023-06-01\n');
+  });
+
+  it('takes published and updated from the GMT dates, as quoted UTC date-times', () => {
+    const fm = documentFrontmatter(meta(), conventions, remote);
+    expect(fm).toContain("\npublished: '2017-02-28T22:30:12Z'\n");
+    expect(fm).toContain("\nupdated: '2023-05-31T22:45:03Z'\n");
+  });
+
+  it('falls back to the local day when a GMT date is the zero value', () => {
+    const fm = documentFrontmatter(
+      meta({ postDateGmt: '0000-00-00 00:00:00', modifiedDateGmt: '0000-00-00 00:00:00' }),
+      conventions,
+      remote,
+    );
+    expect(valuesOf(fm)).toMatchObject({ published: '2017-02-28', updated: '2023-06-01' });
+  });
+
+  it('writes no updated without a modification date', () => {
+    const fm = documentFrontmatter(meta({ modifiedDate: '', modifiedDateGmt: '' }), conventions, remote);
+    expect(valuesOf(fm)['published']).toBe('2017-02-28T22:30:12Z');
+    expect(keysOf(fm)).not.toContain('updated');
+    expect(keysOf(fm)).not.toContain('lastUpdated');
   });
 
   it('writes no yield without one', () => {
@@ -113,14 +139,14 @@ describe('documentFrontmatter', () => {
 
   it('writes none of the WordPress provenance keys', () => {
     const keys = keysOf(documentFrontmatter(meta(), conventions, local, { portions: '6' }));
-    for (const gone of ['permalink', 'published', 'updated', 'wp_id', 'wp_categories', 'wp_tags', 'featured_image']) {
+    for (const gone of ['permalink', 'wp_id', 'wp_categories', 'wp_tags', 'featured_image']) {
       expect(keys).not.toContain(gone);
     }
   });
 
   it('leaves out every value the source does not have', () => {
     const fm = documentFrontmatter(
-      meta({ categories: [{ slug: 'uncategorized', name: 'U' }], tags: [], postDate: '0000-00-00 00:00:00', modifiedDate: '', link: '', featuredImage: null }),
+      meta({ categories: [{ slug: 'uncategorized', name: 'U' }], tags: [], postDate: '0000-00-00 00:00:00', postDateGmt: '0000-00-00 00:00:00', modifiedDate: '', modifiedDateGmt: '', link: '', featuredImage: null }),
       conventions,
       remote,
     );
@@ -128,9 +154,12 @@ describe('documentFrontmatter', () => {
   });
 
   it('never lets a malformed date reach the block unquoted', () => {
-    const fm = documentFrontmatter(meta({ postDate: '2017-02-28x: 9\n---', modifiedDate: 'mardi 7' }), conventions, remote);
-    expect(keysOf(fm)).not.toContain('date');
-    expect(keysOf(fm)).not.toContain('lastUpdated');
+    const fm = documentFrontmatter(
+      meta({ postDate: '2017-02-28x: 9\n---', postDateGmt: "2017-02-28 22:30:12'\n---", modifiedDate: 'mardi 7', modifiedDateGmt: 'mardi 7' }),
+      conventions,
+      remote,
+    );
+    for (const gone of ['date', 'published', 'lastUpdated', 'updated']) expect(keysOf(fm)).not.toContain(gone);
   });
 
   it('keeps the slug and the alt text on one quoted line', () => {
@@ -149,9 +178,20 @@ describe('documentFrontmatter', () => {
     expect(result.warnings).toEqual([]);
   });
 
+  it('lets published and updated through the official toolchain without a warning, date-time or day', () => {
+    for (const m of [meta(), meta({ postDateGmt: '0000-00-00 00:00:00', modifiedDateGmt: '0000-00-00 00:00:00' })]) {
+      const fm = documentFrontmatter(m, conventions, local);
+      expect(keysOf(fm)).toEqual(expect.arrayContaining(['published', 'updated']));
+      const result = runToolchain(`${fm}\nConfisez les écorces.\n`);
+      expect(result.parseError).toBeNull();
+      expect(result.warnings).toEqual([]);
+      expect(result.formatted).toBe(true);
+    }
+  });
+
   it('only writes keys Gram knows, apart from those astro-gram hides', () => {
     const fm = documentFrontmatter(meta(), conventions, local, { portions: '6', makes: '2 pots de 31 cl' });
     const known = new Set(canonicalFrontmatterKeys().map((d) => d.key));
-    expect(keysOf(fm).filter((k) => !known.has(k))).toEqual(['slug', 'image', 'image_alt']);
+    expect(keysOf(fm).filter((k) => !known.has(k))).toEqual(['slug', 'published', 'updated', 'image', 'image_alt']);
   });
 });

@@ -67,10 +67,26 @@ describe('generateDraft', () => {
   it('writes the astro-gram frontmatter keys, the source yield and the pack language', () => {
     const { gram } = draft(fixture('recipe-simple.html'));
     const keys = frontmatter(gram).map(([k]) => k);
-    expect(keys).toEqual(['title', 'slug', 'date', 'lastUpdated', 'category', 'tags', 'language', 'portions', 'source', 'image', 'image_alt']);
+    expect(keys).toEqual([
+      'title',
+      'slug',
+      'date',
+      'published',
+      'lastUpdated',
+      'updated',
+      'category',
+      'tags',
+      'language',
+      'portions',
+      'source',
+      'image',
+      'image_alt',
+    ]);
     expect(valueOf(gram, 'slug')).toBe("'veloute-brumeux-de-panais'");
     expect(valueOf(gram, 'date')).toBe('2020-01-17');
+    expect(valueOf(gram, 'published')).toBe("'2020-01-17T17:42:09Z'");
     expect(valueOf(gram, 'lastUpdated')).toBe('2021-03-02');
+    expect(valueOf(gram, 'updated')).toBe("'2021-03-02T08:05:41Z'");
     expect(valueOf(gram, 'language')).toBe('fr');
     expect(valueOf(gram, 'portions')).toBe('5');
     expect(valueOf(gram, 'source')).toBe("['https://example.test/veloute-brumeux-de-panais/']");

@@ -79,20 +79,25 @@ published posts, 229 segment into at least one ingredient group, 2 do not, 12 ca
 - **Reports**: the toolchain and faithfulness status, losses and counts. Status is not stored in
   the review: a manually corrected review must not change when the check reruns.
 
-### Frontmatter (#5): only keys Gram knows or astro-gram hides
+### Frontmatter (#5): keys Gram knows, keys astro-gram hides, and the JSON-LD dates
 
 Gram 1.6.2 knows `title, description, tags, category, author, source, date, lastUpdated, makes,
 notes, portions, densities, language` (`canonicalFrontmatterKeys()` of `@gram-lang/kitchen`).
 astro-gram hides `image, image_alt, slug, prep_time, cook_time, total_time` from the rendered
-byline and prints every other unknown key. The generator therefore writes, in this order and
-only when the source has the value:
+byline and prints every other unknown key; it also reads `published` and `updated` for the
+JSON-LD `datePublished` and `dateModified` (an ISO 8601 date or date-time). Gram 1.6.2 does not
+know these two keys and accepts them without a warning (#31; a unit test of
+`test/unit/gram/frontmatter.test.ts` runs them through the official toolchain). The generator
+therefore writes, in this order and only when the source has the value:
 
 | Key | Value |
 |---|---|
 | `title` | post title |
 | `slug` | WordPress slug (astro-gram entry id) |
 | `date` | publication day (`YYYY-MM-DD`, local post date) |
+| `published` | publication instant, quoted: UTC date-time `YYYY-MM-DDTHH:MM:SSZ` from `post_date_gmt`, or the local day when the GMT date is unset (`0000-00-00 00:00:00`) |
 | `lastUpdated` | modification day (`YYYY-MM-DD`, local modification date) |
+| `updated` | modification instant, quoted: UTC date-time from `post_modified_gmt`, or the local day; omitted without a modification date |
 | `category` | first non-ignored category name |
 | `tags` | tag names |
 | `language` | the pack's code |
@@ -101,14 +106,15 @@ only when the source has the value:
 | `image` | featured image, resolved to `images/<file>` (relative to the `.gram`), or the remote URL when not downloaded |
 | `image_alt` | `_wp_attachment_image_alt` of the featured attachment, when present (an empty string is kept: it marks a decorative image) |
 
-`permalink`, `published`, `updated`, `wp_id`, `wp_categories`, `wp_tags` and `featured_image`
-leave the frontmatter for the review file. `prep_time`, `cook_time`, `total_time` are never
-written: the source has no authored durations. astro-gram#6 (still open) will be told that
-wordpress-to-gram writes `date`/`lastUpdated`.
+`permalink`, `wp_id`, `wp_categories`, `wp_tags` and `featured_image` leave the frontmatter
+for the review file, which also keeps its own `published` and `updated` fields. `prep_time`,
+`cook_time`, `total_time` are never written: the source has no authored durations. astro-gram#6
+(still open) will be told that wordpress-to-gram writes `date`/`lastUpdated` and, for its JSON-LD,
+`published`/`updated`.
 
 Markdown documents (articles, pages, and the editorial article of a recipe) carry the same keys
-where they apply (`title`, `slug`, `date`, `lastUpdated`, `category`, `tags`, `language`,
-`source`, `image`, `image_alt`).
+where they apply (`title`, `slug`, `date`, `published`, `lastUpdated`, `updated`, `category`,
+`tags`, `language`, `source`, `image`, `image_alt`).
 
 ### Distribution (#12): run from source
 
