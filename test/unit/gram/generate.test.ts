@@ -166,8 +166,8 @@ describe('generateDraft', () => {
   });
 
   it.each([
-    ['an @', 'Parsemez de fenugrec, voir @carnet pour la variante.'],
-    ['a #', 'Réservez au frais, comme pour la recette #12 du carnet.'],
+    ['an @', 'Parsemez de fenugrec, voir @cahier pour la variante.'],
+    ['a #', 'Réservez au frais, comme pour la recette #12 du cahier.'],
     ['a ~', 'Servez tiède ~ou froid selon la saison.'],
     ['a brace', 'Ajoutez le sumac {facultatif} au dernier moment.'],
     ['a caret before a brace', 'Chauffez la plaque ^{très fort} sans attendre.'],

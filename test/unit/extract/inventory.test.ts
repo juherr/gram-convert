@@ -62,7 +62,7 @@ const recipeHtml = [
 
 const doc: WxrDocument = {
   site: {
-    title: 'Carnet fictif',
+    title: 'Cahier fictif',
     link: 'https://example.test',
     language: 'fr-FR',
     wxrVersion: '1.2',
