@@ -80,7 +80,7 @@ Status: done.
 
 - Comment filtering for publishable output: comment bodies stay in the raw document and are left
   out of the publishable view (`toPublishable`) until a filtering policy exists (#21).
-- The pilot "quiche with peas and fresh goat cheese" has no fixture yet (#2).
+- One of the four pilot recipes has no fixture yet (#2).
 - Parse `post_password` and mark protected posts in the publishable view: password-protected posts
   cannot be detected today, so their content reaches the publishable view unmarked (#10).
 - Non-Celsius temperatures: the generator assumes Celsius for a bare degree sign (#19).

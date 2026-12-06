@@ -13,7 +13,7 @@ heritage of a WordPress cooking blog (a WXR export plus its media) into:
 
 without any silent loss of information.
 
-The first application case is Carnet de Saveurs, a French cooking blog, but it must not shape the
+The first application case is a French cooking blog, but it must not shape the
 architecture: anything specific to a blog comes in as a parameter, never as code in this
 repository.
 
@@ -77,12 +77,12 @@ output/
 
 Four recipes exercise the hard cases first:
 
-| Recipe | What it exercises |
+| Pilot | What it exercises |
 |---|---|
-| Brookie (priority) | two preparations (brownie and cookie), pan size, links, comments |
-| Chicken croquettes | an intermediate preparation, portions, several cooking methods |
-| Quiche with peas and fresh goat cheese | a savoury recipe with an editorial story |
-| Red berry tart | pastry, editorial content |
+| 1 (priority) | two preparations (brownie and cookie), pan size, links, comments |
+| 2 | an intermediate preparation, portions, several cooking methods |
+| 3 | a savoury recipe with an editorial story |
+| 4 | pastry, editorial content |
 
 ## Technical constraints
 
@@ -98,7 +98,7 @@ Four recipes exercise the hard cases first:
 | Concern | Owner |
 |---|---|
 | HTML rendering and interactive components | astro-gram |
-| Site generation and final SEO | the destination site (Carnet de Saveurs for the first case) |
+| Site generation and final SEO | the destination site |
 | Mealie import and export | mealie-gram |
 | Cooklang conversion | cooklang-gram |
 | Recipe federation | gram-federation |
