@@ -105,8 +105,11 @@ const missingImagesOf = (documents: ReportItemInput['documents'], available: Rea
 const isInError = (item: ReportItem): boolean =>
   item.toolchain === 'failed' || (item.faithfulness?.errors.length ?? 0) > 0 || item.error !== undefined;
 
+const redactionLoss = (n: number): string => `${n} e-mail address${n === 1 ? '' : 'es'} redacted`;
+
 export function buildReport(input: ReportInput): MigrationReport {
   const checks = new Map(input.items.map((i) => [i.wpId, i]));
+  const redactions = new Map(input.classification.items.map((c) => [c.item.id, c.item.redactedEmails]));
   const planned = new Set(input.plan.statuses.map((s) => s.wpId));
   for (const check of input.items) {
     if (!planned.has(check.wpId)) throw new Error(`Item ${check.wpId}: not in the plan`);
@@ -121,6 +124,7 @@ export function buildReport(input: ReportInput): MigrationReport {
       recipe && check.faithfulness !== null
         ? { codes: sortedCounts(check.faithfulness.errors.map((e) => e.code)), errors: check.faithfulness.errors }
         : null;
+    const redacted = redactions.get(s.wpId) ?? 0;
     return {
       wpId: s.wpId,
       kind: s.kind,
@@ -128,7 +132,7 @@ export function buildReport(input: ReportInput): MigrationReport {
       status: s.status,
       toolchain,
       faithfulness,
-      losses: check.losses,
+      losses: redacted > 0 ? [...check.losses, redactionLoss(redacted)] : check.losses,
       missingImages: missingImagesOf(check.documents, input.available),
       ...(check.error === undefined ? {} : { error: check.error }),
     };
@@ -143,6 +147,7 @@ export function buildReport(input: ReportInput): MigrationReport {
   totals['orphaned'] = input.plan.orphaned.length;
 
   const written = input.classification.items.filter((c) => planned.has(c.item.id)).map((c) => c.item);
+  totals['emails:redacted'] = written.reduce((n, i) => n + i.redactedEmails, 0);
 
   const byPath = new Map<string, AcquiredMedia>();
   for (const m of input.media) if (!byPath.has(m.path)) byPath.set(m.path, m);

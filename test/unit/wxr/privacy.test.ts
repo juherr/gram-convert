@@ -3,8 +3,9 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import { parseWxr } from '../../../src/wxr/parse.js';
-import { DEFAULT_META_ALLOW_LIST, toPublishable } from '../../../src/wxr/privacy.js';
+import { DEFAULT_META_ALLOW_LIST, REDACTED_EMAIL, redactEmails, toPublishable } from '../../../src/wxr/privacy.js';
 import type { WxrComment, WxrDocument } from '../../../src/wxr/types.js';
+import { countEmailLike } from '../../support/leaks.js';
 
 const minimal = readFileSync(new URL('../../fixtures/wxr/minimal.xml', import.meta.url), 'utf8');
 
@@ -178,6 +179,7 @@ describe('toPublishable', () => {
         'otherTerms',
         'parentId',
         'passwordProtected',
+        'redactedEmails',
         'postDate',
         'postDateGmt',
         'slug',
@@ -225,5 +227,109 @@ describe('toPublishable', () => {
     expect(pub?.tags).not.toBe(raw?.tags);
     expect(pub?.otherTerms).not.toBe(raw?.otherTerms);
     expect(view.categories).not.toBe(doc.categories);
+  });
+
+  it('redacts e-mail addresses from every text field of an item that reaches the corpus', () => {
+    const doc = parseWxr(minimal);
+    const [first, ...rest] = doc.items;
+    if (!first) throw new Error('fixture has no item');
+    const raw: WxrDocument = {
+      ...doc,
+      items: [
+        {
+          ...first,
+          title: 'Ask cook@example.test',
+          contentHtml: '<p>Write to <a href="mailto:cook@example.test">cook@example.test</a>.</p>',
+          excerptHtml: 'Questions: help@example.test',
+          meta: { ...first.meta, _yoast_wpseo_metadesc: ['Mail seo@example.test'] },
+          tags: [{ slug: 'contact', name: 'tag@example.test' }],
+          categories: [{ slug: 'contact', name: 'cat@example.test' }],
+          otherTerms: { series: [{ slug: 'contact', name: 'term@example.test' }] },
+        },
+        ...rest,
+      ],
+    };
+    const before = JSON.stringify(raw);
+    const view = toPublishable(raw);
+    const item = itemOf(view, first.id);
+
+    expect(item.title).toBe(`Ask ${REDACTED_EMAIL}`);
+    expect(item.contentHtml).toBe(`<p>Write to <a>${REDACTED_EMAIL}</a>.</p>`);
+    expect(item.excerptHtml).toBe(`Questions: ${REDACTED_EMAIL}`);
+    expect(item.meta['_yoast_wpseo_metadesc']).toEqual([`Mail ${REDACTED_EMAIL}`]);
+    expect(item.tags[0]?.name).toBe(REDACTED_EMAIL);
+    expect(item.categories[0]?.name).toBe(REDACTED_EMAIL);
+    expect(item.otherTerms['series']?.[0]?.name).toBe(REDACTED_EMAIL);
+    expect(item.redactedEmails).toBe(8);
+    expect(countEmailLike(JSON.stringify(item))).toBe(0);
+    expect(JSON.stringify(raw)).toBe(before);
+  });
+
+  it('counts no redaction on an item without an address', () => {
+    const view = toPublishable(parseWxr(minimal));
+    expect(view.items.map((i) => i.redactedEmails)).toEqual(view.items.map(() => 0));
+  });
+});
+
+describe('redactEmails', () => {
+  /** Hand-written inputs: addresses, and look-alikes the leak check does not count. */
+  const INPUTS = [
+    'cook@example.test',
+    'Write to cook@example.test, or to Name.Last+tag@sub.example.test.',
+    '(first@example.test;second@example.test)',
+    'Retina images: photo@2x.jpg, Photo@3X.PNG and icon@2x.webp.',
+    '<img src="https://example.test/wp-content/uploads/2024/05/tart@2x.jpg" alt="A tart">',
+    'Follow @kitchen, meet at 7 @ noon, user@localhost, a@b.c',
+    'https://example.test/@kitchen/recipes',
+    'No address here, only text: 120 g sugar.',
+    '<p>Booking: <strong>book@example.test</strong></p>',
+    '',
+  ];
+
+  it.each(INPUTS)('alters exactly what the leak check counts in %j', (input) => {
+    const { text, count } = redactEmails(input);
+    expect(countEmailLike(text)).toBe(0);
+    expect(count).toBe(countEmailLike(input));
+    if (count === 0) {
+      expect(text).toBe(input);
+      return;
+    }
+    // Every piece around a placeholder is copied verbatim, in order, and each gap between two
+    // pieces is one token the leak check counts as one address.
+    const pieces = text.split(REDACTED_EMAIL);
+    expect(pieces).toHaveLength(count + 1);
+    let at = 0;
+    const gaps: string[] = [];
+    pieces.forEach((piece, i) => {
+      const found = i === pieces.length - 1 ? input.length - piece.length : input.indexOf(piece, at);
+      expect(input.slice(found, found + piece.length)).toBe(piece);
+      if (i > 0) gaps.push(input.slice(at, found));
+      at = found + piece.length;
+    });
+    for (const gap of gaps) {
+      expect(gap).toMatch(/^\S+$/);
+      expect(countEmailLike(gap)).toBe(1);
+    }
+  });
+
+  it('uses a placeholder the leak check does not count', () => {
+    expect(countEmailLike(REDACTED_EMAIL)).toBe(0);
+  });
+
+  it('drops mailto hrefs, whatever their quoting and case, keeping the link text redacted', () => {
+    expect(redactEmails('<a href="mailto:cook@example.test?subject=Hi">cook@example.test</a>')).toEqual({
+      text: `<a>${REDACTED_EMAIL}</a>`,
+      count: 2,
+    });
+    expect(redactEmails("<a class='x' HREF='MailTo:cook@example.test'>us</a>")).toEqual({
+      text: "<a class='x'>us</a>",
+      count: 1,
+    });
+    expect(redactEmails('<a href=mailto:cook@example.test>us</a>')).toEqual({ text: '<a>us</a>', count: 1 });
+  });
+
+  it('keeps links that are not mailto', () => {
+    const html = '<a href="https://example.test/contact/">contact</a>';
+    expect(redactEmails(html)).toEqual({ text: html, count: 0 });
   });
 });

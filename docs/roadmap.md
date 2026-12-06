@@ -34,7 +34,7 @@ Status: done.
 
 ### M3 — Pilot recipes and output corpus
 
-Status: done, except one privacy decision (see Open points). Design:
+Status: done. Design:
 `docs/superpowers/specs/2026-12-06-m3-pilot-recipes-output-corpus-design.md`.
 
 - The four pilot recipes are converted faithfully: on the real export, each is a recipe with a
@@ -70,9 +70,8 @@ Status: done, except one privacy decision (see Open points). Design:
 - [x] WordPress ids and historical URLs are preserved (manifest, `url-map.json`, review files).
 - [x] Missing information is not invented.
 - [x] Losses and ambiguities are reported explicitly.
-- [ ] Private data is not exposed. The publishable view filters the export's private fields, but
-  one published page body of the real export contains an e-mail address, which the corpus copies
-  as published; a decision is pending (see Open points).
+- [x] Private data is not exposed. The publishable view filters the export's private fields and
+  redacts the e-mail addresses published in item text, each reported as a loss.
 - [ ] The corpus is directly usable by third-party tools. Not yet checked against a consumer
   (astro-gram).
 - [x] The conversion is documented and reproducible.
@@ -80,9 +79,6 @@ Status: done, except one privacy decision (see Open points). Design:
 
 ## Open points
 
-- An e-mail address written in a published body reaches the corpus as published. Options: leave
-  the item out with `excludedSlugs`, redact addresses from bodies and report each as a loss, or
-  narrow the acceptance criterion to the addresses the site did not publish.
 - Which mechanism for AI-assisted extraction? (#17)
 - Which source of truth in the future: the Git corpus or Mealie? (#22)
 

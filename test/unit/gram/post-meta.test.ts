@@ -27,6 +27,7 @@ const item = (over: Partial<PublishableItem>): PublishableItem => ({
   droppedMetaKeys: [],
   attachmentUrl: null,
   comments: [],
+  redactedEmails: 0,
   ...over,
 });
 

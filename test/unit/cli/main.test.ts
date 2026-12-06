@@ -110,6 +110,7 @@ describe('main: migrate', () => {
         'faithfulness:failed: 0',
         'errors: 0',
         'orphaned: 0',
+        'emails:redacted: 0',
         '',
         'Dry run: nothing written.',
         '',

@@ -156,7 +156,23 @@ describe('buildReport', () => {
       ['faithfulness:failed', 2],
       ['errors', 1],
       ['orphaned', 0],
+      ['emails:redacted', 0],
     ]);
+  });
+
+  it('reports e-mail redactions as a loss on the item and as a total, never the address', () => {
+    const redacted = {
+      ...classification,
+      items: classification.items.map((c) =>
+        c.item.id === 511 ? { ...c, item: { ...c.item, redactedEmails: 1 } } : c.item.id === 510 ? { ...c, item: { ...c.item, redactedEmails: 2 } } : c,
+      ),
+    };
+    const report = buildReport(input({ classification: redacted }));
+    const lossesOf = (wpId: number) => report.items.find((i) => i.wpId === wpId)?.losses;
+    expect(lossesOf(510)).toEqual(['yield not stated', '2 e-mail addresses redacted']);
+    expect(lossesOf(511)).toEqual(['1 e-mail address redacted']);
+    expect(lossesOf(512)).toEqual([]);
+    expect(report.totals['emails:redacted']).toBe(3);
   });
 
   it('counts faithfulness codes per recipe, keys sorted, errors kept in order', () => {
@@ -318,6 +334,7 @@ describe('reportMarkdown', () => {
 | faithfulness:failed | 2 |
 | errors | 1 |
 | orphaned | 1 |
+| emails:redacted | 0 |
 
 ## Excluded
 

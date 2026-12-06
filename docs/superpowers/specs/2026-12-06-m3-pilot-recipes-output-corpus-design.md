@@ -32,7 +32,8 @@ MVP criterion that closes the milestone.
 ## Anti-goals
 
 - A corpus that leaks what was never public: drafts, private posts, password-protected posts,
-  author logins or e-mails, commenter identities, non-allow-listed post meta.
+  author logins or e-mails, commenter identities, non-allow-listed post meta, or an e-mail
+  address the site published in a body, a title or an excerpt.
 - A rerun that silently overwrites a human correction.
 - A frontmatter that astro-gram renders as noise (`wp_id: 1234` under every recipe).
 - Anything specific to the source blog in the repository: content, names, slugs, URLs, fixtures.
@@ -46,6 +47,9 @@ MVP criterion that closes the milestone.
   and is reported. A valid Gram file is not a faithful one; both statuses are reported apart.
 - Everything written to the corpus is derived from `toPublishable`, never from the raw
   `WxrDocument`. `buildInventory` keeps reading the raw document, since its output is counts.
+  `toPublishable` replaces every e-mail address of an item's text fields by
+  `[e-mail redacted]` and drops `mailto:` hrefs; the report records each redaction as a loss on
+  the item, with a count and never the address.
 - Exact pinned dependency versions; no new runtime dependency unless the plan justifies it
   (`node:util` `parseArgs`, `node:crypto`, `node:fs` and the global `fetch` cover M3).
 - TDD: the failing test first.

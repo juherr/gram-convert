@@ -31,6 +31,7 @@ const item = (over: Partial<PublishableItem> = {}): PublishableItem => ({
   droppedMetaKeys: ['_edit_lock', '_oembed_4c1d'],
   attachmentUrl: null,
   comments: [],
+  redactedEmails: 0,
   ...over,
 });
 

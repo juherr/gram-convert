@@ -83,6 +83,47 @@ export interface PublishableItem {
   droppedMetaKeys: string[];
   attachmentUrl: string | null;
   comments: PublishableComment[];
+  /**
+   * E-mail addresses replaced by `REDACTED_EMAIL` in the item's text fields (title, content,
+   * excerpt, allow-listed meta values, term names), counted per occurrence, `mailto:` targets
+   * included. The addresses themselves never leave the raw view.
+   */
+  redactedEmails: number;
+}
+
+/** What an e-mail address of a publishable text becomes. */
+export const REDACTED_EMAIL = '[e-mail redacted]';
+
+/** An address as the leak checks see it; the last label is captured to tell media names apart. */
+const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.([a-z]{2,})\b/gi;
+/** Retina and size suffixes (`photo@2x.jpg`) look like addresses and are not. */
+const MEDIA_EXTENSIONS = new Set(['jpg', 'jpeg', 'png', 'gif', 'webp', 'avif', 'svg', 'bmp', 'tif', 'tiff', 'heic']);
+/** A `mailto:` href attribute, quoted or not, with the whitespace before it. */
+const MAILTO_HREF = /\s+href\s*=\s*(?:"\s*mailto:[^"]*"|'\s*mailto:[^']*'|mailto:[^\s>]*)/gi;
+
+/**
+ * Replaces every e-mail address of a text (plain or HTML) by `REDACTED_EMAIL`, and removes
+ * `mailto:` href attributes, leaving the link text in place. `count` is the number of addresses
+ * removed, those of the removed hrefs included.
+ */
+export function redactEmails(text: string): { text: string; count: number } {
+  let count = 0;
+  const withoutMailto = text.replace(MAILTO_HREF, (href) => {
+    count += redactAddresses(href).count;
+    return '';
+  });
+  const redacted = redactAddresses(withoutMailto);
+  return { text: redacted.text, count: count + redacted.count };
+}
+
+function redactAddresses(text: string): { text: string; count: number } {
+  let count = 0;
+  const redacted = text.replace(EMAIL, (match, label: string) => {
+    if (MEDIA_EXTENSIONS.has(label.toLowerCase())) return match;
+    count += 1;
+    return REDACTED_EMAIL;
+  });
+  return { text: redacted, count };
 }
 
 /** Identity key of a commenter: trimmed, NFC-normalised, lowercased name. */
@@ -125,10 +166,18 @@ function toPublishableItem(
   pseudonymOf: (name: string) => string,
   displayNames: ReadonlyMap<string, string>,
 ): PublishableItem {
+  let redactedEmails = 0;
+  const redact = (text: string): string => {
+    const result = redactEmails(text);
+    redactedEmails += result.count;
+    return result.text;
+  };
+  const termRef = (ref: WxrTermRef): WxrTermRef => ({ slug: ref.slug, name: redact(ref.name) });
+
   const meta: Record<string, string[]> = {};
   const droppedMetaKeys: string[] = [];
   for (const [key, values] of Object.entries(item.meta)) {
-    if (allowList.has(key)) meta[key] = [...values];
+    if (allowList.has(key)) meta[key] = values.map(redact);
     else droppedMetaKeys.push(key);
   }
   const otherTerms: Record<string, WxrTermRef[]> = {};
@@ -138,7 +187,7 @@ function toPublishableItem(
     id: item.id,
     type: item.type,
     status: item.status,
-    title: item.title,
+    title: redact(item.title),
     slug: item.slug,
     link: item.link,
     creatorDisplayName: displayNames.get(item.creatorLogin) ?? null,
@@ -149,8 +198,8 @@ function toPublishableItem(
     parentId: item.parentId,
     menuOrder: item.menuOrder,
     passwordProtected: item.postPassword !== '',
-    contentHtml: item.contentHtml,
-    excerptHtml: item.excerptHtml,
+    contentHtml: redact(item.contentHtml),
+    excerptHtml: redact(item.excerptHtml),
     categories: item.categories.map(termRef),
     tags: item.tags.map(termRef),
     otherTerms,
@@ -164,10 +213,9 @@ function toPublishableItem(
       parentId: c.parentId,
       approved: c.approved,
     })),
+    redactedEmails,
   };
 }
-
-const termRef = (ref: WxrTermRef): WxrTermRef => ({ slug: ref.slug, name: ref.name });
 
 /**
  * Without a salt, numbers commenters by first appearance in the order

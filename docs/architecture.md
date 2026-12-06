@@ -223,6 +223,14 @@ reaches it by accident.
   everything else (`_edit_last`, `_edit_lock`, `_wp_attachment_metadata`, `_oembed_*`, `_pingme`,
   …) is dropped. The `metaAllowList` option replaces the default list; spread the default to
   extend it. Each item lists its `droppedMetaKeys`, so the loss can reach the migration report.
+- **E-mail addresses in published text**: an address the site published in an item's title,
+  content, excerpt, allow-listed meta values or term names is replaced by `[e-mail redacted]`
+  (`REDACTED_EMAIL`), and `mailto:` href attributes are removed, leaving the link text. Image
+  names such as `photo@2x.jpg` are not addresses. Each item counts its `redactedEmails`
+  (occurrences, `mailto:` targets included); the migration report adds a loss on the item
+  (`<n> e-mail address(es) redacted`) and the `emails:redacted` total, never the address. Since
+  the faithfulness check reads the same publishable view as the generator, the placeholder is on
+  both sides and raises no error.
 
 The acceptance test (`test/acceptance/real-export.test.ts`) checks the publishable view of a real
 export, item bodies and excerpts left aside: no e-mail-like string, no IPv4 or IPv6 address, no
