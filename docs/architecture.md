@@ -227,8 +227,10 @@ checked in that one file.
    excluded for an earlier reason keeps that reason). Per-item diagnostics (`ReportDiagnostic`,
    `src/corpus/report.ts`) reach `buildReport` through `Classification.diagnostics`, and through
    `ReportInput.diagnostics` for those found while generating (step 3), and through the
-   `diagnostics` of each `ReportItemInput` for what its generation found (a kept (manual)
-   item, rechecked from disk, carries none); `buildReport` sorts and counts them in one list.
+   open `diagnostics` of each `ReportItemInput` for what its generation found (a kept (manual)
+   item, rechecked from disk, carries those its review records; see Resume below);
+   `buildReport` sorts and counts them in one list. Resolved ones
+   (`ReportItemInput.resolvedDiagnostics`) are listed only on their `ReportItem`, with a status.
 2. Plan the media once per kind and acquire them (corpus, then `--media`, then `--download`);
    image URLs resolve to the files actually present.
 3. Generate each item: the Gram draft, its editorial article and review for a recipe
@@ -291,11 +293,21 @@ and the same for each media file. On a rerun the item is the unit of resume:
 - **kept (manual)**: a recorded file differs on disk (or was deleted). Nothing of the item is
   rewritten; the faithfulness check reruns on the files read from disk, and an unreadable
   `.review.json` is an error on that item, not a crash. The recorded hashes stay those of the
-  last generation.
+  last generation. The generator's diagnostics persist in the review (`review.diagnostics`,
+  written by every generation, empty included; `Draft.diagnostics` is that same list): the kept
+  item reports what its review records, a non-empty `resolution` closing a diagnostic, and never
+  merges the run's draft into it. A list that is missing (a review written before the field, or
+  none readable) or unreadable as a whole (`retainedDiagnostics`, `src/review/review.ts`; one bad
+  entry suffices, so none is dropped silently) falls back on the run's draft diagnostics of the
+  item, all open, their detail suffixed by `RECOMPUTED_SUFFIX`; nothing is written. Link
+  diagnostics are computed on every run from the source, kept item or not.
 - **kept (unrecorded)**: a planned path exists on disk but the manifest does not record it; it
   is never overwritten.
 - **new**, **updated**, **unchanged** otherwise; only files whose content changed are written.
-- `--regenerate <id|slug>` overrides both kept rules for the items it names.
+- `--regenerate <id|slug>` overrides both kept rules for the items it names: their files are
+  generated afresh, the review included, so hand-edited readings, accepted warnings and
+  diagnostic resolutions are not carried over (a diagnostic's positional detail may shift
+  between two drafts, so a resolution matched by code and detail could close the wrong one).
 - An item of the manifest no longer in the export is reported **orphaned** and never deleted.
 - A `manifest.json` that does not parse, or has an invalid shape, stops the run (exit code 1)
   before anything is written.

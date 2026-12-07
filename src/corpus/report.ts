@@ -151,8 +151,16 @@ export interface ReportItemInput {
    * an `error` without any is listed as one `item-error`.
    */
   failures?: { code: ItemFailureCode; detail: string }[];
-  /** Diagnostics of the item's generation, e.g. `trailing-text-ambiguous`; listed on its WP id. */
-  diagnostics?: Omit<ReportDiagnostic, 'wpId'>[];
+  /**
+   * The open diagnostics of the item's generation, e.g. `trailing-text-ambiguous`, as generated
+   * or, for a kept (manual) item, as its retained review records them; listed on its WP id.
+   */
+  diagnostics?: readonly DraftDiagnostic[];
+  /**
+   * The diagnostics a kept (manual) item's review resolves, with the reviewer's resolution: listed
+   * on the item, never a review item.
+   */
+  resolvedDiagnostics?: readonly (DraftDiagnostic & { resolution: string })[];
   /**
    * The readings of the item's review (`interpretations`), as generated or, for a kept (manual)
    * item, as retained on disk; each one reading `SHARED_METHOD_AMBIGUOUS` becomes a non-blocking
@@ -198,7 +206,17 @@ export interface ReportItem {
   /** Corpus-root-relative paths referenced by the item's documents and not available. */
   missingImages: string[];
   error?: string;
+  /**
+   * The diagnostics of the item's generation, open ones first then resolved ones (with the
+   * reviewer's resolution), each in its order; absent when there is none.
+   */
+  diagnostics?: ItemDiagnostic[];
 }
+
+/** A generator diagnostic of an item, open or resolved by the item's review. */
+export type ItemDiagnostic =
+  | { code: DraftDiagnostic['code']; detail: string; status: 'open' }
+  | { code: DraftDiagnostic['code']; detail: string; status: 'resolved'; resolution: string };
 
 export interface MigrationReport {
   totals: Record<string, number>;
@@ -313,6 +331,12 @@ const reviewItemsOf = (
     ),
   ].sort((a, b) => a.wpId - b.wpId || Number(b.blocking) - Number(a.blocking) || compareStrings(a.code, b.code));
 
+/** The generator diagnostics of an item, open ones first. */
+const itemDiagnosticsOf = (check: ReportItemInput): ItemDiagnostic[] => [
+  ...(check.diagnostics ?? []).map((d): ItemDiagnostic => ({ ...d, status: 'open' })),
+  ...(check.resolvedDiagnostics ?? []).map((d): ItemDiagnostic => ({ ...d, status: 'resolved' })),
+];
+
 const redactionLoss = (n: number): string => `${n} e-mail address${n === 1 ? '' : 'es'} redacted`;
 
 export function buildReport(input: ReportInput): MigrationReport {
@@ -333,6 +357,7 @@ export function buildReport(input: ReportInput): MigrationReport {
         ? { codes: sortedCounts(check.faithfulness.errors.map((e) => e.code)), errors: check.faithfulness.errors }
         : null;
     const redacted = redactions.get(s.wpId) ?? 0;
+    const itemDiagnostics = itemDiagnosticsOf(check);
     return {
       wpId: s.wpId,
       kind: s.kind,
@@ -343,6 +368,7 @@ export function buildReport(input: ReportInput): MigrationReport {
       losses: redacted > 0 ? [...check.losses, redactionLoss(redacted)] : check.losses,
       missingImages: missingImagesOf(check.documents, input.available),
       ...(check.error === undefined ? {} : { error: check.error }),
+      ...(itemDiagnostics.length === 0 ? {} : { diagnostics: itemDiagnostics }),
     };
   });
 
@@ -450,6 +476,23 @@ export function reportMarkdown(report: MigrationReport): string {
     mediaParts.push(table(['Missing URL', 'Error'], media.missing.map((m) => [m.url, m.error ?? ''])));
   }
   const inError = report.items.filter(isInError);
+  const itemDiagnostics = report.items.flatMap((i) => (i.diagnostics ?? []).map((d) => ({ wpId: i.wpId, ...d })));
+  const resolved = itemDiagnostics.flatMap((d) => (d.status === 'resolved' ? [d] : []));
+  const diagnosticParts = [
+    report.diagnostics.length === 0
+      ? 'None.'
+      : [
+          table(['Code', 'Count'], Object.entries(sortedCounts(report.diagnostics.map((d) => d.code)))),
+          table(['WP id', 'Code', 'Detail'], report.diagnostics.map((d) => [d.wpId, d.code, d.detail ?? ''])),
+        ].join('\n\n'),
+  ];
+  // Only a resolved diagnostic is new to the report: without any, the section stays as it was.
+  if (resolved.length > 0) {
+    diagnosticParts.push(
+      `Item diagnostics: ${itemDiagnostics.length - resolved.length} open, ${resolved.length} resolved.`,
+      table(['WP id', 'Code', 'Detail', 'Resolution'], resolved.map((d) => [d.wpId, d.code, d.detail, d.resolution])),
+    );
+  }
   // An item outside the corpus (an unsafe slug) has no file slug: its row shows a dash.
   const slugs = new Map(report.items.map((i) => [i.wpId, i.fileSlug]));
   const sections = [
@@ -459,12 +502,7 @@ export function reportMarkdown(report: MigrationReport): string {
     '## Excluded',
     table(['Reason', 'Count'], Object.entries(report.excluded)),
     '## Diagnostics',
-    report.diagnostics.length === 0
-      ? 'None.'
-      : [
-          table(['Code', 'Count'], Object.entries(sortedCounts(report.diagnostics.map((d) => d.code)))),
-          table(['WP id', 'Code', 'Detail'], report.diagnostics.map((d) => [d.wpId, d.code, d.detail ?? ''])),
-        ].join('\n\n'),
+    ...diagnosticParts,
     '## Items',
     tableOrNone(
       ['WP id', 'Kind', 'File slug', 'Status', 'Toolchain', 'Faithfulness errors', 'Missing images'],

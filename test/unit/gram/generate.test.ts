@@ -295,6 +295,22 @@ describe('generateDraft', () => {
     expect(notes.some((n) => n.startsWith('segmentation: list-in-steps') && n.includes('15 g de beurre noisette'))).toBe(true);
   });
 
+  it('persists its diagnostics in the review, open, as the same list as the draft', () => {
+    const result = draft(fixture('list-in-steps.html'), meta({ featuredImage: null }));
+
+    expect(result.review.diagnostics).toEqual([
+      { code: 'list-in-steps', detail: 'list of 2 lines in the steps of ingredient group 1, method lines 3-4 of 5' },
+    ]);
+    expect(result.review.diagnostics).toBe(result.diagnostics);
+  });
+
+  it('persists an empty diagnostic list in the review of a draft without any', () => {
+    const { review, failures } = draft(fixture('no-ingredients.html'));
+
+    expect(failures).not.toEqual([]);
+    expect(review.diagnostics).toEqual([]);
+  });
+
   it('reports a list before any heading as a diagnostic located without its text', () => {
     const { diagnostics } = draft(fixture('list-without-heading.html'), meta({ featuredImage: null }));
 

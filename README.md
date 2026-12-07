@@ -141,11 +141,29 @@ rendered in the Diagnostics section of the Markdown report.
 | `list-without-heading` | a list before any heading of a recipe, read as its ingredient list; the detail gives its number of lines (`list of 2 lines before any heading, read as ingredient group 1`), never its text |
 
 The generator's diagnostics (`trailing-text-ambiguous`, `list-kind-ambiguous`, `list-in-steps`,
-`list-without-heading`) are reported for what the run generated: a kept (manual) item, checked
-from its files on disk, does not carry them.
+`list-without-heading`) are also recorded in the recipe's review file, under `review.diagnostics`:
+`[{ "code", "detail" }]`, the list always written, empty included. Each one is **open** until
+the reviewer adds a non-empty `"resolution"` string to it by hand (the reason it needs no further
+action). A kept (manual) item reports the diagnostics its review file records, never what the run
+would generate: the open ones as above, the resolved ones only on the item. A review file whose
+list is missing (written before the field existed, or the file is unreadable) or unreadable (not
+a list, an entry without a string `code` and `detail` or with a non-string `resolution`, a code
+that is no generator diagnostic) is never read as everything resolved: the diagnostics are
+recomputed from the source, all open, and their detail ends with
+` (recomputed: the review file records no diagnostics)` or
+` (recomputed: the diagnostics of the review file are unreadable)`. Nothing is written to the
+kept file. `--regenerate` rewrites the review, so its diagnostics start afresh, all open: a
+resolution is not carried over, since a diagnostic's place may shift between two drafts.
+
+Each recipe entry of `items` lists its generator diagnostics, when it has any, under
+`diagnostics`: `{ "code", "detail", "status": "open" }`, or `"status": "resolved"` with the
+reviewer's `"resolution"`. When any is resolved, the Diagnostics section of the Markdown report
+adds the open and resolved counts and a table of the resolved ones with their resolution
+(reviewer text from the review file, printed as an accepted warning's reason is). The first run
+after an upgrade that adds this field rewrites every untouched review file once, with the field.
 
 `reviewItems` turns those findings into a reviewer's to-do list, one entry per faithfulness
-error, per item failure, per diagnostic and per shared-method ambiguity:
+error, per item failure, per open diagnostic and per shared-method ambiguity:
 `{ "wpId", "code", "location", "clarify", "blocking" }`. A faithfulness error is `blocking`
 and located by its source line and detail; a diagnostic is not, and is located by its detail.
 Every item in error has at least one blocking entry. Besides its faithfulness errors, a kept
@@ -159,9 +177,9 @@ rejects also gets `toolchain-failed`, located by the parse error, even next to i
 `gram-parse-error`: the two are reported as distinct causes.
 A `shared-method-ambiguous` item is not blocking either: one per list line that a method
 shared by every ingredient list names ambiguously, as the generated review records it
-(`interpretations`), located by that list line. Unlike diagnostics, it stays listed for a kept
-(manual) item: it is read from the review file on disk, ignoring any entry without a string
-`source` and `as`. `clarify` is a fixed English sentence per code
+(`interpretations`), located by that list line. Like the generator's diagnostics, it stays
+listed for a kept (manual) item: it is read from the review file on disk, ignoring any entry
+without a string `source` and `as`. `clarify` is a fixed English sentence per code
 saying what the reviewer must decide. Items are sorted by WordPress id, blocking first, then
 code, and rendered in the Review items section of the Markdown report (WP id, file slug, code,
 blocking, where, what to clarify); `location` holds only what the report or the item's review
