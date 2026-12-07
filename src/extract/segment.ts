@@ -286,9 +286,10 @@ const asksForAction = (l: Line, pack: LanguagePack) =>
 /**
  * How a line after the steps reads, against the lines of its body before it. An ordered list item
  * is a step. A note, tip or variant lead makes it editorial, unless the text after the lead asks
- * for an action or states a fact (a number): such a line is ambiguous. A first-person marker, or a notes
- * heading above it, makes it editorial, and so does a whole-line aside without a number; with an
- * action, such a line is ambiguous. An emphasis the steps above do not carry, or a paragraph after
+ * for an action or states a fact (a number): such a line is ambiguous. A first-person marker makes
+ * it editorial, unless it asks for an action or states a fact: such a line is ambiguous, under a
+ * notes heading too. A notes heading above it makes it editorial, and so does a whole-line aside
+ * without a number; with an action, such a line is ambiguous. An emphasis the steps above do not carry, or a paragraph after
  * an ordered list of steps, is too weak alone: such a line is ambiguous. Without any of these, an
  * action (an instruction or a duration) is a step, and anything else is ambiguous.
  */
@@ -301,11 +302,10 @@ function trailingVerdict(body: Line[], k: number, pack: LanguagePack): TrailingV
   }
   const before = body.slice(0, k).filter((b) => b.text);
   const action = asksForAction(l, pack);
+  const firstPerson = pack.vocabulary.firstPerson.test(l.text);
   const editorial =
-    pack.vocabulary.firstPerson.test(l.text) ||
-    before.some((b) => isNotesHeading(b, pack)) ||
-    (PARENTHESISED.test(l.text) && !statesFact(l, pack));
-  if (editorial) return action ? 'ambiguous' : 'editorial';
+    firstPerson || before.some((b) => isNotesHeading(b, pack)) || (PARENTHESISED.test(l.text) && !statesFact(l, pack));
+  if (editorial) return action || (firstPerson && statesFact(l, pack)) ? 'ambiguous' : 'editorial';
   const weak = (EMPHASIS(l) && before.some((b) => !EMPHASIS(b))) || (!l.listItem && before.some((b) => b.list === 'ordered'));
   return action && !weak ? 'step' : 'ambiguous';
 }

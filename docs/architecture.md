@@ -98,13 +98,15 @@ keeps its remote URL.
     lead, an imperative, a duration) without any editorial signal;
   - **editorial** when it opens with an advice or variant lead (`advicePrefix`,
     `editorialLead`) and the text after that lead neither asks for an action nor states a
-    number, or when, without asking for an action, it carries a first-person marker, follows
+    number, or when, without asking for an action, it carries a first-person marker and no
+    number (a temperature, a duration, a quantity), follows
     a notes, tips or variants heading (the lead alone, a colon at most after it), or is a
     whole-line parenthesised aside without a number. In the text after a lead, an infinitive
     preceded by a short run of adverbs or a negation (`instructionModifier`: `ne pas`, `bien`,
     `toujours`…) asks for an action too;
   - **ambiguous** otherwise: an editorial lead followed by an action or a number (a
-    temperature, a duration, a quantity), another editorial signal with an action, neither
+    temperature, a duration, a quantity), a first-person marker with an action or a number
+    (under a notes heading too), another editorial signal with an action, neither
     signal nor action, or only a weak signal, with or without an action: an emphasis the steps
     above do not carry, or a paragraph after an ordered list of steps. A weak signal alone never
     moves a line.

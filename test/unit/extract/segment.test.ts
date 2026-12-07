@@ -531,6 +531,33 @@ describe('segmentPost on text after the last step', () => {
     expect(post.trailingAmbiguous?.line.text).toBe('Enfournez 20 minutes, mon four chauffe fort.');
   });
 
+  it.each([
+    ['a quantity', "J'en mets 2 cuillères dans le mien."],
+    ['a fraction', "J'en mets ½ cuillère dans le mien."],
+    ['a temperature', 'Mon four monte vite à 220 °C.'],
+    ['a duration', 'Je le garde 3 jours au frais.'],
+  ])('keeps a first-person line that states %s in the method, and reports it', (_, fact) => {
+    const post = recipe(line('Mixez les panais.'), line(fact));
+
+    expect(steps(post)).toEqual(['Mixez les panais.', fact]);
+    expect(post.outro).toEqual([]);
+    expect(post.trailingAmbiguous).toEqual({ line: line(fact), detail: 'method line 2 of 2' });
+  });
+
+  it('keeps a first-person line that states a number after a bare tips heading, and reports it', () => {
+    const post = recipe(line('Mixez les panais.'), line('Astuces :', ['strong']), line("J'en mets 2 cuillères dans le mien."));
+
+    expect(post.outro).toEqual([]);
+    expect(post.trailingAmbiguous?.line.text).toBe("J'en mets 2 cuillères dans le mien.");
+  });
+
+  it('moves a first-person line that states no number and asks for no action', () => {
+    const post = recipe(line('Mixez les panais.'), line('Je le garde quelques jours au frais.'));
+
+    expect(texts(post.outro)).toEqual(['Je le garde quelques jours au frais.']);
+    expect(post.trailingAmbiguous).toBeNull();
+  });
+
   it('keeps emphasised closing steps when the whole method is emphasised', () => {
     const post = recipe(line('Mixez les panais.', ['em']), line('Servez chaud.', ['em']));
 
