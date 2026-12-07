@@ -161,7 +161,8 @@ faithfulness errors are reported apart. Every difference the review does not dec
 error, under one of 23 codes, checked in this order:
 
 - **toolchain**: `gram-parse-error`, `gram-not-formatted`, `gram-warning` (unless the review
-  accepts its code);
+  accepts its code; `generateDraft` compiles its own Gram and accepts `DAY_OVERFLOW`, schedule
+  advice on a long rest, with its reason, and no other warning);
 - **ingredients**: each list line is paired with a usage of its quantity (`ingredient-missing`,
   `ingredient-mismatch`, `note-not-in-source`, `ingredient-added`, `alias-unrelated`,
   `quantity-contradicts-text`), and each ingredient group stays in a section of its own with its
@@ -245,7 +246,10 @@ checked in that one file.
 4. Run the official toolchain and the faithfulness check on each recipe.
 5. Plan the corpus (`planCorpus`, `src/corpus/plan.ts`, pure) against the previous manifest and
    the hashes of the files on disk, then write it (`writeCorpus`, `src/cli/fs.ts`), followed by
-   `manifest.json`, `url-map.json` and the reports (`src/corpus/report.ts`). `--dry-run` stops
+   `manifest.json`, `url-map.json` and the reports (`src/corpus/report.ts`). The reports list
+   `reviewItems`, derived from what they already carry: each faithfulness error (blocking) and
+   each diagnostic (not blocking), with its location and the fixed sentence of its code
+   (`REVIEW_ITEM_CLARIFY`, typed over every faithfulness and diagnostic code). `--dry-run` stops
    before writing and prints the plan.
 
 Layout, with the default directory names:
