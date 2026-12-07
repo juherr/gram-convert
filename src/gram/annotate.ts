@@ -3,6 +3,8 @@
  * markup around words already present, except for the rewrites it returns explicitly so they can
  * be declared in the review. Language-dependent words and patterns come from the language pack.
  */
+import { cleanRegistryName } from '@gram-lang/kitchen';
+
 import type { LanguagePack, LanguageVocabulary } from '../language/types.js';
 import { withinOneEdit } from '../text/edit-distance.js';
 import { normalizeTypography } from '../text/typography.js';
@@ -238,10 +240,43 @@ export interface IngredientSpec {
 /** The start of an ingredient's markup: `@` or, when optional, `@?`. */
 export const ingredientSigil = (spec: IngredientSpec): '@' | '@?' => (spec.optional ? '@?' : '@');
 
+/**
+ * Characters Gram 1.6.2 never keeps in an ingredient name or alias written `@name{...}`, read
+ * from its grammar (`@gram-lang/parser`): `refName` stops at a `syntaxChar`
+ * (`={ { } [ ] ( ) < | :`) or a `refSigil` (`@ # ~ ^ &`), and the alias after `:` is a `refName`
+ * too. `=` ends a name only before `{`, which is already reserved. A line break ends any element.
+ */
+export const GRAM_NAME_RESERVED: readonly string[] = ['{', '}', '[', ']', '(', ')', '<', '|', ':', '@', '#', '~', '^', '&', '\n', '\r'];
+
+/** A note is Gram's `preparation`, `(...)`: it ends at the first `)` or line break. */
+const GRAM_NOTE_RESERVED: readonly string[] = [')', '\n', '\r'];
+
+const holdsAny = (text: string, reserved: readonly string[]) => reserved.some((c) => text.includes(c));
+
+/** Whether a name or an alias can be written in ingredient markup without Gram misreading it. */
+const writableName = (name: string): boolean => cleanRegistryName(name) !== '' && !holdsAny(name, GRAM_NAME_RESERVED);
+
+/** Whether an ingredient's markup can carry its name and note as written. */
+export const writableSpec = (spec: IngredientSpec): boolean =>
+  writableName(spec.name) && !holdsAny(spec.note ?? '', GRAM_NOTE_RESERVED);
+
 /** The quantity part of an ingredient's markup: `{amount unit}(note)`; `{}` when none is known. */
 export function gramQuantity(spec: IngredientSpec): string {
   const qty = [spec.amount, spec.unit].filter(Boolean).join(' ');
   return `{${qty}}${spec.note ? `(${spec.note})` : ''}`;
+}
+
+/**
+ * The markup of an ingredient whose id is `name` lower-cased, shown as `written`. Gram drops the
+ * trailing sentence punctuation of a name from its registry (kitchen's `cleanRegistryName`) and
+ * from the step text, without a warning: it is written after the markup, as text.
+ */
+export function ingredientMarkup(spec: IngredientSpec, name: string, written: string): string {
+  // A space before the punctuation ("sel !", French typography) is not part of the name either.
+  const id = cleanRegistryName(name).trimEnd().toLowerCase();
+  const shown = cleanRegistryName(written).trimEnd();
+  const trailing = written.trim().slice(shown.length);
+  return `${ingredientSigil(spec)}${id}${shown === id ? '' : `:${shown}`}${gramQuantity(spec)}${trailing}`;
 }
 
 /** Whether a word is the "of" word, whole or elided onto the next word. */
@@ -436,6 +471,8 @@ export function linkIngredient(
   type Mention = { i: number; at: number; written: string };
   const before = (a: Mention, b: Mention | null) =>
     !b || a.i < b.i || (a.i === b.i && (a.at < b.at || (a.at === b.at && a.written.length > b.written.length)));
+  // Markup Gram would misread is never written: the ingredient stays unlinked.
+  if (!writableSpec(spec)) return { lines, line: -1, matched: null };
   const vocabulary = pack.vocabulary;
   const name = normalizeTypography(spec.name);
   const texts = lines.map(normalizeTypography);
@@ -458,6 +495,8 @@ export function linkIngredient(
       for (const m of text.matchAll(re)) {
         const at = m.index ?? 0;
         if (!outsideMarkup(text, at, m[0].length)) continue;
+        // The written form becomes the markup's alias: one Gram would misread is never chosen.
+        if (!writableName(m[0])) continue;
         const mention = { i, at, written: m[0] };
         // A parenthetical is often an aside or an alternative: the last resort, after every
         // phrase of the name.
@@ -524,9 +563,7 @@ function headingLike(text: string): boolean {
 
 function annotateAt(lines: string[], spec: IngredientSpec, name: string, { i, at, written }: { i: number; at: number; written: string }) {
   const text = lines[i] ?? '';
-  const id = name.toLowerCase();
-  const alias = written === id ? '' : `:${written}`;
-  const markup = `${ingredientSigil(spec)}${id}${alias}${gramQuantity(spec)}`;
+  const markup = ingredientMarkup(spec, name, written);
   const next = [...lines];
   next[i] = text.slice(0, at) + markup + text.slice(at + written.length);
   return { lines: next, line: i, matched: written };

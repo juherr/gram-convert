@@ -51,7 +51,7 @@ const ingredientNames = (gram: string) => Object.keys(runToolchain(gram).compile
 describe('recipe-simple fixture', () => {
   it('holds the typography the end-to-end test relies on', () => {
     const html = fixture('recipe-simple.html');
-    expect(html).toContain(' ');
+    expect(html).toContain('\u00a0');
     expect(html).toContain(' ');
     expect(html).toContain('’');
   });
@@ -553,5 +553,98 @@ describe('markdownLine', () => {
   it('wraps a fully emphasised line', () => {
     expect(markdownLine(line({ text: 'sous une cloche', marks: ['em'] }))).toBe('*sous une cloche*');
     expect(markdownLine(line({ text: 'sous une cloche', marks: ['strong'] }))).toBe('**sous une cloche**');
+  });
+});
+
+describe('generateDraft and Gram-reserved characters in a list line note', () => {
+  const html = '<strong>Ingrédients :</strong>\n- 3 panais\n- piment doux : une pincée)\nRôtissez les panais.\n';
+  const result = draft(html, meta({ featuredImage: null }));
+  const toolchain = runToolchain(result.gram);
+  const codes = checkFaithfulness(
+    { sourceHtml: html, gramSource: result.gram, articleMarkdown: result.article, review: result.review },
+    { pack: fr, resolveImage: noImage },
+  ).errors.map((e) => e.code);
+
+  it('writes no markup for the line and no brace into the prose', () => {
+    expect(result.gram).not.toContain('piment');
+    expect(toolchain.parseError).toBeNull();
+    expect(toolchain.warnings).toEqual([]);
+    expect(ingredientNames(result.gram)).toEqual(['panais']);
+  });
+
+  it('keeps the line verbatim in the article, with a note and a recorded loss', () => {
+    // Markdown escapes the parenthesis.
+    expect(result.article).toContain('- piment doux : une pincée\\)');
+    expect(result.notes.some((n) => n.includes('Gram-reserved') && n.includes('piment doux : une pincée)'))).toBe(true);
+    expect(result.review.losses.some((l) => l.includes('piment doux : une pincée)'))).toBe(true);
+  });
+
+  it('leaves one honest ingredient-missing to the faithfulness check', () => {
+    expect(codes).toEqual(['ingredient-missing']);
+  });
+});
+
+describe('generateDraft and trailing punctuation of a list name', () => {
+  it.each([
+    ['declared', '<strong>Ingrédients :</strong>\n- 3 panais\n- sel.\nRôtissez les panais.\n', '@sel{}.'],
+    ['mentioned', '<strong>Ingrédients :</strong>\n- 3 panais\n- sel.\nRôtissez les panais avec le sel.\n', 'le @sel{}.'],
+    // A space before the punctuation stays after the markup, out of the id (a no-break one as
+    // a plain space: the list name is read through normalizeTypography).
+    ['declared, spaced', '<strong>Ingrédients :</strong>\n- 3 panais\n- sel !\nRôtissez les panais.\n', '@sel{} !'],
+    ['declared, no-break spaced', '<strong>Ingrédients :</strong>\n- 3 panais\n- sel\u00a0!\nRôtissez les panais.\n', '@sel{} !'],
+    ['mentioned, spaced', '<strong>Ingrédients :</strong>\n- 3 panais\n- sel !\nRôtissez les panais avec le sel !\n', 'le @sel{} !'],
+    ['mentioned, no-break spaced', '<strong>Ingrédients :</strong>\n- 3 panais\n- sel\u00a0!\nRôtissez les panais avec le sel\u00a0!\n', 'le @sel{} !'],
+  ])('writes the punctuation after the markup of a %s name, and the gate stays clean', (_label, html, markup) => {
+    const result = draft(html, meta({ featuredImage: null }));
+    expect(result.gram).toContain(markup);
+    expect(ingredientNames(result.gram)).toContain('sel');
+    expect(runToolchain(result.gram).warnings).toEqual([]);
+    const report = checkFaithfulness(
+      { sourceHtml: html, gramSource: result.gram, articleMarkdown: result.article, review: result.review },
+      { pack: fr, resolveImage: noImage },
+    );
+    expect(report.errors).toEqual([]);
+  });
+});
+
+describe('generateDraft and a colon in a list name with a quantity', () => {
+  it.each([
+    ['2 g de piment : moulu', 'piment : moulu'],
+    // The qualifier "bombée" blocks the distributive reading: the name keeps the colon.
+    ['1 cuillère à café bombée de chaque épice suivante : cumin, carvi', 'chaque épice suivante : cumin, carvi'],
+  ])('writes no markup for %j and leaves one honest ingredient-missing', (line, name) => {
+    const html = `<strong>Ingrédients :</strong>\n- 3 panais\n- ${line}\nRôtissez les panais.\n`;
+    const result = draft(html, meta({ featuredImage: null }));
+    expect(result.gram).not.toContain(name);
+    expect(runToolchain(result.gram).parseError).toBeNull();
+    expect(ingredientNames(result.gram)).toEqual(['panais']);
+    expect(result.article).toContain(`- ${line}`);
+    expect(result.notes.some((n) => n.includes('Gram-reserved') && n.includes(line))).toBe(true);
+    expect(result.review.losses.some((l) => l.includes(line))).toBe(true);
+    const codes = checkFaithfulness(
+      { sourceHtml: html, gramSource: result.gram, articleMarkdown: result.article, review: result.review },
+      { pack: fr, resolveImage: noImage },
+    ).errors.map((e) => e.code);
+    expect(codes).toEqual(['ingredient-missing']);
+  });
+});
+
+describe('generateDraft and a sub-part label written before a colon', () => {
+  const html = '<strong>Ingrédients :</strong>\n- 3 panais\n- Pour la sauce : 2 tomates, 1 oignon\nRôtissez les panais.\n';
+  const result = draft(html, meta({ featuredImage: null }));
+
+  it('declares no ingredient named after the label', () => {
+    expect(ingredientNames(result.gram)).not.toContain('pour la sauce');
+    expect(result.gram).not.toContain('@Pour la sauce');
+    expect(result.gram).not.toContain('@pour la sauce');
+  });
+
+  it('keeps the line verbatim in the article, its colon recorded as a loss rather than misread', () => {
+    // The colon is Gram-reserved in a name: the line takes the fallback of such names.
+    expect(result.article).toContain('- Pour la sauce : 2 tomates, 1 oignon');
+    expect(result.review.losses).toEqual([
+      'list line not declared in the Gram, kept in the article (Gram-reserved character): Pour la sauce : 2 tomates, 1 oignon',
+    ]);
+    expect(result.notes.some((n) => n.includes('colon-note'))).toBe(false);
   });
 });

@@ -12,7 +12,7 @@ import type { IngredientLine } from '../language/types.js';
 import type { ConversionReview } from '../review/review.js';
 import { emptyReview } from '../review/review.js';
 import type { SiteConventions } from '../site/conventions.js';
-import { annotateDurations, annotateTemperatures, gramQuantity, ingredientSigil, linkIngredient } from './annotate.js';
+import { annotateDurations, annotateTemperatures, ingredientMarkup, linkIngredient, writableSpec } from './annotate.js';
 import { documentFrontmatter, oneLine } from './frontmatter.js';
 
 /** Public post metadata a draft is generated from; `postMetaOf` reads it from the publishable view. */
@@ -191,7 +191,13 @@ export function generateDraft(
   const linkedListLines: string[] = [];
   const yields = seg.groups.reduce<Yields>((acc, g) => ({ ...pack.yieldOf(g.heading?.text ?? ''), ...acc }), {});
   const multi = seg.groups.length > 1;
-  const namesOf = (parsed: IngredientLine) => (parsed.issues.includes('possible-list') ? pack.splitList(parsed.name) : [parsed.name]);
+  // A possible list, or a distributive line whose items each take the line's quantity. A
+  // distributive line holding an alternative stays one name, as a plain alternative line does:
+  // splitting it would make the items before the alternative mandatory.
+  const namesOf = (parsed: IngredientLine) =>
+    parsed.issues.includes('possible-list') || (parsed.issues.includes('distributive') && !parsed.issues.includes('alternative'))
+      ? pack.splitList(parsed.name)
+      : [parsed.name];
   // Every list name of the recipe: a head noun two of them share anchors neither.
   const allNames = seg.groups.flatMap((g) => g.ingredients.flatMap((ing) => namesOf(pack.parseIngredientLine(ing.text))));
 
@@ -284,8 +290,18 @@ export function generateDraft(
       const names = namesOf(parsed);
       // The gate looks the line up by compiled ids, never by written names.
       if (names.length > 1) review.ingredientIds[ing.text] = names.map((name) => slugify(name.toLowerCase()));
-      for (const name of names) {
-        const spec = { name, amount: parsed.amount, unit: parsed.unit, note: parsed.note, optional: parsed.optional };
+      const specs = names.map((name) => ({ name, amount: parsed.amount, unit: parsed.unit, note: parsed.note, optional: parsed.optional }));
+      // Markup Gram would misread (a reserved character in the name or note) is never written:
+      // the line stays as written in the article's closing list, and the gate reports the
+      // ingredient missing.
+      if (specs.some((spec) => !writableSpec(spec))) {
+        if (!linkedListLines.includes(`- ${md(ing)}`)) linkedListLines.push(`- ${md(ing)}`);
+        notes.push(`list line copied to the article, not declared (Gram-reserved character in a name or note): ${ing.text}`);
+        review.losses.push(`list line not declared in the Gram, kept in the article (Gram-reserved character): ${ing.text}`);
+      }
+      for (const spec of specs) {
+        if (!writableSpec(spec)) continue;
+        const name = spec.name;
         const id = slugify(name.toLowerCase());
         const others = allNames.filter((o) => slugify(o.toLowerCase()) !== id);
         const claims = parsedLines
@@ -298,7 +314,7 @@ export function generateDraft(
         // already linked is declared after the steps, never before its first mention.
         if (r.line < 0) {
           unlinked.push({
-            markup: `${ingredientSigil(spec)}${name.toLowerCase()}${name === name.toLowerCase() ? '' : `:${name}`}${gramQuantity(spec)}`,
+            markup: ingredientMarkup(spec, name, name),
             text: name,
             after: linkedIds.has(id),
           });

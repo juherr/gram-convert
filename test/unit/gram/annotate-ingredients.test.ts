@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { gramQuantity, ingredientSigil, linkIngredient } from '../../../src/gram/annotate.js';
+import { GRAM_NAME_RESERVED, gramQuantity, ingredientMarkup, ingredientSigil, linkIngredient } from '../../../src/gram/annotate.js';
+import { runToolchain } from '../../../src/gram/toolchain.js';
 import type { IngredientSpec } from '../../../src/gram/annotate.js';
 import { fr } from '../../../src/language/fr/index.js';
 
@@ -124,7 +125,98 @@ describe('linkIngredient', () => {
     expect(typographic.lines).toStrictEqual(["Incorporez la @amande en poudre:poudre d'amande{} au yuzu."]);
     const named = linkIngredient(["Versez l'huile d'argan tiède."], spec('huile d’argan'), fr);
     expect(named.lines).toStrictEqual(["Versez l'@huile d'argan{} tiède."]);
-    const spaced = linkIngredient(['Émiettez le kumquat givré dessus.'], spec('kumquat givré'), fr);
+    const spaced = linkIngredient(['Émiettez le kumquat\u00a0givré dessus.'], spec('kumquat givré'), fr);
     expect(spaced.lines).toStrictEqual(['Émiettez le @kumquat givré{} dessus.']);
+  });
+});
+
+describe('GRAM_NAME_RESERVED', () => {
+  const registered = (gram: string) => Object.values(runToolchain(gram).compiled?.registry.ingredients ?? {}).map((e) => e.name);
+
+  // The set mirrors Gram's `refName` rule: no `syntaxChar`, no `refSigil`, no line break.
+  it.each([...GRAM_NAME_RESERVED])('holds %j, which Gram does not keep in a multi-word name', (c) => {
+    expect(registered(`Mix @x a${c}b{1 g}.\n`)).not.toContain(`x a${c}b`);
+  });
+
+  it.each(['=', '!', '*', '/', "'", '?', '-', '.', '%', '>', '"', '_'])('leaves out %j, which Gram keeps in a name', (c) => {
+    expect(GRAM_NAME_RESERVED).not.toContain(c);
+    expect(registered(`Mix @x a${c}b{1 g}.\n`)).toContain(`x a${c}b`);
+  });
+});
+
+describe('linkIngredient and Gram-reserved characters', () => {
+  it.each([
+    ['a colon', 'piment doux : moulu'],
+    ['a brace', 'piment {doux}'],
+    ['a sigil', 'piment & sel'],
+    ['a bracket', 'piment [doux]'],
+  ])('writes no markup for a name holding %s', (_label, name) => {
+    const r = linkIngredient([`Ajoutez le ${name} au bouillon.`], spec(name, '1', 'g'), fr);
+    expect(r.line).toBe(-1);
+    expect(r.lines).toStrictEqual([`Ajoutez le ${name} au bouillon.`]);
+  });
+
+  it('writes no markup for a note holding a closing parenthesis', () => {
+    const r = linkIngredient(['Ajoutez le piment au bouillon.'], spec('piment', '1', 'g', 'doux) ou fort'), fr);
+    expect(r.line).toBe(-1);
+  });
+
+  // A writable name only yields mentions of its own letters; a language pack's seasoning verb
+  // is the one form taken from elsewhere, so a pack writing it with a reserved character is the
+  // way a mention's written form, the alias of the markup, can hold one.
+  describe('with a mention whose written form holds a reserved character', () => {
+    const pack = { ...fr, vocabulary: { ...fr.vocabulary, seasoningVerb: { sel: 'sal:ez' } } };
+
+    it('skips the mention, leaving the ingredient unlinked when no other mention names it', () => {
+      const r = linkIngredient(['Sal:ez la soupe.'], spec('sel', '2', 'g'), pack);
+      expect(r.line).toBe(-1);
+      expect(r.lines).toStrictEqual(['Sal:ez la soupe.']);
+    });
+
+    // In reading order the earliest mention wins over the name's own phrase on a later line.
+    it('takes the next mention whose written form is writable', () => {
+      const r = linkIngredient(['Sal:ez la soupe.', 'Ajoutez le sel.'], spec('sel', '2', 'g'), pack, { readingOrder: true });
+      expect(r.line).toBe(1);
+      expect(r.lines).toStrictEqual(['Sal:ez la soupe.', 'Ajoutez le @sel{2 g}.']);
+    });
+  });
+});
+
+describe('linkIngredient and trailing punctuation', () => {
+  it('writes the trailing punctuation of a mention after the markup', () => {
+    const r = linkIngredient(['Ajoutez le sel.'], spec('sel.'), fr);
+    expect(r.lines).toStrictEqual(['Ajoutez le @sel{}.']);
+  });
+
+  it('keeps the written form as the alias, without its punctuation', () => {
+    const r = linkIngredient(['Salez au Sel!'], spec('sel!', '1', 'g'), fr);
+    expect(r.lines).toStrictEqual(['Salez au @sel:Sel{1 g}!']);
+  });
+
+  it('writes no markup for a name made only of punctuation, which Gram would register empty', () => {
+    expect(linkIngredient(['Ponctuez de ... puis servez.'], spec('...'), fr).line).toBe(-1);
+  });
+});
+
+describe('ingredientMarkup and a space before trailing punctuation', () => {
+  // French typography puts a space, often a no-break one, before "!" and "?".
+  it.each([
+    ['a plain space', 'sel !', ' !'],
+    ['a no-break space', 'sel\u00a0!', '\u00a0!'],
+    ['a narrow no-break space', 'sel\u202f?', '\u202f?'],
+  ])('declares the name without the space in its id, kept after the markup, for %s', (_label, name, trailing) => {
+    expect(ingredientMarkup(spec(name, '1', 'g'), name, name)).toBe(`@sel{1 g}${trailing}`);
+  });
+
+  it.each([
+    ['a plain space', 'Salez au sel !'],
+    ['a no-break space', 'Salez au sel\u00a0!'],
+  ])('mentions the name without the space in its id, kept after the markup, for %s', (_label, text) => {
+    const name = text.slice('Salez au '.length);
+    expect(linkIngredient([text], spec(name, '1', 'g'), fr).lines).toStrictEqual(['Salez au @sel{1 g} !']);
+  });
+
+  it('writes no space into the id of a name mentioned without its punctuation', () => {
+    expect(linkIngredient(['Salez au sel.'], spec('sel !', '1', 'g'), fr).lines).toStrictEqual(['Salez au @sel{1 g}.']);
   });
 });

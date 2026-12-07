@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { aliasRelated, checkFaithfulness, markdownToText } from '../../../src/check/faithfulness.js';
 import type { FaithfulnessErrorCode, FaithfulnessReport } from '../../../src/check/faithfulness.js';
 import { generateDraft } from '../../../src/gram/generate.js';
+import { runToolchain } from '../../../src/gram/toolchain.js';
 import type { Draft, ImageResolver, PostMeta } from '../../../src/gram/generate.js';
 import { fr } from '../../../src/language/fr/index.js';
 import type { ConversionReview } from '../../../src/review/review.js';
@@ -148,6 +149,98 @@ describe('checkFaithfulness on a note written with typographic characters', () =
     ].join('\n');
     const draft = draftOf(html);
     expect(draft.gram).toContain("(d'Iran, moulu gros)");
+    expect(ingredientErrors(check(html, draft))).toEqual([]);
+  });
+});
+
+describe('checkFaithfulness on a distributive list line', () => {
+  it.each([
+    '- 1 cuillère à café de chacune des épices suivantes : cumin, carvi',
+    '- 1 cuillère à café de chaque épice suivante : cumin et carvi',
+  ])('declares each listed item with the line quantity: %s', (line) => {
+    const html = ['<strong>Ingrédients :</strong>', line, '- 3 panais', 'Rôtissez les panais avec le cumin et le carvi.'].join('\n');
+    const draft = draftOf(html);
+    expect(draft.gram).toMatch(/@cumin\{1%?\s?cuillère à café\}/);
+    expect(draft.gram).toMatch(/@carvi\{1%?\s?cuillère à café\}/);
+    expect(draft.review.ingredientIds[line.slice(2)]).toEqual(['cumin', 'carvi']);
+    expect(ingredientErrors(check(html, draft))).toEqual([]);
+  });
+
+  it('still reports a listed item whose quantity the Gram changed', () => {
+    const html = [
+      '<strong>Ingrédients :</strong>',
+      '- 1 cuillère à café de chaque épice suivante : cumin, carvi',
+      'Mélangez le cumin et le carvi.',
+    ].join('\n');
+    const draft = draftOf(html);
+    const gram = draft.gram.replace(/@carvi\{1/, '@carvi{2');
+    expect(gram).not.toBe(draft.gram);
+    expect(codes(check(html, draft, { gram }))).toContain('ingredient-mismatch');
+  });
+});
+
+describe('checkFaithfulness on a distributive list line holding an alternative', () => {
+  const compiledIds = (gram: string) => Object.keys(runToolchain(gram).compiled?.registry.ingredients ?? {});
+  const htmlOf = (line: string) =>
+    ['<strong>Ingrédients :</strong>', `- ${line}`, '- 3 panais', 'Rôtissez les panais avec les épices.'].join('\n');
+
+  it('splits no item of a three-item alternative into a mandatory ingredient', () => {
+    const line = '5 g de chacune des épices suivantes : cumin, paprika ou curry';
+    const draft = draftOf(htmlOf(line));
+    const ids = compiledIds(draft.gram);
+    expect(ids).not.toContain('cumin');
+    expect(ids).toContain('cumin-paprika-ou-curry');
+    expect(draft.review.ingredientIds[line]).toBeUndefined();
+  });
+
+  // The line is declared as written, so the check finds it whole; the alternative is left to
+  // the reviewer through the line's note, not through a faithfulness error.
+  it.each(['5 g de chacune des épices suivantes : cumin, paprika ou curry', '5 g de chacune des épices suivantes : cumin ou paprika'])(
+    'flags the line for review and leaves the faithfulness check clean: %s',
+    (line) => {
+      const html = htmlOf(line);
+      const draft = draftOf(html);
+      expect(draft.notes).toContain(`ingredient needs review (distributive, alternative): ${line}`);
+      expect(ingredientErrors(check(html, draft))).toEqual([]);
+    },
+  );
+
+  // Regression guard: splitList already keeps a two-item alternative as one name.
+  it('keeps a two-item alternative as one ingredient', () => {
+    const line = '5 g de chacune des épices suivantes : cumin ou paprika';
+    const draft = draftOf(htmlOf(line));
+    const ids = compiledIds(draft.gram);
+    expect(ids).toContain('cumin-ou-paprika');
+    expect(ids).not.toContain('cumin');
+    expect(draft.review.ingredientIds[line]).toBeUndefined();
+  });
+
+  it('still splits a distributive line with no alternative, one id per item at the line quantity', () => {
+    const line = '5 g de chacune des épices suivantes : cumin, paprika, curry';
+    const html = htmlOf(line);
+    const draft = draftOf(html);
+    expect(compiledIds(draft.gram)).toEqual(expect.arrayContaining(['cumin', 'paprika', 'curry']));
+    for (const id of ['cumin', 'paprika', 'curry']) expect(draft.gram).toContain(`@${id}{5 g}`);
+    expect(draft.review.ingredientIds[line]).toEqual(['cumin', 'paprika', 'curry']);
+    expect(ingredientErrors(check(html, draft))).toEqual([]);
+  });
+});
+
+describe('checkFaithfulness on a "name : details" list line', () => {
+  const html = [
+    '<strong>Ingrédients :</strong>',
+    '- panais roses : 1 paquet de grands, quelques petits',
+    '- 2 g de sel',
+    'Pelez les panais roses, puis salez.',
+  ].join('\n');
+  const draft = draftOf(html);
+
+  it('declares the name with the details as its note, not as a list', () => {
+    expect(draft.gram).toContain('@panais roses{}(1 paquet de grands, quelques petits)');
+    expect(draft.review.ingredientIds['panais roses : 1 paquet de grands, quelques petits']).toBeUndefined();
+  });
+
+  it('leaves the faithfulness check clean', () => {
     expect(ingredientErrors(check(html, draft))).toEqual([]);
   });
 });
