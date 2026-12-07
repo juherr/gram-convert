@@ -211,6 +211,53 @@ describe('buildReport', () => {
     ]);
   });
 
+  it('merges the diagnostics of the written items with those of the classification, sorted and totalled', () => {
+    const items = ITEMS.map((i) =>
+      i.wpId === 517
+        ? { ...i, diagnostics: [{ code: 'trailing-text-ambiguous', detail: 'method line 9 of 9' }] }
+        : i.wpId === 510
+          ? { ...i, diagnostics: [{ code: 'trailing-text-ambiguous', detail: 'method line 3 of 4' }] }
+          : i,
+    );
+    const report = buildReport(
+      input({ items, classification: { ...classification, diagnostics: [{ wpId: 902, code: 'unsafe-slug' }] } }),
+    );
+
+    expect(report.diagnostics).toEqual([
+      { wpId: 510, code: 'trailing-text-ambiguous', detail: 'method line 3 of 4' },
+      { wpId: 517, code: 'trailing-text-ambiguous', detail: 'method line 9 of 9' },
+      { wpId: 902, code: 'unsafe-slug' },
+    ]);
+    expect(Object.entries(report.totals).slice(-2)).toEqual([
+      ['diagnostic:trailing-text-ambiguous', 2],
+      ['diagnostic:unsafe-slug', 1],
+    ]);
+  });
+
+  it('sorts and totals the run, item and classification diagnostics in one list', () => {
+    const items = ITEMS.map((i) =>
+      i.wpId === 510 ? { ...i, diagnostics: [{ code: 'trailing-text-ambiguous', detail: 'method line 3 of 4' }] } : i,
+    );
+    const report = buildReport(
+      input({
+        items,
+        classification: { ...classification, diagnostics: [{ wpId: 902, code: 'unsafe-slug' }] },
+        diagnostics: [{ wpId: 510, code: 'unresolved-internal-link', detail: 'unknown https://blog.example.test/b/' }],
+      }),
+    );
+
+    expect(report.diagnostics).toEqual([
+      { wpId: 510, code: 'trailing-text-ambiguous', detail: 'method line 3 of 4' },
+      { wpId: 510, code: 'unresolved-internal-link', detail: 'unknown https://blog.example.test/b/' },
+      { wpId: 902, code: 'unsafe-slug' },
+    ]);
+    expect(Object.entries(report.totals).slice(-3)).toEqual([
+      ['diagnostic:trailing-text-ambiguous', 1],
+      ['diagnostic:unresolved-internal-link', 1],
+      ['diagnostic:unsafe-slug', 1],
+    ]);
+  });
+
   it('reports e-mail redactions as a loss on the item and as a total, never the address', () => {
     const redacted = {
       ...classification,

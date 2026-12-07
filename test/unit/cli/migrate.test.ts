@@ -354,6 +354,71 @@ describe('migrate', () => {
     expect(Object.keys(after).filter((p) => p.includes('%'))).toEqual([]);
   });
 
+  describe('on text after the last step of a recipe', () => {
+    const NOTE = 'Je les sers toujours avec un thé fumé.';
+    const CLOSING = 'Les tuiles sont prêtes quand les bords brunissent.';
+    const withTrailingText = async () => {
+      const step = '<p>Étalez la pâte en disques fins et enfournez 7 minutes à 190 °C.</p>';
+      const xml = (await readFile(wxrPath, 'utf8')).replace(step, `${step}\n<p>${CLOSING}</p>\n<p>${NOTE}</p>`);
+      expect(xml).toContain(NOTE);
+      const path = join(root, 'trailing.xml');
+      await writeFile(path, xml);
+      return options({ wxrPath: path });
+    };
+
+    it('writes the note to the article and lists the closing line as ambiguous by its place only', async () => {
+      const { report } = await migrate(await withTrailingText());
+
+      expect(await readFile(join(out, 'recipes/tuiles-sumac.gram'), 'utf8')).not.toContain(NOTE);
+      expect(await readFile(join(out, 'recipes/tuiles-sumac.gram'), 'utf8')).toContain(CLOSING);
+      expect(await readFile(join(out, 'recipes/tuiles-sumac.md'), 'utf8')).toContain(NOTE);
+      expect(report.diagnostics).toEqual([{ wpId: 510, code: 'trailing-text-ambiguous', detail: 'method line 2 of 2' }]);
+      expect(report.totals['diagnostic:trailing-text-ambiguous']).toBe(1);
+      expect(report.items.find((i) => i.wpId === 510)?.faithfulness?.errors).toEqual([]);
+      const markdown = await readFile(join(out, 'reports/migration.md'), 'utf8');
+      expect(markdown).toContain('| 510 | trailing-text-ambiguous | method line 2 of 2 |');
+      expect(markdown).not.toContain(CLOSING);
+    });
+
+    // A corpus written before the outro existed held the note as a Gram step. Its recorded hash
+    // matches the disk, so the next run rewrites it; a hand-edited item stays as it is.
+    const writeOldOutput = async (recorded: boolean) => {
+      const gramPath = join(out, 'recipes/tuiles-sumac.gram');
+      const old = `${await readFile(gramPath, 'utf8')}\n${NOTE}\n`;
+      await writeFile(gramPath, old);
+      if (!recorded) return old;
+      const manifestPath = join(out, 'manifest.json');
+      const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
+      const item = manifest.items.find((i: { wpId: number }) => i.wpId === 510);
+      item.files['recipes/tuiles-sumac.gram'] = createHash('sha256').update(old).digest('hex');
+      await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+      return old;
+    };
+
+    it('rewrites a recipe generated before, holding the note as a step, on the next run', async () => {
+      const opts = await withTrailingText();
+      await migrate(opts);
+      await writeOldOutput(true);
+
+      const { report } = await migrate(opts);
+
+      expect(statusOf(report, 510)).toBe('updated');
+      expect(await readFile(join(out, 'recipes/tuiles-sumac.gram'), 'utf8')).not.toContain(NOTE);
+    });
+
+    it('keeps a hand-edited recipe holding the note as a step, and flags the note', async () => {
+      const opts = await withTrailingText();
+      await migrate(opts);
+      const old = await writeOldOutput(false);
+
+      const { report } = await migrate(opts);
+
+      expect(statusOf(report, 510)).toBe('kept (manual)');
+      expect(await readFile(join(out, 'recipes/tuiles-sumac.gram'), 'utf8')).toBe(old);
+      expect(report.items.find((i) => i.wpId === 510)?.faithfulness?.errors).toContainEqual({ code: 'editorial-in-steps', source: NOTE });
+    });
+  });
+
   it("reports the addresses redacted from a featured image's alt text on the item, writing none", async () => {
     const alt = 'Neuf tuiles pourpres refroidissant sur une grille bancale';
     const xml = (await readFile(wxrPath, 'utf8')).replace(

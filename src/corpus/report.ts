@@ -40,6 +40,8 @@ export interface ReportItemInput {
   losses: string[];
   /** A reported error on the item, e.g. a hand-edited `.review.json` that does not parse. */
   error?: string;
+  /** Diagnostics of the item's generation, e.g. `trailing-text-ambiguous`; listed on its WP id. */
+  diagnostics?: Omit<ReportDiagnostic, 'wpId'>[];
 }
 
 export interface ReportInput {
@@ -178,7 +180,11 @@ export function buildReport(input: ReportInput): MigrationReport {
 
   const written = input.classification.items.filter((c) => planned.has(c.item.id)).map((c) => c.item);
   totals['emails:redacted'] = written.reduce((n, i) => n + i.redactedEmails, 0);
-  const diagnostics = sortDiagnostics([...input.classification.diagnostics, ...(input.diagnostics ?? [])]);
+  const diagnostics = sortDiagnostics([
+    ...input.classification.diagnostics,
+    ...(input.diagnostics ?? []),
+    ...input.items.flatMap((i) => (i.diagnostics ?? []).map((d) => ({ wpId: i.wpId, ...d }))),
+  ]);
   for (const [code, n] of Object.entries(sortedCounts(diagnostics.map((d) => d.code)))) totals[`diagnostic:${code}`] = n;
 
   const byPath = new Map<string, AcquiredMedia>();
