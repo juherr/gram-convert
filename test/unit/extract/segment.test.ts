@@ -571,6 +571,62 @@ describe('segmentPost on text after the last step', () => {
     expect(texts(post.outro)).toEqual(['(Une cuillère de tahini ne gâche rien, bien au contraire.)']);
   });
 
+  it('moves a whole-line aside in square brackets', () => {
+    const post = recipe(line('Mixez les panais.'), line('[Photo refaite après coup, la lumière était meilleure.]'));
+
+    expect(steps(post)).toEqual(['Mixez les panais.']);
+    expect(texts(post.outro)).toEqual(['[Photo refaite après coup, la lumière était meilleure.]']);
+    expect(post.trailingAmbiguous).toBeNull();
+  });
+
+  describe('a line that leaves the Gram anyway (a link, a Gram-reserved character)', () => {
+    const linked = (text: string): Line => ({ ...line(text), links: [{ href: 'https://example.test/autre/', text }] });
+
+    it('reads it as editorial and keeps reading the lines above it', () => {
+      const post = recipe(
+        line('Mixez les panais.'),
+        line('Je le sers souvent avec ces deux-là :'),
+        linked('Le pain de seigle aux noix'),
+        linked('La salade de mâche grillée'),
+      );
+
+      expect(steps(post)).toEqual(['Mixez les panais.']);
+      expect(texts(post.outro)).toEqual(['Je le sers souvent avec ces deux-là :', 'Le pain de seigle aux noix', 'La salade de mâche grillée']);
+      expect(post.trailingAmbiguous).toBeNull();
+    });
+
+    it('reads a line with a Gram-reserved character as editorial', () => {
+      const post = recipe(line('Mixez les panais.'), line('Plus de soupes sur le compte @soupes_brumeuses.'));
+
+      expect(texts(post.outro)).toEqual(['Plus de soupes sur le compte @soupes_brumeuses.']);
+      expect(post.trailingAmbiguous).toBeNull();
+    });
+
+    it('still reports the ambiguous line above it, and keeps it', () => {
+      const post = recipe(line('Mixez les panais.'), line('Le flan se garde deux jours au frais.'), linked('La salade de mâche grillée'));
+
+      expect(steps(post)).toEqual(['Mixez les panais.', 'Le flan se garde deux jours au frais.']);
+      expect(texts(post.outro)).toEqual(['La salade de mâche grillée']);
+      expect(post.trailingAmbiguous?.line.text).toBe('Le flan se garde deux jours au frais.');
+      expect(post.trailingAmbiguous?.detail).toBe('method line 2 of 2');
+    });
+
+    it('still reports a colon line no editorial lead marks, and keeps it', () => {
+      const post = recipe(line('Mixez les panais.'), line('Idées pour la garniture :'), linked('La salade de mâche grillée'));
+
+      expect(steps(post)).toEqual(['Mixez les panais.', 'Idées pour la garniture :']);
+      expect(post.trailingAmbiguous?.line.text).toBe('Idées pour la garniture :');
+    });
+
+    it('keeps a closing step above it in the method, with nothing to report', () => {
+      const post = recipe(line('Mixez les panais.'), line('Servez chaud.'), linked('La salade de mâche grillée'));
+
+      expect(steps(post)).toEqual(['Mixez les panais.', 'Servez chaud.']);
+      expect(texts(post.outro)).toEqual(['La salade de mâche grillée']);
+      expect(post.trailingAmbiguous).toBeNull();
+    });
+  });
+
   it('reports a personal aside inside a step asking for an action, and keeps it', () => {
     const post = recipe(line('Mixez les panais.'), line('Enfournez 20 minutes, mon four chauffe fort.'));
 

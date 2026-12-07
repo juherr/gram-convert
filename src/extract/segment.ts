@@ -1,3 +1,4 @@
+import { leavesGram } from '../gram/leaves-gram.js';
 import type { Line } from '../html/lines.js';
 import type { LanguagePack } from '../language/types.js';
 
@@ -276,8 +277,8 @@ function sharesOneMethod(groups: IngredientGroup[]): boolean {
 type TrailingVerdict = 'step' | 'editorial' | 'ambiguous';
 
 const EMPHASIS = (l: Line) => l.marks.includes('em') || l.marks.includes('strong');
-/** A line wholly inside parentheses, closing punctuation aside. */
-const PARENTHESISED = /^\s*\(.*\)\s*[.!…]*\s*$/;
+/** A line wholly inside parentheses or square brackets, closing punctuation aside. */
+const PARENTHESISED = /^\s*(?:\(.*\)|\[.*\])\s*[.!…]*\s*$/;
 
 const EDITORIAL_LEADS = (pack: LanguagePack) => [pack.vocabulary.advicePrefix, pack.vocabulary.editorialLead];
 
@@ -312,7 +313,8 @@ const asksForAction = (l: Line, pack: LanguagePack) =>
 
 /**
  * How a line after the steps reads, against the lines of its body before it. An ordered list item
- * is a step. A note, tip or variant lead makes it editorial, unless the text after the lead asks
+ * is a step. A line that cannot live in Gram text (links, Gram-reserved characters) is editorial.
+ * A note, tip or variant lead makes it editorial, unless the text after the lead asks
  * for an action or states a fact (a number): such a line is ambiguous. A first-person marker makes
  * it editorial, unless it asks for an action or states a fact: such a line is ambiguous, under a
  * notes heading too. A notes heading above it makes it editorial, and so does a whole-line aside
@@ -323,6 +325,8 @@ const asksForAction = (l: Line, pack: LanguagePack) =>
 function trailingVerdict(body: Line[], k: number, pack: LanguagePack): TrailingVerdict {
   const l = body[k] as Line;
   if (l.list === 'ordered') return 'step';
+  // The generator moves it to the article whatever it says: it never stops the reading.
+  if (leavesGram(l)) return 'editorial';
   if (opensEditorially(l, pack)) {
     const rest = afterLead(l, pack);
     return asksForAction(rest, pack) || statesFact(rest, pack) ? 'ambiguous' : 'editorial';
