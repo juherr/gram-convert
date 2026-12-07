@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { gramQuantity, ingredientSigil, linkIngredient } from '../../../src/gram/annotate.js';
+import { GRAM_NAME_RESERVED, gramQuantity, ingredientSigil, linkIngredient } from '../../../src/gram/annotate.js';
+import { runToolchain } from '../../../src/gram/toolchain.js';
 import type { IngredientSpec } from '../../../src/gram/annotate.js';
 import { fr } from '../../../src/language/fr/index.js';
 
@@ -126,5 +127,37 @@ describe('linkIngredient', () => {
     expect(named.lines).toStrictEqual(["Versez l'@huile d'argan{} tiède."]);
     const spaced = linkIngredient(['Émiettez le kumquat givré dessus.'], spec('kumquat givré'), fr);
     expect(spaced.lines).toStrictEqual(['Émiettez le @kumquat givré{} dessus.']);
+  });
+});
+
+describe('GRAM_NAME_RESERVED', () => {
+  const registered = (gram: string) => Object.values(runToolchain(gram).compiled?.registry.ingredients ?? {}).map((e) => e.name);
+
+  // The set mirrors Gram's `refName` rule: no `syntaxChar`, no `refSigil`, no line break.
+  it.each([...GRAM_NAME_RESERVED])('holds %j, which Gram does not keep in a multi-word name', (c) => {
+    expect(registered(`Mix @x a${c}b{1 g}.\n`)).not.toContain(`x a${c}b`);
+  });
+
+  it.each(['=', '!', '*', '/', "'", '?', '-', '.', '%', '>', '"', '_'])('leaves out %j, which Gram keeps in a name', (c) => {
+    expect(GRAM_NAME_RESERVED).not.toContain(c);
+    expect(registered(`Mix @x a${c}b{1 g}.\n`)).toContain(`x a${c}b`);
+  });
+});
+
+describe('linkIngredient and Gram-reserved characters', () => {
+  it.each([
+    ['a colon', 'piment doux : moulu'],
+    ['a brace', 'piment {doux}'],
+    ['a sigil', 'piment & sel'],
+    ['a bracket', 'piment [doux]'],
+  ])('writes no markup for a name holding %s', (_label, name) => {
+    const r = linkIngredient([`Ajoutez le ${name} au bouillon.`], spec(name, '1', 'g'), fr);
+    expect(r.line).toBe(-1);
+    expect(r.lines).toStrictEqual([`Ajoutez le ${name} au bouillon.`]);
+  });
+
+  it('writes no markup for a note holding a closing parenthesis', () => {
+    const r = linkIngredient(['Ajoutez le piment au bouillon.'], spec('piment', '1', 'g', 'doux) ou fort'), fr);
+    expect(r.line).toBe(-1);
   });
 });

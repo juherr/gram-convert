@@ -555,3 +555,30 @@ describe('markdownLine', () => {
     expect(markdownLine(line({ text: 'sous une cloche', marks: ['strong'] }))).toBe('**sous une cloche**');
   });
 });
+
+describe('generateDraft and Gram-reserved characters in a list name', () => {
+  const html = '<strong>Ingrédients :</strong>\n- 3 panais\n- piment doux : une pincée\nRôtissez les panais.\n';
+  const result = draft(html, meta({ featuredImage: null }));
+  const toolchain = runToolchain(result.gram);
+  const codes = checkFaithfulness(
+    { sourceHtml: html, gramSource: result.gram, articleMarkdown: result.article, review: result.review },
+    { pack: fr, resolveImage: noImage },
+  ).errors.map((e) => e.code);
+
+  it('writes no markup for the line and no brace into the prose', () => {
+    expect(result.gram).not.toContain('piment');
+    expect(toolchain.parseError).toBeNull();
+    expect(toolchain.warnings).toEqual([]);
+    expect(ingredientNames(result.gram)).toEqual(['panais']);
+  });
+
+  it('keeps the line verbatim in the article, with a note and a recorded loss', () => {
+    expect(result.article).toContain('- piment doux : une pincée');
+    expect(result.notes.some((n) => n.includes('Gram-reserved') && n.includes('piment doux : une pincée'))).toBe(true);
+    expect(result.review.losses.some((l) => l.includes('piment doux : une pincée'))).toBe(true);
+  });
+
+  it('leaves one honest ingredient-missing to the faithfulness check', () => {
+    expect(codes).toEqual(['ingredient-missing']);
+  });
+});
