@@ -489,6 +489,31 @@ describe('generateDraft on text after the last step', () => {
     expect(report.errors).toEqual([]);
   });
 
+  it('reports no ambiguity on a one-line method it moves to the article for its link', () => {
+    const html = [
+      '<p><strong>Ingrédients :</strong></p>',
+      '<ul><li>3 panais</li></ul>',
+      '<p>Faites cuire les panais <a href="https://example.test/veloute-tahini/">comme dans ce billet</a>.</p>',
+    ].join('\n');
+    const result = draft(html, meta({ featuredImage: null }));
+    const report = checkFaithfulness(
+      { sourceHtml: html, gramSource: result.gram, articleMarkdown: result.article, review: result.review },
+      { pack: fr, resolveImage: noImage },
+    );
+
+    expect(result.gram).not.toContain('comme dans ce billet');
+    expect(result.article).toContain('[comme dans ce billet](https://example.test/veloute-tahini/)');
+    expect(result.diagnostics).toEqual([]);
+    expect(runToolchain(result.gram).parseError).toBeNull();
+    expect(report.errors).toEqual([]);
+  });
+
+  it('notes no list in the steps for an ordered list it read as steps', () => {
+    const result = draft(fixture('ol-steps-after-ul.html'), meta({ featuredImage: null }));
+
+    expect(result.notes.filter((n) => n.includes('list-in-steps'))).toEqual([]);
+  });
+
   it('writes the links of the outro through the link resolver, and the check finds them there', () => {
     const html = [
       '<p><strong>Ingrédients :</strong></p>',

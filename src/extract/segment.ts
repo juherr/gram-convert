@@ -170,6 +170,11 @@ export function segmentPost(source: Line[], pack: LanguagePack): SegmentedPost {
   let current: IngredientGroup | null = null;
   let inIngredientList = false;
   let strayList: Line[] = [];
+  /**
+   * The end of the last ordered list read as steps after an ingredient list: its lines are steps
+   * already, so they are no list left in the steps.
+   */
+  let stepsReadUntil = -1;
   const listKindAmbiguous: { detail: string }[] = [];
   /**
    * The ambiguous ordered list being read: its group, numbered, and the index of its first line
@@ -223,6 +228,8 @@ export function segmentPost(source: Line[], pack: LanguagePack): SegmentedPost {
         }
         if (list === 'steps') {
           inIngredientList = false;
+          stepsReadUntil = i;
+          while (lines[stepsReadUntil]?.listItem) stepsReadUntil++;
         } else if (list === 'ambiguous') {
           ambiguousList ??= { group: current, number: groups.length, from: current.ingredients.length };
         }
@@ -239,7 +246,7 @@ export function segmentPost(source: Line[], pack: LanguagePack): SegmentedPost {
         diagnostics.push({ code: 'list-without-heading', lines: [line.text] });
         return;
       }
-      strayList.push(line);
+      if (i >= stepsReadUntil) strayList.push(line);
       current.body.push(line);
       return;
     }
@@ -371,7 +378,7 @@ function emphasisedRunStart(body: Line[], order: number[], n: number, pack: Lang
  * A notes heading is read like any line, and so
  * are the lines after it: a step after it stops the reading. The first line of the body is never
  * taken: the method keeps a step, and that line is reported when it reads otherwise, whether the
- * lines after it moved or it is the only line of the body.
+ * lines after it moved or it is the only line of the body, unless it leaves the Gram anyway.
  */
 function splitOutro(groups: IngredientGroup[], pack: LanguagePack): { outro: Line[]; ambiguous: Line | null } {
   const last = groups.at(-1);
@@ -400,9 +407,10 @@ function splitOutro(groups: IngredientGroup[], pack: LanguagePack): { outro: Lin
     start = k;
   }
   // Every line after the first one moves, or the first one is the only one: it stays, reported
-  // unless it is a step.
+  // unless it is a step or the generator moves it to the article anyway.
   const firstIsLast = !stopped && (start < body.length || texts.length === 1);
-  if (firstIsLast && trailingVerdict(body, first, pack) !== 'step') ambiguous = body[first] as Line;
+  const firstLine = body[first] as Line;
+  if (firstIsLast && !leavesGram(firstLine) && trailingVerdict(body, first, pack) !== 'step') ambiguous = firstLine;
   last.body = body.slice(0, start);
   return { outro: body.slice(start), ambiguous };
 }

@@ -162,7 +162,17 @@ describe('segmentPost on an ordered list after an unordered ingredient list', ()
     expect(post.groups).toHaveLength(1);
     expect(texts(post.groups[0]?.ingredients ?? [])).toEqual(['3 panais', '25 cl de lait d\'avoine']);
     expect(texts(post.groups[0]?.body ?? [])).toEqual(steps);
-    expect(post.diagnostics).toEqual([{ code: 'list-in-steps', lines: steps }]);
+    expect(post.diagnostics).toEqual([]);
+  });
+
+  it('still reports a typed-bullet list after an ordered list of steps it read', () => {
+    const post = segmentPost(
+      [line('Ingrédients :'), unordered('3 panais'), ...steps.map(ordered), line('- Servez avec une salade de mâche.')],
+      fr,
+    );
+
+    expect(texts(post.groups[0]?.body ?? [])).toEqual([...steps, '- Servez avec une salade de mâche.']);
+    expect(post.diagnostics).toEqual([{ code: 'list-in-steps', lines: ['- Servez avec une salade de mâche.'] }]);
   });
 
   it('keeps an emphasised method heading before an ordered list of steps as a step, not a group', () => {
@@ -623,6 +633,22 @@ describe('segmentPost on text after the last step', () => {
 
       expect(steps(post)).toEqual(['Mixez les panais.', 'Servez chaud.']);
       expect(texts(post.outro)).toEqual(['La salade de mâche grillée']);
+      expect(post.trailingAmbiguous).toBeNull();
+    });
+
+    it('keeps it as the only line of the method without reporting it', () => {
+      const post = recipe(linked('Faites cuire les panais comme dans ce billet.'));
+
+      expect(steps(post)).toEqual(['Faites cuire les panais comme dans ce billet.']);
+      expect(post.outro).toEqual([]);
+      expect(post.trailingAmbiguous).toBeNull();
+    });
+
+    it('keeps it as the first line of the method without reporting it when the lines after it move', () => {
+      const post = recipe(linked('Le velouté de la veille'), line('Je le garde quelques jours au frais.'));
+
+      expect(steps(post)).toEqual(['Le velouté de la veille']);
+      expect(texts(post.outro)).toEqual(['Je le garde quelques jours au frais.']);
       expect(post.trailingAmbiguous).toBeNull();
     });
   });
