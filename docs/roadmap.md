@@ -54,7 +54,9 @@ Status: done. Design:
 
 ### M4 — Reliable migration of the real export
 
-Status: final batch in review (#35, #56, #57, #66 and the last #29 round); the rest is done.
+Status: done. The final batch (#35, #56, #57, #66 and the last #29 round) is merged and was
+validated on `main` against the real export: deterministic, idempotent, resumable with manual
+edits, every recipe accepted by the official toolchain, and no address in any output.
 Each round of #29 triaged the faithfulness errors and review items of the whole real export,
 then fixed the generic causes behind them.
 
@@ -71,7 +73,8 @@ then fixed the generic causes behind them.
   emitted (#31); HTML5 character references are decoded in titles and term names (#34).
 - Privacy: e-mail redactions from a featured image's alt text are reported (#25), entity-encoded
   addresses are redacted in allow-listed post meta (#30), and in the category names `inventory`
-  prints (#35).
+  prints (#35); an address whose `@`, dots, `+` or `-` are written as character references,
+  encoded once or more, is redacted in every published text without decoding it again (#35).
 - Review: the migration report lists every point to decide as a review item, blocking or not,
   each with its location and a fixed sentence saying what to decide; a blocking item names the
   list line or the part of a "+" line to place (#29).
@@ -84,6 +87,8 @@ Accepted limitations of the milestone:
 - Gram 1.6.2 has no step alternatives (`AlternativeAST.options` holds ingredients or cookware
   only), so a list of alternative steps left among the steps (`list-in-steps`) stays text for a
   reviewer to rewrite.
+- A later step mention whose stated quantity contradicts its list line stays text and is not
+  reported; the check compares quantities on usages only (#76, Later).
 
 Deferred heuristic improvements (#45, #47, #54, #55, #58) and the Gram 1.6.3 upgrade (#67) are
 outside this milestone: none of them loses a quantity, an ingredient or a step. The upstream Gram
@@ -95,6 +100,7 @@ is part of the upgrade (#67).
 - Recipe-plugin structured data and Schema.org JSON-LD as extraction sources (#15).
 - AI-assisted extraction, bound by the "never invent" rule (#16).
 - Placing the part of a "+" list line that no step states, today left to the reviewer (#68).
+- Reporting a later step mention that states a quantity contradicting its list line (#76).
 - A second language pack (#18).
 
 ## MVP acceptance criteria
@@ -134,8 +140,8 @@ rerun resumes by content hashes (#13).
 - Non-Celsius temperatures: the generator assumes Celsius for a bare degree sign (#19).
 - Typed access to Gram's compiled model instead of casts (`src/check/compiled.ts`), to revisit on
   a Gram upgrade (#20).
-- Faithfulness errors remain on 5 of the 229 recipes of the real export, once the M4 batch is
-  merged: 1 `group-without-steps` (a listed ingredient the method never uses), 3
+- Faithfulness errors remain on 5 of the 229 recipes of the real export on `main`
+  after the M4 batch: 1 `group-without-steps` (a listed ingredient the method never uses), 3
   `ingredient-mismatch` (a part of a "+" line, left unlinked because which mention it
   belongs to is never guessed, an accepted limitation tracked in #68) and 1
   `quantity-contradicts-text` (the source contradicts itself). Each is a blocking review item
