@@ -75,6 +75,9 @@ export const SHARED_METHOD_AMBIGUOUS = 'ambiguous in the method every list share
 /** The review's reading of groups whose lists all come first, followed by one shared method. */
 export const SHARED_METHOD_GROUPS = 'groups kept as sections; their ingredients are referenced in the shared method';
 
+/** The review's reason for an earlier group's declaration line in a method every list shares. */
+export const SHARED_METHOD_DECLARATION = "declaration line holding the group's quantities; the method every list shares references them";
+
 /** Maps an image URL to the file it is written to, or null to keep the URL. */
 export type ImageResolver = (url: string) => string | null;
 
@@ -453,7 +456,9 @@ export function generateDraft(
       if (where === 'leading') lines.unshift(decl);
       else lines.push(decl);
       notes.push(`ingredients not named in the instructions, declared in a ${where} step: ${decl}`);
-      review.additions.push({ text: decls.map((u) => u.text).join(', '), reason: `${where} step declaring list ingredients no instruction names` });
+      // An earlier group of a shared method keeps only its declaration line, which the method references.
+      const reason = sharedGroup && group !== sharedGroup ? SHARED_METHOD_DECLARATION : `${where} step declaring list ingredients no instruction names`;
+      review.additions.push({ text: decls.map((u) => u.text).join(', '), reason });
     };
     declare(unlinked.filter((u) => !u.after), 'leading');
     declare(unlinked.filter((u) => u.after), 'trailing');

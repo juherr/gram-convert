@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { ingredientToken, stepsOf } from '../../../src/check/compiled.js';
 import { checkFaithfulness } from '../../../src/check/faithfulness.js';
 import type { FaithfulnessReport } from '../../../src/check/faithfulness.js';
-import { generateDraft, SHARED_METHOD_AMBIGUOUS, SHARED_METHOD_GROUPS } from '../../../src/gram/generate.js';
+import { generateDraft, SHARED_METHOD_AMBIGUOUS, SHARED_METHOD_DECLARATION, SHARED_METHOD_GROUPS } from '../../../src/gram/generate.js';
 import type { Draft, PostMeta } from '../../../src/gram/generate.js';
 import type { Compiled } from '../../../src/gram/toolchain.js';
 import { runToolchain } from '../../../src/gram/toolchain.js';
@@ -230,9 +230,26 @@ describe('generateDraft for a method every list shares', () => {
     compiledOf(draft);
     expect(ambiguousOf(draft)).toEqual([]);
   });
+
+  it("declares an earlier group's quantities as referenced by the shared method", () => {
+    const html = dough() + topping() + steps('Mélangez la farine et le beurre.', 'Ajoutez la farine et le sucre.');
+    const draft = draftOf(html);
+
+    expect(draft.review.additions).toContainEqual({ text: 'farine, beurre', reason: SHARED_METHOD_DECLARATION });
+    expect(draft.review.additions.filter((a) => a.reason.includes('no instruction names'))).toEqual([
+      { text: 'farine', reason: 'leading step declaring list ingredients no instruction names' },
+    ]);
+  });
 });
 
 describe('generateDraft outside a shared method', () => {
+  it('keeps the declaration reason of an ingredient no instruction names', () => {
+    const html = list('Ingrédients :', ['200 g de farine', '1 pincée de cannelle']) + steps('Mélangez la farine.');
+
+    expect(draftOf(html).review.additions).toContainEqual({ text: 'cannelle', reason: 'leading step declaring list ingredients no instruction names' });
+    expect(draftOf(html).review.additions.some((a) => a.reason === SHARED_METHOD_DECLARATION)).toBe(false);
+  });
+
   const frontmatter = [
     '---',
     "title: 'Essai de méthode partagée'",
