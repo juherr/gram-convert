@@ -11,6 +11,8 @@ import { slugify } from '@gram-lang/kitchen';
 
 import type { SegmentedPost } from '../extract/segment.js';
 import { segmentPost } from '../extract/segment.js';
+import type { Amount } from '../gram/contradiction.js';
+import { contradictingQuantity, sourceAmount } from '../gram/contradiction.js';
 import type { ImageResolver, LinkResolver } from '../gram/generate.js';
 import { relativeReference } from '../gram/generate.js';
 import { readingOrder } from '../gram/step-text.js';
@@ -175,15 +177,7 @@ function ingredientUsages(compiled: Compiled, pack: LanguagePack, withReferences
   return usages;
 }
 
-type Amount = { min: number; max: number } | null;
 type Quantity = { amount: string | null; unit: string | null };
-
-function sourceAmount(amount: string | null, pack: LanguagePack): Amount {
-  if (amount === null) return null;
-  const [a, b] = amount.split('-');
-  const min = pack.parseNumber(a ?? '');
-  return { min, max: b ? pack.parseNumber(b) : min };
-}
 
 const sameAmount = (a: Amount, b: CompiledAmount) =>
   b !== 'text' && (a === null ? b === null : b !== null && Math.abs(a.min - b.min) < 1e-9 && Math.abs(a.max - b.max) < 1e-9);
@@ -397,20 +391,11 @@ function checkIngredients(ctx: CheckContext): FaithfulnessReport['ingredients'] 
     });
   }
 
-  // A quantity must not contradict the one the step text states right before its mention. The
-  // text may use part of it (half the butter now, the rest later), so only a larger amount, or
-  // another unit, contradicts. A bare number before a measured mention counts something else
-  // (two sugars of 80 g in all). An indefinite article with a unit before a counted mention
-  // takes a measure of one item (a spoonful of one can).
+  // A quantity must not contradict the one the step text states right before its mention
+  // (`contradictingQuantity`, the rule the generator avoids too).
   for (const u of allUsages) {
-    const stated = pack.quantityBefore(u.before);
-    const amount = compiledAmount(u.qty);
-    if (!stated || amount === null || (stated.unit === null && u.unit !== null)) continue;
-    if (stated.article && u.unit === null) continue;
-    const said = sourceAmount(stated.amount, pack);
-    const contradicts =
-      (stated.unit !== null && !pack.sameUnitWord(stated.unit, u.unit)) || (said !== null && (amount === 'text' || said.max > amount.max + 1e-9));
-    if (contradicts) {
+    const stated = contradictingQuantity(u.before, compiledAmount(u.qty), u.unit, pack);
+    if (stated) {
       errors.push({
         code: 'quantity-contradicts-text',
         source: u.name,

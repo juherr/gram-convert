@@ -314,3 +314,29 @@ describe('markdownToText', () => {
     );
   });
 });
+
+describe('checkFaithfulness on a mention whose text contradicts the list quantity', () => {
+  it('leaves the gate clean once the quantity sits on a later mention', () => {
+    const html = [
+      '<strong>Ingrédients :</strong>',
+      '- 200 g de farine',
+      '- 50 g de beurre',
+      'Farinez le plan avec une cuillère à soupe de farine.',
+      'Mélangez la farine et le beurre.',
+    ].join('\n');
+    const draft = draftOf(html);
+    expect(draft.gram).toContain('Farinez le plan avec une cuillère à soupe de farine.');
+    expect(draft.gram).toContain('Mélangez la @farine{200 g} et le @beurre{50 g}.');
+    expect(ingredientErrors(check(html, draft))).toEqual([]);
+  });
+
+  it('still reports quantity-contradicts-text when every mention contradicts', () => {
+    const html = ['<strong>Ingrédients :</strong>', '- 200 g de farine', 'Pesez 300 g de farine.', 'Ajoutez 250 g de farine.'].join('\n');
+    const draft = draftOf(html);
+    expect(draft.gram).toContain('Pesez 300 g de @farine{200 g}.');
+    const report = check(html, draft);
+    expect(ingredientErrors(report)).toEqual([
+      { code: 'quantity-contradicts-text', source: 'farine', detail: 'farine: text says "300 g de", got [200,"g"]' },
+    ]);
+  });
+});

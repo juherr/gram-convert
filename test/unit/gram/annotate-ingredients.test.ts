@@ -220,3 +220,36 @@ describe('ingredientMarkup and a space before trailing punctuation', () => {
     expect(linkIngredient(['Salez au sel.'], spec('sel !', '1', 'g'), fr).lines).toStrictEqual(['Salez au @sel{1 g}.']);
   });
 });
+
+describe('linkIngredient and a quantity the text contradicts', () => {
+  it.each([false, true])('skips a mention whose text states another unit (reading order: %s)', (readingOrder) => {
+    const lines = ['Farinez le plan avec une cuillère à soupe de farine.', 'Mélangez la farine et le beurre.'];
+    const result = linkIngredient(lines, spec('farine', '200', 'g'), fr, { readingOrder });
+    expect(result.lines).toStrictEqual(['Farinez le plan avec une cuillère à soupe de farine.', 'Mélangez la @farine{200 g} et le beurre.']);
+    expect(result.line).toBe(1);
+  });
+
+  it.each([false, true])('skips a mention whose text states a larger amount (reading order: %s)', (readingOrder) => {
+    const lines = ['Pesez 300 g de farine.', 'Tamisez la farine.'];
+    const result = linkIngredient(lines, spec('farine', '200', 'g'), fr, { readingOrder });
+    expect(result.lines).toStrictEqual(['Pesez 300 g de farine.', 'Tamisez la @farine{200 g}.']);
+  });
+
+  it.each([false, true])('keeps a mention whose text states a part of the amount (reading order: %s)', (readingOrder) => {
+    const lines = ['Mélangez 50 g de farine et le sucre.', 'Ajoutez le reste de la farine.'];
+    const result = linkIngredient(lines, spec('farine', '200', 'g'), fr, { readingOrder });
+    expect(result.lines).toStrictEqual(['Mélangez 50 g de @farine{200 g} et le sucre.', 'Ajoutez le reste de la farine.']);
+  });
+
+  it.each([false, true])('keeps the first mention when every mention contradicts (reading order: %s)', (readingOrder) => {
+    const lines = ['Pesez 300 g de farine.', 'Ajoutez 250 g de farine.'];
+    const result = linkIngredient(lines, spec('farine', '200', 'g'), fr, { readingOrder });
+    expect(result.lines).toStrictEqual(['Pesez 300 g de @farine{200 g}.', 'Ajoutez 250 g de farine.']);
+  });
+
+  it('prefers a later phrase of the name to a contradicted longer one', () => {
+    const lines = ['Pesez 300 g de farine de riz.', 'Tamisez la farine.'];
+    const result = linkIngredient(lines, spec('farine de riz', '200', 'g'), fr);
+    expect(result.lines).toStrictEqual(['Pesez 300 g de farine de riz.', 'Tamisez la @farine de riz:farine{200 g}.']);
+  });
+});
