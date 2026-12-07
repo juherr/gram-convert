@@ -677,6 +677,60 @@ describe('segmentPost on text after the last step', () => {
     expect(post.trailingAmbiguous?.line.text).toBe('Le flan est cuit lorsque la lame ressort sèche');
   });
 
+  describe('an emphasised closing run after plain steps', () => {
+    const plain = [line('Mixez les panais.'), line('Versez dans un moule.')];
+
+    it('moves the whole run when one of its lines is editorial on its own', () => {
+      const run = [
+        line('NB : la pâte se travaille mieux bien froide.', ['em']),
+        line("J'utilise un robot pour aller plus vite.", ['em']),
+        line('Pour un goût plus sucré, ajoutez du miel.', ['em']),
+      ];
+      const post = recipe(...plain, ...run);
+
+      expect(steps(post)).toEqual(['Mixez les panais.', 'Versez dans un moule.']);
+      expect(texts(post.outro)).toEqual(texts(run));
+      expect(post.trailingAmbiguous).toBeNull();
+    });
+
+    it('moves the run when its editorial line closes it', () => {
+      const run = [line('Pour un goût plus sucré, ajoutez du miel.', ['em']), line('Je le fais toujours ainsi.', ['em'])];
+      const post = recipe(...plain, ...run);
+
+      expect(texts(post.outro)).toEqual(texts(run));
+      expect(post.trailingAmbiguous).toBeNull();
+    });
+
+    it('keeps an emphasised closing step without an editorial line in the run, and reports it', () => {
+      const post = recipe(...plain, line('Enfournez 10 minutes.', ['em']));
+
+      expect(steps(post)).toEqual(['Mixez les panais.', 'Versez dans un moule.', 'Enfournez 10 minutes.']);
+      expect(post.outro).toEqual([]);
+      expect(post.trailingAmbiguous?.line.text).toBe('Enfournez 10 minutes.');
+    });
+
+    it('keeps the run when one of its lines cannot be decided, and reports it', () => {
+      const run = [
+        line('NB : enfournez 5 minutes de plus.', ['em']),
+        line("J'utilise un robot pour aller plus vite.", ['em']),
+        line('Pour un goût plus sucré, ajoutez du miel.', ['em']),
+      ];
+      const post = recipe(...plain, ...run);
+
+      expect(steps(post)).toEqual([...texts(plain), ...texts(run)]);
+      expect(post.outro).toEqual([]);
+      expect(post.trailingAmbiguous?.line.text).toBe('Pour un goût plus sucré, ajoutez du miel.');
+    });
+
+    it('never takes the first line of the method into the run', () => {
+      const post = recipe(line('Mixez les panais.', ['em']), line('Je le fais toujours ainsi.', ['em']));
+
+      expect(steps(post)).toEqual(['Mixez les panais.']);
+      expect(texts(post.outro)).toEqual(['Je le fais toujours ainsi.']);
+      expect(post.trailingAmbiguous).toBeNull();
+    });
+  });
+
   it('moves an emphasised closing line in the first person after plain steps', () => {
     const post = recipe(line('Mixez les panais.'), line('Un régal, chez moi, par temps de grêle.', ['em']));
 

@@ -274,7 +274,8 @@ function sharesOneMethod(groups: IngredientGroup[]): boolean {
   );
 }
 
-type TrailingVerdict = 'step' | 'editorial' | 'ambiguous';
+/** `emphasised`: a step but for an emphasis the steps above do not carry, ambiguous alone. */
+type TrailingVerdict = 'step' | 'editorial' | 'ambiguous' | 'emphasised';
 
 const EMPHASIS = (l: Line) => l.marks.includes('em') || l.marks.includes('strong');
 /** A line wholly inside parentheses or square brackets, closing punctuation aside. */
@@ -318,9 +319,10 @@ const asksForAction = (l: Line, pack: LanguagePack) =>
  * for an action or states a fact (a number): such a line is ambiguous. A first-person marker makes
  * it editorial, unless it asks for an action or states a fact: such a line is ambiguous, under a
  * notes heading too. A notes heading above it makes it editorial, and so does a whole-line aside
- * without a number; with an action, such a line is ambiguous. An emphasis the steps above do not carry, or a paragraph after
- * an ordered list of steps, is too weak alone: such a line is ambiguous. Without any of these, an
- * action (an instruction or a duration) is a step, and anything else is ambiguous.
+ * without a number; with an action, such a line is ambiguous. A paragraph after an ordered list of
+ * steps is too weak alone: such a line is ambiguous. Without any of these, an action (an
+ * instruction or a duration) is a step, and anything else is ambiguous; an emphasis the steps
+ * above do not carry makes such a step `emphasised`, ambiguous unless its run moves.
  */
 function trailingVerdict(body: Line[], k: number, pack: LanguagePack): TrailingVerdict {
   const l = body[k] as Line;
@@ -337,14 +339,36 @@ function trailingVerdict(body: Line[], k: number, pack: LanguagePack): TrailingV
   const editorial =
     firstPerson || before.some((b) => isNotesHeading(b, pack)) || (PARENTHESISED.test(l.text) && !statesFact(l, pack));
   if (editorial) return action || (firstPerson && statesFact(l, pack)) ? 'ambiguous' : 'editorial';
-  const weak = (EMPHASIS(l) && before.some((b) => !EMPHASIS(b))) || (!l.listItem && before.some((b) => b.list === 'ordered'));
-  return action && !weak ? 'step' : 'ambiguous';
+  if (!action || (!l.listItem && before.some((b) => b.list === 'ordered'))) return 'ambiguous';
+  return EMPHASIS(l) && before.some((b) => !EMPHASIS(b)) ? 'emphasised' : 'step';
+}
+
+/**
+ * The position in `order` (indices of the text lines after the first one) where the emphasised
+ * run holding the line at position `n` starts, or null when the run does not move. The run is the
+ * contiguous emphasised lines around that line; it moves when every line of it above that line
+ * reads as editorial or as a step only its emphasis weakens, and at least one line of it reads
+ * as editorial on its own (the lines after it, already moved, included).
+ */
+function emphasisedRunStart(body: Line[], order: number[], n: number, pack: LanguagePack): number | null {
+  const emphasised = (m: number) => EMPHASIS(body[order[m] as number] as Line);
+  let editorial = n + 1 < order.length && emphasised(n + 1);
+  let top = n;
+  for (let m = n - 1; m >= 0 && emphasised(m); m--) {
+    const verdict = trailingVerdict(body, order[m] as number, pack);
+    if (verdict !== 'editorial' && verdict !== 'emphasised') return null;
+    editorial ||= verdict === 'editorial';
+    top = m;
+  }
+  return editorial ? top : null;
 }
 
 /**
  * Splits the editorial text after the last step off the last group's body. Lines are read from
  * the end and join it while they read as editorial; the first step stops the reading, and so does
- * an ambiguous line, which stays and is reported. A notes heading is read like any line, and so
+ * an ambiguous line, which stays and is reported. A step only its emphasis makes ambiguous moves
+ * with the emphasised run around it when that run holds an editorial line (`emphasisedRunStart`).
+ * A notes heading is read like any line, and so
  * are the lines after it: a step after it stops the reading. The first line of the body is never
  * taken: the method keeps a step, and that line is reported when it reads otherwise, whether the
  * lines after it moved or it is the only line of the body.
@@ -358,10 +382,18 @@ function splitOutro(groups: IngredientGroup[], pack: LanguagePack): { outro: Lin
   let start = body.length;
   let ambiguous: Line | null = null;
   let stopped = false;
-  for (const k of texts.filter((i) => i > first).reverse()) {
+  const order = texts.filter((i) => i > first);
+  for (let n = order.length - 1; n >= 0; n--) {
+    const k = order[n] as number;
     const verdict = trailingVerdict(body, k, pack);
+    const runStart = verdict === 'emphasised' ? emphasisedRunStart(body, order, n, pack) : null;
+    if (runStart !== null) {
+      n = runStart;
+      start = order[n] as number;
+      continue;
+    }
     if (verdict !== 'editorial') {
-      if (verdict === 'ambiguous') ambiguous = body[k] as Line;
+      if (verdict !== 'step') ambiguous = body[k] as Line;
       stopped = true;
       break;
     }
