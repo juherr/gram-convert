@@ -13,7 +13,19 @@ import type { IngredientLine } from '../language/types.js';
 import type { ConversionReview } from '../review/review.js';
 import { emptyReview } from '../review/review.js';
 import type { SiteConventions } from '../site/conventions.js';
-import { annotateDurations, annotateTemperatures, ingredientMarkup, linkIngredient, linkStatedQuantities, writableSpec } from './annotate.js';
+import {
+  annotateDurations,
+  annotateTemperatures,
+  ingredientMarkup,
+  linkIngredient,
+  linkStatedQuantities,
+  mentionSpans,
+  sharesMentionPhrase,
+  statingMentions,
+  writableSpec,
+} from './annotate.js';
+import type { DeclaredQuantity } from './attribution.js';
+import { statedDeclaration } from './attribution.js';
 import { documentFrontmatter, oneLine } from './frontmatter.js';
 
 /** Public post metadata a draft is generated from; `postMetaOf` reads it from the publishable view. */
@@ -54,6 +66,19 @@ export interface Draft {
 
 /** Why the editorial text after the last step is in the article, as the review records it. */
 export const OUTRO_REASON = 'editorial text after the last step';
+
+/**
+ * The review's reading of a list line whose ingredient a method shared by every list names
+ * ambiguously (`interpretations`, its `source` being the list line): its quantity is declared at
+ * the start of its section, or its mentions stay plain text, never referenced.
+ */
+export const SHARED_METHOD_AMBIGUOUS = 'ambiguous in the method every list shares';
+
+/** The review's reading of groups whose lists all come first, followed by one shared method. */
+export const SHARED_METHOD_GROUPS = 'groups kept as sections; their ingredients are referenced in the shared method';
+
+/** The review's reason for an earlier group's declaration line in a method every list shares. */
+export const SHARED_METHOD_DECLARATION = "declaration line holding the group's quantities; the method every list shares references them";
 
 /** Maps an image URL to the file it is written to, or null to keep the URL. */
 export type ImageResolver = (url: string) => string | null;
@@ -196,6 +221,80 @@ export function generateDraft(
   const namesOf = (parsed: IngredientLine) => listItems(parsed, pack).map((item) => item.name);
   // Every list name of the recipe: a head noun two of them share anchors neither.
   const allNames = seg.groups.flatMap((g) => g.ingredients.flatMap((ing) => namesOf(pack.parseIngredientLine(ing.text))));
+  const slug = (name: string) => slugify(name.toLowerCase());
+  // A method every list shares sits in the last group: each group keeps its section, and the
+  // method references (`@&`) the ingredients declared before it.
+  const sharedGroup = seg.sharedMethod ? seg.groups.filter((g) => g.ingredients.length).at(-1) : undefined;
+  const namesByGroup = new Map(seg.groups.map((g) => [g, g.ingredients.flatMap((ing) => namesOf(pack.parseIngredientLine(ing.text)))]));
+  /**
+   * The declarations made before the shared method, in reading order: each one's list line,
+   * written name, id and stated quantity. Two groups may declare the same id.
+   */
+  const declaredBefore: { line: Line; name: string; id: string; stated: DeclaredQuantity }[] = [];
+  /**
+   * Why a list line's ingredient is ambiguous in the shared method, by list line of its group:
+   * two groups holding the same line text each get their own review entry, which the check
+   * takes for one declaration.
+   */
+  const ambiguity = new Map<Line, string[]>();
+  const recordAmbiguity = (line: Line, reason: string) => {
+    const reasons = ambiguity.get(line) ?? [];
+    if (!reasons.includes(reason)) ambiguity.set(line, [...reasons, reason]);
+  };
+  /** The part word (`wholePartWord`) a text ends with before its "of" word, whole or elided. */
+  const partBefore = (lead: string): string | null => {
+    const { ofWord, elidedOf, wholePartWord } = pack.vocabulary;
+    const words = lead.trimEnd().split(/\s+/);
+    const last = words.at(-1) ?? '';
+    const part = words.at(-2) ?? '';
+    const of = ofWord.test(last) || (elidedOf.test(last) && last.replace(elidedOf, '') === '');
+    return of && wholePartWord.test(part) ? part : null;
+  };
+  /**
+   * The shared method with each mention of an ingredient declared before it written as an
+   * unquantified reference to the declaring name. A mention that names list lines of different
+   * ids stays text, and the declared ones are recorded as ambiguous. A mention of an id several
+   * declarations hold names the one whose quantity its text states (`statedDeclaration`);
+   * otherwise it stays text and each of them is recorded as ambiguous.
+   */
+  const referenceDeclared = (lines: string[]): string[] => {
+    const listLines = seg.groups.flatMap((g) => g.ingredients.map((ing) => ({ ing, names: namesOf(pack.parseIngredientLine(ing.text)) })));
+    const declaredIds = new Set(declaredBefore.map((d) => d.id));
+    let next = lines;
+    // Right to left, so that each offset still holds when it is rewritten.
+    for (const span of mentionSpans(lines, [...namesByGroup.values()].flat(), pack).reverse()) {
+      const ids = new Set(span.names.map(slug));
+      const candidates = declaredBefore.filter((d) => ids.has(d.id));
+      if (!candidates.length) continue;
+      if (ids.size > 1) {
+        for (const l of listLines) {
+          if (l.names.some((n) => span.names.includes(n) && declaredIds.has(slug(n)))) {
+            recordAmbiguity(l.ing, 'mentions left as text: the method does not say which group they name');
+          }
+        }
+        continue;
+      }
+      const text = next[span.line] ?? '';
+      const owner = candidates.length > 1 ? statedDeclaration(text.slice(0, span.at), candidates.map((d) => d.stated), pack) : 0;
+      const name = owner === null ? undefined : candidates[owner]?.name;
+      if (name === undefined) {
+        for (const d of candidates) recordAmbiguity(d.line, 'mentions left as text: several groups declare it and the method does not say which');
+        continue;
+      }
+      // "<part> of <mention>" names a part of the ingredient (a yolk of the eggs listed): never
+      // a use of the declared one, unless its own name holds that part.
+      const part = partBefore(text.slice(0, span.at));
+      if (part !== null && !name.split(/\s+/).some((w) => w.toLowerCase() === part.toLowerCase())) {
+        for (const l of listLines) {
+          if (l.names.some((n) => slug(n) === slug(name))) recordAmbiguity(l.ing, 'a mention naming only a part of it left as text');
+        }
+        continue;
+      }
+      const markup =ingredientMarkup({ name, amount: null, unit: null, note: null, reference: true }, name, span.written);
+      next = next.with(span.line, text.slice(0, span.at) + markup + text.slice(span.at + span.written.length));
+    }
+    return next;
+  };
 
   for (const group of seg.groups) {
     // A heading with no list and no step only introduces the groups below it: it opens no
@@ -254,7 +353,9 @@ export function generateDraft(
       gramLines.push(d.text);
     }
     let lines = gramLines;
-    const unlinked: { markup: string; text: string; after: boolean }[] = [];
+    const unlinked: { markup: string; text: string; after: boolean; line: Line; stated: DeclaredQuantity }[] = [];
+    /** The list names of the other groups, when this group holds the shared method. */
+    const elsewhere = group === sharedGroup ? [...namesByGroup].flatMap(([g, names]) => (g === group ? [] : names)) : [];
     const linkedIds = new Set<string>();
     const parsedLines = group.ingredients.map((ing) => ({ ing, parsed: pack.parseIngredientLine(ing.text) }));
     // List lines sharing an id take its mentions as the gate pairs them: the mention whose text
@@ -326,7 +427,22 @@ export function generateDraft(
           .slice(n + 1)
           .filter((l) => idsOf(l.parsed).has(id))
           .map((l) => statedOf(l.parsed, id));
-        const r = linkIngredient(lines, spec, pack, { readingOrder: sharedIds.has(id), others, stated: statedOf(parsed, id), claims });
+        // In a shared method, an ingredient another group lists too, or by a phrase a mention
+        // may use, takes its quantity only on the one method mention whose text states it.
+        if (group === sharedGroup && (elsewhere.some((o) => slug(o) === id) || sharesMentionPhrase(name, elsewhere, pack))) {
+          const stated = statedOf(parsed, id);
+          const s = linkIngredient(lines, spec, pack, { readingOrder: true, others, stated, claims, onlyStated: true });
+          const [sole, ...more] = statingMentions(lines, name, stated, pack);
+          if (s.line >= 0 && sole && !more.length && sole.line === s.line && sole.at === s.at && statingMentions(gramLines, name, stated, pack).length === 1) {
+            lines = s.lines;
+            linkedIds.add(id);
+          } else {
+            unlinked.push({ markup: ingredientMarkup(spec, name, name), text: name, after: false, line: ing, stated });
+            recordAmbiguity(ing, 'quantity declared at the start of its section: another group lists it and no single method mention states it');
+          }
+          continue;
+        }
+        const r =linkIngredient(lines, spec, pack, { readingOrder: sharedIds.has(id), others, stated: statedOf(parsed, id), claims });
         // Gram shows a declaration as its written name, which is text the source never had. The
         // gate pairs list lines with usages in reading order, so an id an earlier list line
         // already linked is declared after the steps, never before its first mention.
@@ -335,6 +451,8 @@ export function generateDraft(
             markup: ingredientMarkup(spec, name, name),
             text: name,
             after: linkedIds.has(id),
+            line: ing,
+            stated: statedOf(parsed, id),
           });
         } else {
           lines = r.lines;
@@ -342,17 +460,39 @@ export function generateDraft(
         }
       }
     }
+    if (sharedGroup) {
+      // What a declaration line defines before the shared method; the shared group's own
+      // trailing line comes after it.
+      for (const u of unlinked) {
+        if (group !== sharedGroup || !u.after) declaredBefore.push({ line: u.line, name: u.text, id: slug(u.text), stated: u.stated });
+      }
+    }
+    if (group === sharedGroup) lines = referenceDeclared(lines);
     const declare = (decls: typeof unlinked, where: 'leading' | 'trailing') => {
       if (!decls.length) return;
       const decl = decls.map((u) => u.markup).join(', ');
       if (where === 'leading') lines.unshift(decl);
       else lines.push(decl);
       notes.push(`ingredients not named in the instructions, declared in a ${where} step: ${decl}`);
-      review.additions.push({ text: decls.map((u) => u.text).join(', '), reason: `${where} step declaring list ingredients no instruction names` });
+      // An earlier group of a shared method keeps only its declaration line, which the method references.
+      const reason = sharedGroup && group !== sharedGroup ? SHARED_METHOD_DECLARATION : `${where} step declaring list ingredients no instruction names`;
+      review.additions.push({ text: decls.map((u) => u.text).join(', '), reason });
     };
     declare(unlinked.filter((u) => !u.after), 'leading');
     declare(unlinked.filter((u) => u.after), 'trailing');
     body.push(...lines);
+  }
+  if (sharedGroup) {
+    review.interpretations.push({
+      source: seg.groups.flatMap((g) => (g.ingredients.length && g.heading ? [g.heading.text] : [])).join(' / '),
+      as: SHARED_METHOD_GROUPS,
+      reason: 'every ingredient list comes first and one method serves them all',
+    });
+    for (const ing of seg.groups.flatMap((g) => g.ingredients)) {
+      const reasons = ambiguity.get(ing);
+      if (!reasons) continue;
+      review.interpretations.push({ source: ing.text, as: SHARED_METHOD_AMBIGUOUS, reason: reasons.join('; ') });
+    }
   }
   if (linkedListLines.length) article.push(linkedListLines.join('\n'));
   // Editorial text after the last step closes the article, as it closed the post.

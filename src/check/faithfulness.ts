@@ -15,8 +15,9 @@ import { segmentPost } from '../extract/segment.js';
 import type { Amount } from '../gram/contradiction.js';
 import { contradictingQuantity, sourceAmount } from '../gram/contradiction.js';
 import type { ImageResolver, LinkResolver } from '../gram/generate.js';
-import { mentionsOf, sharesMentionPhrase } from '../gram/annotate.js';
-import { relativeReference } from '../gram/generate.js';
+import { mentionSpans, mentionsOf, sharesMentionPhrase } from '../gram/annotate.js';
+import { relativeReference, SHARED_METHOD_AMBIGUOUS } from '../gram/generate.js';
+import { statedDeclaration } from '../gram/attribution.js';
 import { readingOrder } from '../gram/step-text.js';
 import type { Compiled } from '../gram/toolchain.js';
 import { runToolchain } from '../gram/toolchain.js';
@@ -200,6 +201,17 @@ function ingredientUsages(compiled: Compiled, pack: LanguagePack): { usages: Com
 }
 
 /**
+ * The list names a mention left as text in the method names, read as the generator reads its
+ * mentions (`mentionSpans`); the text each usage shows is blanked first.
+ */
+function mentionedAsText(method: string[], usages: CompiledUsage[], names: string[], pack: LanguagePack): Set<string> {
+  const text = method.map((step, n) =>
+    usages.reduce((shown, u) => (u.step === n ? shown.slice(0, u.at) + ' '.repeat(u.name.length) + shown.slice(u.at + u.name.length) : shown), step),
+  );
+  return new Set(mentionSpans(text, names, pack).flatMap((span) => span.names));
+}
+
+/**
  * In a method every list shares, whether the quantity a list line expects of `id`, placed on
  * the method mention `usage`, may belong to another group: the id, or a phrase a text may use to
  * mention it (`sharesMentionPhrase`), is listed by another group, and the mention is not the only
@@ -340,6 +352,10 @@ function checkIngredients(ctx: CheckContext): FaithfulnessReport['ingredients'] 
   const sectionsByGroup = seg.groups.map(() => new Set<number>());
   /** Groups with at least one ingredient named in a step rather than on a declaration line. */
   const groupsInSteps = new Set<number>();
+  /** Per group, each list line's id and the usage it paired with (null when missing). */
+  const pairedOf = seg.groups.map((): { raw: string; id: string; usage: CompiledUsage | null }[] => []);
+  /** The quantity the list line a usage paired with expects of it. */
+  const listedQuantity = new Map<CompiledUsage, Quantity>();
 
   const { usages: allUsages, method } = compiled ? ingredientUsages(compiled, pack) : { usages: [], method: [] };
   // The definitions no list line has paired with yet.
@@ -424,11 +440,14 @@ function checkIngredients(ctx: CheckContext): FaithfulnessReport['ingredients'] 
       const idx = pick(id, line);
       if (idx < 0) {
         errors.push({ code: 'ingredient-missing', source: raw, detail: id });
+        pairedOf[group]?.push({ raw, id, usage: null });
         ok = false;
         continue;
       }
       const [usage] = remaining.splice(idx, 1);
+      pairedOf[group]?.push({ raw, id, usage: usage ?? null });
       if (usage) {
+        listedQuantity.set(usage, { amount: expected.amount, unit: expected.unit });
         sectionsByGroup[group]?.add(usage.section);
         if (!usage.declaration) groupsInSteps.add(group);
         if (!plusLine) consumed.add(usage);
@@ -495,10 +514,58 @@ function checkIngredients(ctx: CheckContext): FaithfulnessReport['ingredients'] 
     if (new Set(used).size < used.length) errors.push({ code: 'groups-merged', detail: `sections ${used.join(', ')}` });
     // A group whose ingredients all sit on a declaration line lost its steps to another
     // section, and its quantities may sit on another group's mentions there. A group no source
-    // instruction follows (a decoration list, the last group of a post) had none to lose.
+    // instruction follows (a decoration list, the last group of a post) had none to lose. In a
+    // method every list shares, a group keeps only its declaration line: each of its
+    // ingredients is then referenced (`@&`) in a later method step, or the review records why
+    // the method's text does not say which group's ingredient it names.
+    //
+    // Gram ties a reference to an id, never to one of its definitions: two groups may declare
+    // the same id, and each declaration then needs a reference of its own. A reference of an id
+    // a single declaration line holds before it goes to that declaration, each declaration
+    // taking the first later reference no earlier one took. A reference of an id several
+    // declaration lines hold before it names only the one whose quantity its text states
+    // (`statedDeclaration`, the generator's rule), and none when its text states no single one:
+    // reading order is no evidence of which group it names.
+    //
+    // A review entry exempts one unreferenced list line, and only when the method leaves a
+    // mention of one of its names as text: the generator records a line once per group holding
+    // it, so an entry is tied to a declaration by count, the n-th entry of a line text to its
+    // n-th unreferenced occurrence in reading order.
+    const ambiguous = new Map<string, number>();
+    for (const x of review.interpretations) if (x.as === SHARED_METHOD_AMBIGUOUS) ambiguous.set(x.source, (ambiguous.get(x.source) ?? 0) + 1);
+    const leftAsText = mentionedAsText(method, allUsages, listLines.flatMap((l) => listItems(l.parsed, pack).map((item) => item.name)), pack);
+    const referenced = new Set<CompiledUsage>();
+    const taken = new Set<CompiledUsage>();
+    /** Whether the reference at `k` may name the declaration `usage`. */
+    const names = (reference: CompiledUsage, k: number, usage: CompiledUsage) => {
+      const candidates = allUsages.filter((d, j) => j < k && !d.reference && d.declaration && d.id === reference.id);
+      if (candidates.length < 2) return true;
+      const quantities = candidates.map((d) => listedQuantity.get(d) ?? { amount: null, unit: null });
+      const owner = statedDeclaration(reference.before, quantities, pack);
+      return owner !== null && candidates[owner] === usage;
+    };
+    for (const [at, usage] of allUsages.entries()) {
+      if (usage.reference || !usage.declaration) continue;
+      const reference = allUsages.find((u, k) => k > at && u.reference && u.id === usage.id && u.step !== null && !taken.has(u) && names(u, k, usage));
+      if (reference === undefined) continue;
+      taken.add(reference);
+      referenced.add(usage);
+    }
+    /** Whether every list line of the group is referenced later or exempted by a review entry. */
+    const referencedLater = (group: number) => {
+      const unreferenced = new Set((pairedOf[group] ?? []).flatMap(({ raw, usage }) => (usage !== null && referenced.has(usage) ? [] : [raw])));
+      let ok = true;
+      for (const raw of unreferenced) {
+        const left = ambiguous.get(raw) ?? 0;
+        const names = listItems(pack.parseIngredientLine(raw), pack).map((item) => item.name);
+        if (left > 0 && names.some((n) => leftAsText.has(n))) ambiguous.set(raw, left - 1);
+        else ok = false;
+      }
+      return ok;
+    };
     sectionsByGroup.forEach((sections, i) => {
       const stepsFollow = seg.groups.slice(i).some((g) => g.body.length > 0);
-      if (sections.size > 0 && !groupsInSteps.has(i) && stepsFollow) {
+      if (sections.size > 0 && !groupsInSteps.has(i) && stepsFollow && !(seg.sharedMethod && referencedLater(i))) {
         errors.push({ code: 'group-without-steps', source: seg.groups[i]?.heading?.text ?? `group ${i + 1}` });
       }
     });

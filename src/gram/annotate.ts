@@ -400,6 +400,48 @@ export function mentionsOf(texts: string[], name: string, pack: LanguagePack): {
 }
 
 /**
+ * The mentions of `name` in `lines` whose text states `stated` (`mentionsOf`, then the pack's
+ * `statesQuantity`), with the markup of `lines` hidden: offsets are those of `lines`.
+ */
+export function statingMentions(lines: string[], name: string, stated: StatedQuantity, pack: LanguagePack): { line: number; at: number }[] {
+  return mentionsOf(lines.map(maskMarkup), name, pack)
+    .filter((m) => pack.statesQuantity(m.lead, stated.amount, stated.unit))
+    .map(({ line, at }) => ({ line, at }));
+}
+
+/**
+ * Every place outside markup where `lines` mention one of `names` with a phrase `candidates`
+ * gives (no list line set aside, the seasoning verbs left out): the longest phrase at each
+ * place, as written, and every name it is a phrase of.
+ */
+export function mentionSpans(lines: string[], names: string[], pack: LanguagePack): { line: number; at: number; written: string; names: string[] }[] {
+  const verbs = new Set(Object.values(pack.vocabulary.seasoningVerb).map((v) => v.toLowerCase()));
+  const owners = new Map<string, string[]>();
+  for (const name of names) {
+    for (const phrase of candidates(normalizeTypography(name), [], pack).flat()) {
+      const key = phrase.toLowerCase();
+      if (verbs.has(key)) continue;
+      const known = owners.get(key) ?? [];
+      if (!known.includes(name)) owners.set(key, [...known, name]);
+    }
+  }
+  const alternatives = [...owners.keys()]
+    .sort((a, b) => b.length - a.length)
+    .map(escapeRe)
+    .join('|');
+  if (!alternatives) return [];
+  const re = new RegExp(String.raw`(?<![\p{L}\p{N}@&#])(?:${alternatives})(?![\p{L}\p{N}])`, 'giu');
+  return lines.flatMap((raw, line) => {
+    const text = normalizeTypography(raw);
+    return [...text.matchAll(re)].flatMap((m) => {
+      const at = m.index ?? 0;
+      if (!outsideMarkup(text, at, m[0].length) || !writableName(m[0])) return [];
+      return [{ line, at, written: raw.slice(at, at + m[0].length), names: owners.get(m[0].toLowerCase()) ?? [] }];
+    });
+  });
+}
+
+/**
  * Prefixes of `words`, longest first, each followed by its other-number last word, with the
  * shape word at `shapeAt` in both numbers. A lone letter is never a prefix: it matches elisions.
  */
