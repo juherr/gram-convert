@@ -520,6 +520,29 @@ describe('review items', () => {
     ]);
   });
 
+  it('lists each Gram warning the review accepts as a non-blocking item located by its code and reason', () => {
+    const items = [
+      {
+        ...CLEAN_ITEMS[0]!,
+        acceptedWarnings: [
+          { code: 'DAY_OVERFLOW', reason: 'a long rest is schedule advice' },
+          { code: 'INVALID_UNIT', reason: 'accepted by hand' },
+        ],
+      },
+      ...CLEAN_ITEMS.slice(1),
+    ];
+    expect(buildReport(input({ items })).reviewItems).toEqual([
+      {
+        wpId: 510,
+        code: 'warning-accepted',
+        location: 'DAY_OVERFLOW: a long rest is schedule advice',
+        clarify: clarify('warning-accepted'),
+        blocking: false,
+      },
+      { wpId: 510, code: 'warning-accepted', location: 'INVALID_UNIT: accepted by hand', clarify: clarify('warning-accepted'), blocking: false },
+    ]);
+  });
+
   it('lists each list line the shared method names ambiguously as a non-blocking item, and no other reading', () => {
     const items = [
       {
@@ -586,6 +609,7 @@ describe('review items', () => {
       'check-failed': 0,
       'toolchain-failed': 0,
       'item-error': 0,
+      'warning-accepted': 0,
     } satisfies Record<ReviewItemCode, 0>;
     for (const code of Object.keys(codes) as ReviewItemCode[]) {
       expect(REVIEW_ITEM_CLARIFY[code], code).toMatch(/^[A-Z].*\.$/);

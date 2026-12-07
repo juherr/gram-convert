@@ -12,6 +12,7 @@ import { migrate } from '../../../src/cli/migrate.js';
 import type { MigrateOptions } from '../../../src/cli/migrate.js';
 import { isInError, REVIEW_ITEM_CLARIFY } from '../../../src/corpus/report.js';
 import type { MigrationReport } from '../../../src/corpus/report.js';
+import { DAY_OVERFLOW_REASON } from '../../../src/gram/generate.js';
 import type { MediaFetcher } from '../../../src/media/acquire.js';
 import { siteConfigFrom } from '../../../src/site/config.js';
 import { countEmailLike, countIpv4, countIpv6, countPresent, decodeHtml } from '../../support/leaks.js';
@@ -652,6 +653,53 @@ describe('migrate', () => {
     expect(blockingOf(report, 510).map(([code]) => code)).toEqual(['check-failed']);
     const shared = report.reviewItems.filter((i) => i.wpId === 510 && i.code === 'shared-method-ambiguous');
     expect(shared.map((i) => i.location)).toEqual(['50 g de farine']);
+  });
+
+  describe('on a long rest the draft review accepts', () => {
+    const withLongRest = async () => {
+      const step = 'enfournez 7 minutes à 190 °C.';
+      const xml = (await readFile(wxrPath, 'utf8')).replace(step, `enfournez 7 minutes à 190 °C. Laissez reposer 30 heures.`);
+      expect(xml).toContain('30 heures');
+      const path = join(root, 'long-rest.xml');
+      await writeFile(path, xml);
+      return options({ wxrPath: path });
+    };
+    const acceptedOf = (report: MigrationReport) =>
+      report.reviewItems.filter((i) => i.code === 'warning-accepted').map((i) => [i.wpId, i.location, i.blocking]);
+    const DAY_OVERFLOW_ITEM = [510, `DAY_OVERFLOW: ${DAY_OVERFLOW_REASON}`, false];
+
+    it('lists the accepted DAY_OVERFLOW warning as a non-blocking review item', async () => {
+      const { report } = await migrate(await withLongRest());
+
+      expect(acceptedOf(report)).toEqual([DAY_OVERFLOW_ITEM]);
+      expect(report.items.find((i) => i.wpId === 510)?.faithfulness?.errors).toEqual([]);
+    });
+
+    it('keeps listing it for a recipe edited by hand, reading the retained review', async () => {
+      const opts = await withLongRest();
+      await migrate(opts);
+      const gramPath = join(out, 'recipes/tuiles-sumac.gram');
+      await writeFile(gramPath, (await readFile(gramPath, 'utf8')).replace('Neuf tuiles pourpres', 'Neuf tuiles'));
+
+      const { report } = await migrate(opts);
+
+      expect(statusOf(report, 510)).toBe('kept (manual)');
+      expect(acceptedOf(report)).toEqual([DAY_OVERFLOW_ITEM]);
+    });
+
+    it('ignores a malformed accepted warning of a retained review', async () => {
+      const opts = await withLongRest();
+      await migrate(opts);
+      const reviewPath = join(out, 'recipes/tuiles-sumac.review.json');
+      const file = JSON.parse(await readFile(reviewPath, 'utf8'));
+      file.review.acceptedWarnings.push({ code: 4, reason: 'x' }, { code: 'INVALID_UNIT' });
+      await writeFile(reviewPath, `${JSON.stringify(file, null, 2)}\n`);
+
+      const { report } = await migrate(opts);
+
+      expect(statusOf(report, 510)).toBe('kept (manual)');
+      expect(acceptedOf(report)).toEqual([DAY_OVERFLOW_ITEM]);
+    });
   });
 
   describe('internal links', () => {

@@ -162,7 +162,9 @@ files.
 
 A Gram `DAY_OVERFLOW` warning (a long rest pushing a working day back) is schedule advice, not a
 reading error: the generated review accepts it in `acceptedWarnings` with its reason, so it
-raises no `gram-warning`. Every other Gram warning still does.
+raises no `gram-warning`. Every other Gram warning still does. Each warning a review accepts,
+as generated or as kept on disk (entries without a string `code` and `reason` are ignored),
+stays visible as a non-blocking `warning-accepted` review item located by its code and reason.
 
 ## Documentation
 

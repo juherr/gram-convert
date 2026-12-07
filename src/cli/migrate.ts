@@ -265,6 +265,7 @@ function generateItem(
       // Reported for what was generated: a kept (manual) item is rechecked from disk without them.
       diagnostics: draft.diagnostics,
       interpretations: draft.review.interpretations,
+      acceptedWarnings: draft.review.acceptedWarnings,
     },
   };
 }
@@ -336,21 +337,24 @@ async function recheckFromDisk(
     }
   }
   const losses = Array.isArray(review?.losses) ? review.losses.filter((l): l is string => typeof l === 'string') : [];
-  const interpretations = retainedInterpretations(review);
-  return { wpId: c.item.id, documents, toolchain, faithfulness, losses, interpretations, ...errorField(errors) };
+  const interpretations = retainedEntries(review?.interpretations, 'source', 'as');
+  const acceptedWarnings = retainedEntries(review?.acceptedWarnings, 'code', 'reason');
+  return { wpId: c.item.id, documents, toolchain, faithfulness, losses, interpretations, acceptedWarnings, ...errorField(errors) };
 }
 
 /**
- * The readings of a retained review that carry a string `source` and `as`, in their order; an
- * entry of another shape is ignored, as a loss that is not a string is.
+ * The entries of a retained review list that carry a string under both keys, reduced to them and
+ * in their order; an entry of another shape is ignored, as a loss that is not a string is.
  */
-function retainedInterpretations(review: ConversionReview | null): NonNullable<ReportItemInput['interpretations']> {
-  const entries: unknown = review?.interpretations;
+function retainedEntries<A extends string, B extends string>(entries: unknown, a: A, b: B): (Record<A, string> & Record<B, string>)[] {
   if (!Array.isArray(entries)) return [];
   return entries.flatMap((x: unknown) => {
     if (typeof x !== 'object' || x === null) return [];
-    const { source, as } = x as Record<string, unknown>;
-    return typeof source === 'string' && typeof as === 'string' ? [{ source, as }] : [];
+    const fields = x as Record<string, unknown>;
+    const first = fields[a];
+    const second = fields[b];
+    if (typeof first !== 'string' || typeof second !== 'string') return [];
+    return [{ [a]: first, [b]: second } as Record<A, string> & Record<B, string>];
   });
 }
 

@@ -57,9 +57,13 @@ export const TOOLCHAIN_FAILED_ITEM = 'toolchain-failed';
 /** The review item of an item error no `ItemFailureCode` names; blocking. */
 export const ITEM_ERROR_ITEM = 'item-error';
 
+/** The review item of a Gram warning the item's review accepts (`acceptedWarnings`); not blocking. */
+export const WARNING_ACCEPTED_ITEM = 'warning-accepted';
+
 /**
  * What a review item can be about: a faithfulness error, an item failure or a toolchain failure
- * (blocking), a diagnostic or a shared-method ambiguity of the review (not blocking).
+ * (blocking), a diagnostic, a shared-method ambiguity or an accepted warning of the review (not
+ * blocking).
  */
 export type ReviewItemCode =
   | FaithfulnessErrorCode
@@ -67,7 +71,8 @@ export type ReviewItemCode =
   | typeof SHARED_METHOD_AMBIGUOUS_ITEM
   | ItemFailureCode
   | typeof TOOLCHAIN_FAILED_ITEM
-  | typeof ITEM_ERROR_ITEM;
+  | typeof ITEM_ERROR_ITEM
+  | typeof WARNING_ACCEPTED_ITEM;
 
 /** What a reviewer must decide, per code; fixed English sentences. */
 export const REVIEW_ITEM_CLARIFY: Readonly<Record<ReviewItemCode, string>> = {
@@ -106,6 +111,7 @@ export const REVIEW_ITEM_CLARIFY: Readonly<Record<ReviewItemCode, string>> = {
   'check-failed': 'Fix the files of the item so that the faithfulness check runs on them, or regenerate the item.',
   'toolchain-failed': 'Fix the Gram recipe so that the official toolchain reads it.',
   'item-error': 'Resolve the error reported on this item.',
+  'warning-accepted': 'Check that the reason the review gives for accepting this Gram warning holds; otherwise fix what it points at.',
 };
 
 /**
@@ -148,6 +154,11 @@ export interface ReportItemInput {
    * review item located on its list line.
    */
   interpretations?: readonly Pick<ConversionReview['interpretations'][number], 'source' | 'as'>[];
+  /**
+   * The Gram warnings the item's review accepts, as generated or as retained on disk; each one
+   * becomes a non-blocking review item located by its code and reason.
+   */
+  acceptedWarnings?: readonly ConversionReview['acceptedWarnings'][number][];
 }
 
 export interface ReportInput {
@@ -292,6 +303,9 @@ const reviewItemsOf = (
     ...items.flatMap((i) => failureItemsOf(i, inputs.find((x) => x.wpId === i.wpId))),
     ...diagnostics.map((d) => reviewItem(d.wpId, d.code, d.detail ?? '', false)),
     ...sharedMethodItemsOf(inputs),
+    ...inputs.flatMap((i) =>
+      (i.acceptedWarnings ?? []).map((w) => reviewItem(i.wpId, WARNING_ACCEPTED_ITEM, `${w.code}: ${w.reason}`, false)),
+    ),
   ].sort((a, b) => a.wpId - b.wpId || Number(b.blocking) - Number(a.blocking) || compareStrings(a.code, b.code));
 
 const redactionLoss = (n: number): string => `${n} e-mail address${n === 1 ? '' : 'es'} redacted`;
