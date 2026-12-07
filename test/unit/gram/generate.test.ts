@@ -489,6 +489,24 @@ describe('generateDraft on text after the last step', () => {
     expect(report.errors).toEqual([]);
   });
 
+  it.each([
+    ['a condition of the process', 'Vous pouvez poursuivre la cuisson si la sauce est trop liquide.'],
+    ['a listed ingredient and a condition', 'Vous pouvez ajouter un peu de miel si besoin.'],
+  ])('keeps a closing possibility phrasing with %s in the Gram', (_, text) => {
+    const html = [
+      '<p><strong>Ingrédients :</strong></p>',
+      '<ul><li>3 panais</li><li>2 cuillères à soupe de miel</li></ul>',
+      '<p>Mixez les panais.</p>',
+      '<p>Servez chaud.</p>',
+      `<p>${text}</p>`,
+    ].join('\n');
+    const result = draft(html, meta({ featuredImage: null }));
+
+    expect(result.gram).toContain(text.slice(0, 20));
+    expect(result.article).not.toContain(text.slice(0, 20));
+    expect(result.review.movedToArticle).toEqual([]);
+  });
+
   it('moves a closing variant lead asking for an action to the article, keeps every step and reports nothing', () => {
     const html = [
       '<p><strong>Ingrédients :</strong></p>',

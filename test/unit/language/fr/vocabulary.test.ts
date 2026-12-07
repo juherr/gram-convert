@@ -46,6 +46,7 @@ describe('pattern fields', () => {
     ['editorialLead', 'Suggestion de service : avec du pain', 'Pour la pâte au sumac :'],
     ['variantLead', 'Pour une version plus douce, remplacez le sumac', 'Pour une pâte plus souple, ajoutez du lait'],
     ['optionalModal', 'Si besoin, on peut ajouter du lait', "Quand on peut toucher la pâte, l'étaler"],
+    ['processCondition', 'poursuivez la cuisson si la sauce est trop liquide', 'si vous le souhaitez, ajoutez du yuzu'],
   ];
 
   it.each(cases)('%s matches %j and not %j', (field, matching, other) => {

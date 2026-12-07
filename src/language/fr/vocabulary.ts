@@ -126,4 +126,11 @@ export const vocabulary: LanguageVocabulary = {
    */
   optionalModal:
     /^([^,]*,)?\s*(?:il est (?:aussi\s+|également\s+)?possible\s+(?:de(?![\p{L}])|d['’])|(?:vous|on|ils|elles)\s+(?:pouvez|peut|peuvent|pourrez|pourra|pourront)(?![\p{L}]))/iu,
+  /**
+   * "si la sauce est trop liquide", "s'il épaissit", "si besoin", "si nécessaire", "au besoin",
+   * "selon le goût". Broader than `conditional`, which reads ingredient mentions. "si vous le
+   * souhaitez", "si vous préférez" set the reader's wish, and "même si" concedes: no condition.
+   */
+  processCondition:
+    /(?<![\p{L}])(?:(?<!même\s)(?:si|s['’]ils?)(?![\p{L}])(?!\s+vous\s+(?:le\s+|l['’]\s*)?(?:souhaitez|voulez|préférez|aimez|désirez)(?![\p{L}]))|au\s+besoin(?![\p{L}])|selon(?![\p{L}]))/iu,
 };

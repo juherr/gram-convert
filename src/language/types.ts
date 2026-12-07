@@ -167,6 +167,11 @@ export interface LanguageVocabulary {
    * reads to tell an option from a step that opens with an instruction.
    */
   optionalModal: RegExp;
+  /**
+   * A condition of the recipe's process ("if needed", "if the sauce is too thin", "to taste"),
+   * not of the reader's wishes: an option carrying one is an optional step of the recipe.
+   */
+  processCondition: RegExp;
 }
 
 export interface LanguagePack {

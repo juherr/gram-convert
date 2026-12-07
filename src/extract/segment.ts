@@ -319,10 +319,13 @@ const afterLead = (l: Line, pack: LanguagePack): Line => {
 const asksForAction = (l: Line, pack: LanguagePack) =>
   pack.vocabulary.instruction.test(l.text) || pack.vocabulary.durationMention.test(l.text);
 
-/** A modal offering an option, unless the clause before it opens with an instruction. */
+/**
+ * A modal offering an option, unless the clause before it opens with an instruction, or the line
+ * sets a condition of the process ("if the sauce is too thin"): an optional step of this recipe.
+ */
 const offersOption = (l: Line, pack: LanguagePack) => {
   const m = pack.vocabulary.optionalModal.exec(l.text);
-  return m !== null && !pack.vocabulary.instruction.test(m[1] ?? '');
+  return m !== null && !pack.vocabulary.instruction.test(m[1] ?? '') && !pack.vocabulary.processCondition.test(l.text);
 };
 
 /** Unit conversions and nothing else: "1 cup = 25 cl", several joined by "," or ";". */

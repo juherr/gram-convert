@@ -597,12 +597,28 @@ describe('segmentPost on text after the last step', () => {
       'Si vous le souhaitez, vous pouvez ajouter quelques graines de courge.',
       'Les enfants peuvent le boire tiède, ils peuvent aussi y tremper du pain.',
       'Astuce : vous pouvez ajouter 1 cuillère de miel.',
+      'Il est possible d’y ajouter des noix concassées.',
+      'Vous pouvez aussi garnir le velouté de lait d’avoine moussé.',
     ])('moves a possibility phrasing %j', (text) => {
       const post = recipe(...plain, line(text));
 
       expect(steps(post)).toEqual(texts(plain));
       expect(texts(post.outro)).toEqual([text]);
       expect(post.trailingAmbiguous).toBeNull();
+    });
+
+    it.each([
+      'Vous pouvez poursuivre la cuisson si la sauce est trop liquide.',
+      'Vous pouvez ajouter un peu de miel si besoin.',
+      'On peut rallonger le velouté au besoin.',
+      'S’il épaissit, vous pouvez ajouter un peu de lait d’avoine.',
+      'Vous pouvez ajuster le sel selon le goût du bouillon.',
+    ])('keeps a possibility phrasing %j that sets a condition of the process, and reports it as before', (text) => {
+      const post = recipe(...plain, line(text));
+
+      expect(steps(post)).toEqual([...texts(plain), text]);
+      expect(post.outro).toEqual([]);
+      expect(post.trailingAmbiguous?.line.text).toBe(text);
     });
 
     it.each(['NB : 1 tasse = 25 cl.', 'NB : 1 c. à soupe = 15 g', 'Remarque : 1,5 kg = 3 livres ; 1 once = 28 g.'])(
