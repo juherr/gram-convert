@@ -190,6 +190,13 @@ describe('buildInventory', () => {
       ]);
     });
 
+    it('redacts an address whose @ the parser left as an entity, double-encoded in the export', () => {
+      expect(namesOf(['Ask someone&#64;example.invalid', 'Ask someone&#x40;example.invalid'])).toEqual([
+        `Ask ${REDACTED_EMAIL}`,
+        `Ask ${REDACTED_EMAIL}`,
+      ]);
+    });
+
     it('does not decode a second time a name the parser already decoded', () => {
       expect(namesOf(['Soupes &amp; potages &#64; maison'])).toEqual(['Soupes &amp; potages &#64; maison']);
     });

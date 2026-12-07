@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { main } from '../../../src/cli/main.js';
 import { REDACTED_EMAIL } from '../../../src/wxr/privacy.js';
-import { countEmailLike, countPresent } from '../../support/leaks.js';
+import { countEmailLike, countPresent, decodeHtml } from '../../support/leaks.js';
 
 const wxrPath = fileURLToPath(new URL('../../fixtures/wxr/corpus.xml', import.meta.url));
 const repoRoot = fileURLToPath(new URL('../../../', import.meta.url));
@@ -151,6 +151,28 @@ describe('main: migrate', () => {
     expect(stdout).not.toContain('\trecipes/');
     await stat(join(out, 'recipes', 'tuiles-sumac.gram'));
     await stat(join(out, 'reports', 'migration.json'));
+  });
+
+  it('writes no double-encoded address of a title or a term name to the corpus or the reports', async () => {
+    const xml = (await readFile(wxrPath, 'utf8'))
+      .replace('Tuiles pourpres au sumac du mardi', 'Tuiles someone&amp;#64;example.invalid')
+      .replace('"tuiles-biscuits"><![CDATA[Tuiles et biscuits]]>', '"tuiles-biscuits"><![CDATA[Ask someone&amp;#x40;example.invalid]]>')
+      .replace('"sumac"><![CDATA[sumac]]>', '"sumac"><![CDATA[someone&amp;commat;example.invalid]]>');
+    const encoded = join(root, 'encoded.xml');
+    await writeFile(encoded, xml);
+
+    expect(await run('migrate', encoded, '--out', out)).toBe(0);
+
+    const written: string[] = [];
+    for (const entry of await readdir(out, { recursive: true, withFileTypes: true })) {
+      if (entry.isFile()) written.push(await readFile(join(entry.parentPath, entry.name), 'utf8'));
+    }
+    expect(written.some((text) => text.includes(REDACTED_EMAIL)), 'a redacted address').toBe(true);
+    for (const text of written) {
+      expect(countPresent(text, ['someone']), 'address local part').toBe(0);
+      expect(countEmailLike(decodeHtml(decodeHtml(text))), 'e-mail-like strings').toBe(0);
+    }
+    expect(stdout).toContain('emails:redacted: 3\n');
   });
 
   it('applies every repeated --regenerate', async () => {

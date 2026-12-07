@@ -377,11 +377,14 @@ reaches it by accident.
   read as HTML: an address written with entities (`cook&#64;example.test`) or split across
   inline markup (`cook<span>@example.test</span>`, joined where `htmlToLines` joins text) is
   replaced in the source, the markup and every other character left as written, and entities
-  decoded once (`&amp;#64;` stays). Titles and term names are plain text: `parseWxr` decodes
+  decoded once. Titles and term names are plain text: `parseWxr` decodes
   every HTML5 character reference in them once, as parse5 decodes body text (`entities`,
   `DecodingMode.Legacy`), so `cook&commat;example.test` reaches the redaction as an address,
-  `&amp;#64;` becomes the literal text `&#64;`, and no markup is parsed. The frontmatter writes
-  that plain value; a term's redactions count on every item carrying the term. Each item
+  `&amp;#64;` becomes the literal text `&#64;`, and no markup is parsed. Since a renderer would
+  show that `&#64;` as `@`, the address pattern also accepts an `@` written as a reference
+  (`&#64;`, `&#x40;`, `&commat;`, the numeric ones with or without their `;` but never run on
+  into a longer number), encoded once or more through `&amp;`, without decoding anything; an address whose dot is a reference too (`&period;`) is not detected. The
+  frontmatter writes that plain value; a term's redactions count on every item carrying the term. Each item
   counts its `redactedEmails` (occurrences, `mailto:` targets included); the migration report
   adds a loss on the item
   (`<n> e-mail address(es) redacted`) and the `emails:redacted` total, never the address. The

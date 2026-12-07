@@ -103,8 +103,16 @@ export interface PublishableItem {
 /** What an e-mail address of a publishable text becomes. */
 export const REDACTED_EMAIL = '[e-mail redacted]';
 
-/** An address as the leak checks see it; the last label is captured to tell media names apart. */
-const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.([a-z]{2,})\b/gi;
+/**
+ * An address as the leak checks see it; the last label is captured to tell media names apart.
+ * Its `@` may also be written as a character reference (`&#64;`, `&#x40;`, `&commat;`), encoded
+ * once or more through `&amp;`: an export that double-encodes it reaches the outputs as `&#64;`,
+ * which a Markdown renderer shows as `@`. A numeric reference may lack its `;`, as HTML decodes
+ * it anyway, but not run on into a longer number (`&#640`, `&#x40e`). Nothing is decoded; a dot
+ * written as a reference (`&period;`) is not recognised.
+ */
+const EMAIL =
+  /[\w.+-]+(?:@|&(?:amp;)*(?:#0*64(?![0-9]);?|#x0*40(?![0-9a-f]);?|commat;))[\w-]+(?:\.[\w-]+)*\.([a-z]{2,})\b/gi;
 /** Retina and size suffixes (`photo@2x.jpg`) look like addresses and are not. */
 const MEDIA_EXTENSIONS = new Set(['jpg', 'jpeg', 'png', 'gif', 'webp', 'avif', 'svg', 'bmp', 'tif', 'tiff', 'heic']);
 /** A `mailto:` href attribute, quoted or not, with the whitespace before it. */
