@@ -340,3 +340,42 @@ describe('checkFaithfulness on a mention whose text contradicts the list quantit
     ]);
   });
 });
+
+describe('checkFaithfulness on a "+" list line of one ingredient', () => {
+  const list = ['<strong>Ingrédients :</strong>', '- 100 g de sucre + 1 cuillère à soupe', '- 2 œufs'];
+
+  it('places a quantity only on the mention whose text states it', () => {
+    const html = [...list, 'Saupoudrez le moule avec 1 cuillère à soupe de sucre.', 'Fouettez les œufs et ajoutez le sucre.'].join('\n');
+    const draft = draftOf(html);
+    expect(draft.gram).toMatch(/avec 1 cuillère à soupe de @sucre\{1%?\s?cuillère à soupe\}\./);
+    expect(draft.gram).toContain('Fouettez les @œufs{2} et ajoutez le sucre.');
+    expect(draft.notes).toContain('quantity of a "+" line not linked (no step text states it; split it by hand): ["100","g"] in: 100 g de sucre + 1 cuillère à soupe');
+    // The unplaced quantity stays an error; nothing contradicts the text.
+    expect(codes(check(html, draft))).toEqual(['ingredient-mismatch']);
+  });
+
+  it('places every stated quantity, the first in reading order as the definition', () => {
+    const html = [...list, 'Saupoudrez le moule avec 1 cuillère à soupe de sucre.', 'Fouettez les œufs avec 100 g de sucre.'].join('\n');
+    const draft = draftOf(html);
+    expect(draft.gram).toMatch(/avec 1 cuillère à soupe de @sucre\{1%?\s?cuillère à soupe\}\./);
+    expect(draft.gram).toContain('Fouettez les @œufs{2} avec 100 g de @&sucre{100 g}.');
+    expect(draft.notes.some((n) => n.includes('"+"'))).toBe(false);
+    expect(ingredientErrors(check(html, draft))).toEqual([]);
+  });
+
+  it('keeps the first quantity on the first mention when no text states a quantity', () => {
+    const html = [...list, 'Fouettez les œufs et ajoutez le sucre.'].join('\n');
+    const draft = draftOf(html);
+    expect(draft.gram).toContain('Fouettez les @œufs{2} et ajoutez le @sucre{100 g}.');
+    expect(draft.notes).toContain(
+      'second quantity after "+" not linked (split it by hand, declare the ids): ["1","cuillère à soupe",""] in: 100 g de sucre + 1 cuillère à soupe',
+    );
+  });
+
+  it('leaves a "+" quantity naming another ingredient to the reviewer', () => {
+    const html = ['<strong>Ingrédients :</strong>', '- 100 g de sucre + 1 pincée de sel', 'Ajoutez 1 pincée de sel puis le sucre.'].join('\n');
+    const draft = draftOf(html);
+    expect(draft.gram).toContain('Ajoutez 1 pincée de sel puis le @sucre{100 g}.');
+    expect(draft.notes.some((n) => n.startsWith('second quantity after "+" not linked'))).toBe(true);
+  });
+});

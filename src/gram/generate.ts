@@ -12,7 +12,7 @@ import type { IngredientLine } from '../language/types.js';
 import type { ConversionReview } from '../review/review.js';
 import { emptyReview } from '../review/review.js';
 import type { SiteConventions } from '../site/conventions.js';
-import { annotateDurations, annotateTemperatures, ingredientMarkup, linkIngredient, writableSpec } from './annotate.js';
+import { annotateDurations, annotateTemperatures, ingredientMarkup, linkIngredient, linkStatedQuantities, writableSpec } from './annotate.js';
 import { documentFrontmatter, oneLine } from './frontmatter.js';
 
 /** Public post metadata a draft is generated from; `postMetaOf` reads it from the publishable view. */
@@ -283,14 +283,27 @@ export function generateDraft(
         notes.push(`list line copied to the article for its link: ${ing.text}`);
       }
       if (parsed.issues.length) notes.push(`ingredient needs review (${parsed.issues.join(', ')}): ${ing.text}`);
+      const names = namesOf(parsed);
+      const specs = names.map((name) => ({ name, amount: parsed.amount, unit: parsed.unit, note: parsed.note, optional: parsed.optional }));
+      const othersOf = (id: string) => allNames.filter((o) => slugify(o.toLowerCase()) !== id);
+      // A "+" line of one ingredient places each quantity only on a mention whose text states
+      // it; when no text states any, the first quantity is linked as on any other line.
+      const [single] = specs;
+      const plus =
+        single && specs.length === 1 && parsed.plus.length && parsed.plus.every((p) => !p.name) && writableSpec(single)
+          ? linkStatedQuantities(lines, single, [single, ...parsed.plus], pack, { others: othersOf(slugify(single.name.toLowerCase())) })
+          : null;
+      const plusLinked = plus?.placed.some(Boolean) ? plus : null;
+      if (plusLinked && !plusLinked.placed[0]) {
+        notes.push(`quantity of a "+" line not linked (no step text states it; split it by hand): ${JSON.stringify([parsed.amount, parsed.unit])} in: ${ing.text}`);
+      }
       // Which ingredient a "+" quantity belongs to is the reviewer's call: never guessed.
-      for (const p of parsed.plus) {
+      for (const [k, p] of parsed.plus.entries()) {
+        if (plusLinked?.placed[k + 1]) continue;
         notes.push(`second quantity after "+" not linked (split it by hand, declare the ids): ${JSON.stringify([p.amount, p.unit, p.name])} in: ${ing.text}`);
       }
-      const names = namesOf(parsed);
       // The gate looks the line up by compiled ids, never by written names.
       if (names.length > 1) review.ingredientIds[ing.text] = names.map((name) => slugify(name.toLowerCase()));
-      const specs = names.map((name) => ({ name, amount: parsed.amount, unit: parsed.unit, note: parsed.note, optional: parsed.optional }));
       // Markup Gram would misread (a reserved character in the name or note) is never written:
       // the line stays as written in the article's closing list, and the gate reports the
       // ingredient missing.
@@ -303,7 +316,12 @@ export function generateDraft(
         if (!writableSpec(spec)) continue;
         const name = spec.name;
         const id = slugify(name.toLowerCase());
-        const others = allNames.filter((o) => slugify(o.toLowerCase()) !== id);
+        if (plusLinked) {
+          lines = plusLinked.lines;
+          linkedIds.add(id);
+          continue;
+        }
+        const others = othersOf(id);
         const claims = parsedLines
           .slice(n + 1)
           .filter((l) => idsOf(l.parsed).has(id))

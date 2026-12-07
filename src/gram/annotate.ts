@@ -236,10 +236,12 @@ export interface IngredientSpec {
   note: string | null;
   /** Declared with Gram's optional marker `@?`. */
   optional?: boolean;
+  /** Written as a reference `@&` to the ingredient defined by an earlier mention. */
+  reference?: boolean;
 }
 
-/** The start of an ingredient's markup: `@` or, when optional, `@?`. */
-export const ingredientSigil = (spec: IngredientSpec): '@' | '@?' => (spec.optional ? '@?' : '@');
+/** The start of an ingredient's markup: `@`, `@?` when optional, `@&` for a reference. */
+export const ingredientSigil = (spec: IngredientSpec): '@' | '@?' | '@&' => (spec.reference ? '@&' : spec.optional ? '@?' : '@');
 
 /**
  * Characters Gram 1.6.2 never keeps in an ingredient name or alias written `@name{...}`, read
@@ -445,7 +447,8 @@ type StatedQuantity = { amount: string | null; unit: string | null };
  * sharing an id take their mentions as the gate pairs them: the earliest mention of any phrase
  * whose text states the line's quantity (`stated`, by default the spec's), else the earliest
  * whose text states no quantity of `claims` (the later list lines sharing the id), else the
- * earliest. Either way a mention in parentheses is taken only when no phrase of the name is
+ * earliest; with `onlyStated` too, only a mention whose text states `stated` is taken. Either
+ * way a mention in parentheses is taken only when no phrase of the name is
  * written outside one, and a mention whose text contradicts the spec's quantity (the gate's
  * `contradictingQuantity`) only when every mention does. `others` holds the names of the
  * recipe's other list lines, which keep a shared head noun from anchoring this one.
@@ -463,11 +466,13 @@ export function linkIngredient(
     others = [],
     stated = spec,
     claims = [],
+    onlyStated = false,
   }: {
     readingOrder?: boolean;
     others?: string[];
     stated?: StatedQuantity;
     claims?: StatedQuantity[];
+    onlyStated?: boolean;
   } = {},
 ): { lines: string[]; line: number; matched: string | null } {
   type Mention = { i: number; at: number; written: string };
@@ -541,8 +546,46 @@ export function linkIngredient(
       if (fallback && !readingOrder) return fallback;
       if (fallback && before(fallback, earliestFallback)) earliestFallback = fallback;
     }
+    if (onlyStated) return earliestStated;
     return earliestStated ?? earliestUnclaimed ?? earliest ?? earliestFallback ?? aside;
   }
+}
+
+/**
+ * Places each quantity of a list line written with "+" for one ingredient ("100 g + 1 spoon")
+ * on the mention whose text states it, never on another: which use takes which quantity is
+ * otherwise a guess. The first placed mention in reading order defines the ingredient, the
+ * others refer to it (`@&`). Returns the lines and, per quantity, whether it was placed.
+ */
+export function linkStatedQuantities(
+  lines: string[],
+  spec: IngredientSpec,
+  quantities: StatedQuantity[],
+  pack: LanguagePack,
+  { others = [] }: { others?: string[] } = {},
+): { lines: string[]; placed: boolean[] } {
+  const name = normalizeTypography(spec.name);
+  let next = lines;
+  // Every quantity is first written as a reference, without the note.
+  const markups: { line: number; markup: string; definition: string }[] = [];
+  const placed = quantities.map((q) => {
+    const part = { ...spec, amount: q.amount, unit: q.unit };
+    const reference = { ...part, note: null, reference: true };
+    const r = linkIngredient(next, reference, pack, { readingOrder: true, others, stated: q, onlyStated: true });
+    if (r.line < 0 || r.matched === null) return false;
+    next = r.lines;
+    markups.push({ line: r.line, markup: ingredientMarkup(reference, name, r.matched), definition: ingredientMarkup(part, name, r.matched) });
+    return true;
+  });
+  // The earliest in reading order then becomes the definition, note included.
+  const [first] = markups
+    .map((m) => ({ ...m, at: (next[m.line] ?? '').indexOf(m.markup) }))
+    .sort((a, b) => a.line - b.line || a.at - b.at);
+  if (first) {
+    const text = next[first.line] ?? '';
+    next = next.with(first.line, text.slice(0, first.at) + first.definition + text.slice(first.at + first.markup.length));
+  }
+  return { lines: next, placed };
 }
 
 /** A bullet opening with a short label and a colon ("- label : step text"). */

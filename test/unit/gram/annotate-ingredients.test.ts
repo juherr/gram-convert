@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { GRAM_NAME_RESERVED, gramQuantity, ingredientMarkup, ingredientSigil, linkIngredient } from '../../../src/gram/annotate.js';
+import { GRAM_NAME_RESERVED, gramQuantity, ingredientMarkup, ingredientSigil, linkIngredient, linkStatedQuantities } from '../../../src/gram/annotate.js';
 import { runToolchain } from '../../../src/gram/toolchain.js';
 import type { IngredientSpec } from '../../../src/gram/annotate.js';
 import { fr } from '../../../src/language/fr/index.js';
@@ -251,5 +251,29 @@ describe('linkIngredient and a quantity the text contradicts', () => {
     const lines = ['Pesez 300 g de farine de riz.', 'Tamisez la farine.'];
     const result = linkIngredient(lines, spec('farine de riz', '200', 'g'), fr);
     expect(result.lines).toStrictEqual(['Pesez 300 g de farine de riz.', 'Tamisez la @farine de riz:farine{200 g}.']);
+  });
+});
+
+describe('linkStatedQuantities', () => {
+  const quantities = [
+    { amount: '100', unit: 'g' },
+    { amount: '20', unit: 'g' },
+  ];
+
+  it('defines the ingredient at the first stated mention in reading order, the note there only', () => {
+    const lines = ['Saupoudrez le moule de 20 g de sucre.', 'Fouettez les œufs avec 100 g de sucre.'];
+    const result = linkStatedQuantities(lines, spec('sucre', '100', 'g', 'fin'), quantities, fr);
+    expect(result).toStrictEqual({
+      lines: ['Saupoudrez le moule de 20 g de @sucre{20 g}(fin).', 'Fouettez les œufs avec 100 g de @&sucre{100 g}.'],
+      placed: [true, true],
+    });
+    const toolchain = runToolchain(`${result.lines.join('\n\n')}\n`);
+    expect([toolchain.parseError, toolchain.warnings]).toEqual([null, []]);
+  });
+
+  it('places nothing on a mention whose text states no listed quantity', () => {
+    const lines = ['Ajoutez le sucre.', 'Fouettez les œufs avec 100 g de sucre.'];
+    const result = linkStatedQuantities(lines, spec('sucre', '100', 'g'), quantities, fr);
+    expect(result).toStrictEqual({ lines: ['Ajoutez le sucre.', 'Fouettez les œufs avec 100 g de @sucre{100 g}.'], placed: [true, false] });
   });
 });
