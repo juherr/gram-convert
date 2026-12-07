@@ -191,7 +191,9 @@ export function generateDraft(
   const linkedListLines: string[] = [];
   const yields = seg.groups.reduce<Yields>((acc, g) => ({ ...pack.yieldOf(g.heading?.text ?? ''), ...acc }), {});
   const multi = seg.groups.length > 1;
-  const namesOf = (parsed: IngredientLine) => (parsed.issues.includes('possible-list') ? pack.splitList(parsed.name) : [parsed.name]);
+  // A possible list, or a distributive line whose items each take the line's quantity.
+  const namesOf = (parsed: IngredientLine) =>
+    parsed.issues.includes('possible-list') || parsed.issues.includes('distributive') ? pack.splitList(parsed.name) : [parsed.name];
   // Every list name of the recipe: a head noun two of them share anchors neither.
   const allNames = seg.groups.flatMap((g) => g.ingredients.flatMap((ing) => namesOf(pack.parseIngredientLine(ing.text))));
 

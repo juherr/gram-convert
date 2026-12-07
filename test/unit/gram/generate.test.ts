@@ -556,8 +556,8 @@ describe('markdownLine', () => {
   });
 });
 
-describe('generateDraft and Gram-reserved characters in a list name', () => {
-  const html = '<strong>Ingrédients :</strong>\n- 3 panais\n- piment doux : une pincée\nRôtissez les panais.\n';
+describe('generateDraft and Gram-reserved characters in a list line note', () => {
+  const html = '<strong>Ingrédients :</strong>\n- 3 panais\n- piment doux : une pincée)\nRôtissez les panais.\n';
   const result = draft(html, meta({ featuredImage: null }));
   const toolchain = runToolchain(result.gram);
   const codes = checkFaithfulness(
@@ -573,9 +573,10 @@ describe('generateDraft and Gram-reserved characters in a list name', () => {
   });
 
   it('keeps the line verbatim in the article, with a note and a recorded loss', () => {
-    expect(result.article).toContain('- piment doux : une pincée');
-    expect(result.notes.some((n) => n.includes('Gram-reserved') && n.includes('piment doux : une pincée'))).toBe(true);
-    expect(result.review.losses.some((l) => l.includes('piment doux : une pincée'))).toBe(true);
+    // Markdown escapes the parenthesis.
+    expect(result.article).toContain('- piment doux : une pincée\\)');
+    expect(result.notes.some((n) => n.includes('Gram-reserved') && n.includes('piment doux : une pincée)'))).toBe(true);
+    expect(result.review.losses.some((l) => l.includes('piment doux : une pincée)'))).toBe(true);
   });
 
   it('leaves one honest ingredient-missing to the faithfulness check', () => {

@@ -12,6 +12,10 @@ export type IngredientIssue =
   | 'alternative'
   | 'conflicting-unit-words'
   | 'plus-quantity'
+  /** The line gives one quantity to each item of the list its name holds. */
+  | 'distributive'
+  /** A line without a quantity, "name : details": the details are kept verbatim as the note. */
+  | 'colon-note'
   | 'unparsed';
 
 /** A second quantity written after "+" in an ingredient line. */

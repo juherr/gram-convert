@@ -75,6 +75,18 @@ const STARTS_WITH_UNIT = new RegExp(String.raw`^(?:${UNITS.join('|')}|cuillères
  * quantity.
  */
 const TASTE = /^(.+?)\s+((?:à doser\s+)?selon votre goût|à votre goût|à votre convenance)$/i;
+/**
+ * A distributive lead after the quantity, before the listed items: "de chaque épice
+ * suivante :", "de chacune des épices suivantes :". A closed list of phrasings: each listed
+ * item takes the line's quantity.
+ */
+const DISTRIBUTIVE =
+  /^(.+?)\s+(?:de\s+chaque\s+\p{L}+\s+suivante?s?|de\s+chacune?\s+des\s+\p{L}+\s+suivante?s)\s*:\s*(.+)$/iu;
+/**
+ * A line without a quantity written "name : details" ("radis : une botte, lavés"): the
+ * details are kept verbatim as the note.
+ */
+const COLON_NOTE = /^([^:]+?)\s*:\s*(.+)$/;
 /** A "+" followed by a number inside the name ("oeuf entier + 2 jaunes"). */
 const PLUS = /\s*\+\s*(?=\d)/;
 
@@ -156,6 +168,17 @@ export function parseIngredientLine(raw: string): IngredientLine {
     note = taste[2];
   }
 
+  // "<quantity> de chaque … suivant : A, B": the quantity is read alone, the items become the name.
+  const each = DISTRIBUTIVE.exec(body);
+  const eachQty = each?.[1] && each[2] ? QTY_RE.exec(each[1].replace(ONE, '1 ')) : null;
+  if (eachQty?.[1] && !eachQty[5]?.trim() && each?.[2]) {
+    const [, from, to, u] = eachQty;
+    const items = each[2].trim();
+    issues.push('distributive');
+    if (/(?:^|\s)ou\s/i.test(items)) issues.push('alternative');
+    return { raw, amount: to ? `${from}-${to}` : (from ?? null), unit: u ?? null, name: items, note, plus: [], optional, issues };
+  }
+
   const m = QTY_RE.exec(body.replace(ONE, '1 '));
   const plus: PlusQuantity[] = [];
   let amount: string | null = null;
@@ -195,6 +218,13 @@ export function parseIngredientLine(raw: string): IngredientLine {
     if (!name) issues.push('unparsed');
   } else {
     issues.push('no-quantity');
+    // One note only: with a parenthesised note already there, the colon stays in the name.
+    const colon = note === null ? COLON_NOTE.exec(name) : null;
+    if (colon?.[1] && colon[2]) {
+      name = colon[1];
+      note = colon[2];
+      issues.push('colon-note');
+    }
     if (name.includes(',')) issues.push('possible-list');
     if (IMPRECISE.test(name)) issues.push('imprecise-quantity');
     const q = QUANTIFIER.exec(name);

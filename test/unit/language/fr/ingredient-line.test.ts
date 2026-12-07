@@ -47,6 +47,27 @@ describe('parseIngredientLine', () => {
       { amount: '2', unit: 'g', name: 'sachets de thé', issues: ['conflicting-unit-words'] },
     ],
     ['200 g', { amount: '200', unit: 'g', name: '', issues: ['unparsed'] }],
+    // A distributive line: each listed item takes the line's quantity.
+    [
+      '1 cuillère à café de chacune des épices suivantes : cumin, carvi',
+      { amount: '1', unit: 'cuillère à café', name: 'cumin, carvi', issues: ['distributive'] },
+    ],
+    [
+      '2 g de chaque épice suivante : cumin, coriandre et carvi',
+      { amount: '2', unit: 'g', name: 'cumin, coriandre et carvi', issues: ['distributive'] },
+    ],
+    ['1 pincée de chacun des aromates suivants : thym, laurier', { amount: '1', unit: 'pincée', name: 'thym, laurier', issues: ['distributive'] }],
+    ['3 de chaque légume suivant : navet, panais', { amount: '3', unit: null, name: 'navet, panais', issues: ['distributive'] }],
+    // The phrasing list is closed: "de chaque" without "suivant" is not read as distributive.
+    ['1 pincée de chaque : thym, laurier', { amount: '1', unit: 'pincée', name: 'chaque : thym, laurier' }],
+    // A "name : details" line without a quantity: the details are the note, not a list.
+    [
+      'panais roses : 1 paquet de grands, quelques petits',
+      { amount: null, unit: null, name: 'panais roses', note: '1 paquet de grands, quelques petits', issues: ['no-quantity', 'colon-note'] },
+    ],
+    ['de la farine : fine', { amount: null, unit: null, name: 'farine', note: 'fine', issues: ['no-quantity', 'colon-note'] }],
+    // One note only: a parenthesised note keeps the colon in the name.
+    ['sel : fin (gris)', { amount: null, unit: null, name: 'sel : fin', note: 'gris', issues: ['no-quantity'] }],
   ])('reads %j', (raw, expected) => {
     const line = parseIngredientLine(raw);
     expect(line).toEqual({

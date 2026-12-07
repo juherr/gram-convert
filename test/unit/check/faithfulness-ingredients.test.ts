@@ -152,6 +152,51 @@ describe('checkFaithfulness on a note written with typographic characters', () =
   });
 });
 
+describe('checkFaithfulness on a distributive list line', () => {
+  it.each([
+    '- 1 cuillère à café de chacune des épices suivantes : cumin, carvi',
+    '- 1 cuillère à café de chaque épice suivante : cumin et carvi',
+  ])('declares each listed item with the line quantity: %s', (line) => {
+    const html = ['<strong>Ingrédients :</strong>', line, '- 3 panais', 'Rôtissez les panais avec le cumin et le carvi.'].join('\n');
+    const draft = draftOf(html);
+    expect(draft.gram).toMatch(/@cumin\{1%?\s?cuillère à café\}/);
+    expect(draft.gram).toMatch(/@carvi\{1%?\s?cuillère à café\}/);
+    expect(draft.review.ingredientIds[line.slice(2)]).toEqual(['cumin', 'carvi']);
+    expect(ingredientErrors(check(html, draft))).toEqual([]);
+  });
+
+  it('still reports a listed item whose quantity the Gram changed', () => {
+    const html = [
+      '<strong>Ingrédients :</strong>',
+      '- 1 cuillère à café de chaque épice suivante : cumin, carvi',
+      'Mélangez le cumin et le carvi.',
+    ].join('\n');
+    const draft = draftOf(html);
+    const gram = draft.gram.replace(/@carvi\{1/, '@carvi{2');
+    expect(gram).not.toBe(draft.gram);
+    expect(codes(check(html, draft, { gram }))).toContain('ingredient-mismatch');
+  });
+});
+
+describe('checkFaithfulness on a "name : details" list line', () => {
+  const html = [
+    '<strong>Ingrédients :</strong>',
+    '- panais roses : 1 paquet de grands, quelques petits',
+    '- 2 g de sel',
+    'Pelez les panais roses, puis salez.',
+  ].join('\n');
+  const draft = draftOf(html);
+
+  it('declares the name with the details as its note, not as a list', () => {
+    expect(draft.gram).toContain('@panais roses{}(1 paquet de grands, quelques petits)');
+    expect(draft.review.ingredientIds['panais roses : 1 paquet de grands, quelques petits']).toBeUndefined();
+  });
+
+  it('leaves the faithfulness check clean', () => {
+    expect(ingredientErrors(check(html, draft))).toEqual([]);
+  });
+});
+
 describe('checkFaithfulness on two ingredient groups', () => {
   const html = [
     '<strong>Pour la crème au fenugrec :</strong>',
