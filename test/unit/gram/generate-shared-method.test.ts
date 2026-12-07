@@ -231,6 +231,45 @@ describe('generateDraft for a method every list shares', () => {
     expect(ambiguousOf(draft)).toEqual([]);
   });
 
+  describe('when two earlier groups declare the same ingredient with different quantities', () => {
+    const filling = (items = ['50 g de beurre', '2 pommes']) => list('Pour la garniture :', items);
+    const lastGroup = list('Pour le crumble :', ['30 g de sucre']);
+
+    it('references each declaration in the method and adds both quantities to the shopping total', () => {
+      const html = dough() + filling() + lastGroup + steps('Mélangez la farine et le beurre.', 'Faites fondre le beurre avec les pommes.', 'Ajoutez le sucre.');
+      const draft = draftOf(html);
+
+      expect(bodyOf(draft)).toBe(
+        [
+          '## pâte',
+          '@farine{200 g}, @beurre{100 g}',
+          '## garniture',
+          '@beurre{50 g}, @pommes{2}',
+          '## crumble',
+          'Mélangez la @&farine{} et le @&beurre{}.',
+          'Faites fondre le @&beurre{} avec les @&pommes{}.',
+          'Ajoutez le @sucre{30 g}.\n',
+        ].join('\n\n'),
+      );
+      const compiled = compiledOf(draft);
+      expect(shopping(compiled)).toEqual({ farine: '200 g', beurre: '150 g', pommes: '2 ', sucre: '30 g' });
+      expect(ambiguousOf(draft)).toEqual([]);
+      expect(check(html, draft).errors).toEqual([]);
+    });
+
+    it('still reports the second group when the method mentions the ingredient once', () => {
+      const html = dough() + filling() + lastGroup + steps('Mélangez la farine, le beurre et les pommes.', 'Ajoutez le sucre.');
+      const draft = draftOf(html);
+
+      expect(bodyOf(draft)).toContain('Mélangez la @&farine{}, le @&beurre{} et les @&pommes{}.');
+      expect(shopping(compiledOf(draft))).toEqual({ farine: '200 g', beurre: '150 g', pommes: '2 ', sucre: '30 g' });
+      expect(ambiguousOf(draft)).toEqual([]);
+      expect(check(html, draft).errors.filter((e) => e.code === 'group-without-steps')).toEqual([
+        { code: 'group-without-steps', source: 'Pour la garniture :' },
+      ]);
+    });
+  });
+
   it("declares an earlier group's quantities as referenced by the shared method", () => {
     const html = dough() + topping() + steps('Mélangez la farine et le beurre.', 'Ajoutez la farine et le sucre.');
     const draft = draftOf(html);

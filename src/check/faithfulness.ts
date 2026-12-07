@@ -503,10 +503,22 @@ function checkIngredients(ctx: CheckContext): FaithfulnessReport['ingredients'] 
     // method every list shares, a group keeps only its declaration line: each of its
     // ingredients is then referenced (`@&`) in a later method step, or the review records why
     // the method's text does not say which group's ingredient it names.
+    //
+    // Gram ties a reference to an id, never to one of its definitions: two groups may declare
+    // the same id, and each declaration then needs a reference of its own. Declarations take
+    // the method's references in reading order, each the first later one no earlier
+    // declaration took.
     const ambiguous = new Set(review.interpretations.filter((x) => x.as === SHARED_METHOD_AMBIGUOUS).map((x) => x.source));
-    const referencedLater = ({ raw, id, usage }: (typeof pairedOf)[number][number]) =>
-      ambiguous.has(raw) ||
-      (usage !== null && allUsages.some((u, k) => u.reference && u.id === id && u.step !== null && k > allUsages.indexOf(usage)));
+    const referenced = new Set<CompiledUsage>();
+    const taken = new Set<CompiledUsage>();
+    for (const [at, usage] of allUsages.entries()) {
+      if (usage.reference || !usage.declaration) continue;
+      const reference = allUsages.find((u, k) => k > at && u.reference && u.id === usage.id && u.step !== null && !taken.has(u));
+      if (reference === undefined) continue;
+      taken.add(reference);
+      referenced.add(usage);
+    }
+    const referencedLater = ({ raw, usage }: (typeof pairedOf)[number][number]) => ambiguous.has(raw) || (usage !== null && referenced.has(usage));
     sectionsByGroup.forEach((sections, i) => {
       const stepsFollow = seg.groups.slice(i).some((g) => g.body.length > 0);
       const shared = seg.sharedMethod && (pairedOf[i] ?? []).every(referencedLater);
