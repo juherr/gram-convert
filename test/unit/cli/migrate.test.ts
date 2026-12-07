@@ -17,6 +17,7 @@ import type { MigrationReport } from '../../../src/corpus/report.js';
 import { DAY_OVERFLOW_REASON } from '../../../src/gram/generate.js';
 import { postMetaOf } from '../../../src/gram/post-meta.js';
 import type { MediaFetcher } from '../../../src/media/acquire.js';
+import { RECOMPUTED_SUFFIX } from '../../../src/review/review.js';
 import { siteConfigFrom } from '../../../src/site/config.js';
 import { parseWxr } from '../../../src/wxr/parse.js';
 import { toPublishable } from '../../../src/wxr/privacy.js';
@@ -455,6 +456,8 @@ describe('migrate', () => {
       const written = JSON.parse(await readFile(join(out, 'reports/migration.json'), 'utf8'));
       expect(written.reviewItems.map((i: { code: string; blocking: boolean }) => [i.code, i.blocking])).toEqual([
         ['editorial-in-steps', true],
+        // The hand edit keeps the review, so its open diagnostic stays a review item.
+        ['trailing-text-ambiguous', false],
       ]);
       expect(written.reviewItems[0]).toMatchObject({ wpId: 510, location: NOTE, clarify: REVIEW_ITEM_CLARIFY['editorial-in-steps'] });
       expect(await readFile(join(out, 'reports/migration.md'), 'utf8')).toContain(`| 510 | tuiles-sumac | editorial-in-steps | yes | ${NOTE} |`);
@@ -496,6 +499,137 @@ describe('migrate', () => {
       expect(statusOf(report, 510)).toBe('kept (manual)');
       expect(await readFile(join(out, 'recipes/tuiles-sumac.gram'), 'utf8')).toBe(old);
       expect(report.items.find((i) => i.wpId === 510)?.faithfulness?.errors).toContainEqual({ code: 'editorial-in-steps', source: NOTE });
+    });
+
+    describe('diagnostics persisted in the review', () => {
+      const REVIEW = 'recipes/tuiles-sumac.review.json';
+      const TRAILING = { code: 'trailing-text-ambiguous', detail: 'method line 2 of 2' };
+      const readReviewFile = async () => JSON.parse(await readFile(join(out, REVIEW), 'utf8'));
+      /** Rewrites the review file; `recorded` also records its hash, as a run that wrote it would. */
+      const writeReviewFile = async (file: unknown, recorded = false) => {
+        const content = `${JSON.stringify(file, null, 2)}\n`;
+        await writeFile(join(out, REVIEW), content);
+        if (recorded) {
+          const manifestPath = join(out, 'manifest.json');
+          const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
+          manifest.items.find((i: { wpId: number }) => i.wpId === 510).files[REVIEW] = createHash('sha256').update(content).digest('hex');
+          await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+        }
+        return content;
+      };
+      const trailingOf = (report: MigrationReport) =>
+        report.reviewItems.filter((i) => i.wpId === 510 && i.code === 'trailing-text-ambiguous').map((i) => i.location);
+      /** The review items of the item other than its diagnostic, which no resume may change. */
+      const othersOf = (report: MigrationReport) =>
+        report.reviewItems.filter((i) => i.wpId === 510 && i.code !== 'trailing-text-ambiguous' && i.blocking === false);
+      const itemOf = (report: MigrationReport) => report.items.find((i) => i.wpId === 510)!;
+
+      it('writes the diagnostics of a fresh draft to its review, open', async () => {
+        const { report } = await migrate(await withTrailingText());
+
+        expect((await readReviewFile()).review.diagnostics).toEqual([TRAILING]);
+        expect(itemOf(report).diagnostics).toEqual([{ ...TRAILING, status: 'open' }]);
+        expect(trailingOf(report)).toEqual(['method line 2 of 2']);
+      });
+
+      it('keeps reporting an open diagnostic of a recipe edited by hand', async () => {
+        const opts = await withTrailingText();
+        const first = await migrate(opts);
+        const gramPath = join(out, 'recipes/tuiles-sumac.gram');
+        await writeFile(gramPath, `${await readFile(gramPath, 'utf8')}\n-- corrigé à la main\n`);
+        const review = await readFile(join(out, REVIEW), 'utf8');
+
+        const { report } = await migrate(opts);
+
+        expect(statusOf(report, 510)).toBe('kept (manual)');
+        expect(trailingOf(report)).toEqual(['method line 2 of 2']);
+        expect(report.diagnostics).toContainEqual({ wpId: 510, ...TRAILING });
+        expect(itemOf(report).diagnostics).toEqual([{ ...TRAILING, status: 'open' }]);
+        expect(othersOf(report)).toEqual(othersOf(first.report));
+        expect(await readFile(join(out, REVIEW), 'utf8')).toBe(review);
+      });
+
+      it('lists a diagnostic the reviewer resolved as resolved, never as a review item, and keeps the file', async () => {
+        const opts = await withTrailingText();
+        const first = await migrate(opts);
+        const file = await readReviewFile();
+        file.review.diagnostics[0].resolution = 'the closing line is a step';
+        const content = await writeReviewFile(file);
+
+        const { report } = await migrate(opts);
+
+        expect(statusOf(report, 510)).toBe('kept (manual)');
+        expect(trailingOf(report)).toEqual([]);
+        expect(report.diagnostics.filter((d) => d.wpId === 510)).toEqual([]);
+        expect(itemOf(report).diagnostics).toEqual([{ ...TRAILING, status: 'resolved', resolution: 'the closing line is a step' }]);
+        expect(othersOf(report)).toEqual(othersOf(first.report));
+        expect(await readFile(join(out, REVIEW), 'utf8')).toBe(content);
+        const markdown = await readFile(join(out, 'reports/migration.md'), 'utf8');
+        expect(markdown).toContain('Item diagnostics: 0 open, 1 resolved.');
+        expect(markdown).toContain('| 510 | trailing-text-ambiguous | method line 2 of 2 | the closing line is a step |');
+      });
+
+      it('recomputes as open, marked, the diagnostics of a hand-edited review written before they were recorded', async () => {
+        const opts = await withTrailingText();
+        const first = await migrate(opts);
+        const file = await readReviewFile();
+        delete file.review.diagnostics;
+        const content = await writeReviewFile(file);
+
+        const { report } = await migrate(opts);
+
+        expect(statusOf(report, 510)).toBe('kept (manual)');
+        expect(trailingOf(report)).toEqual([`method line 2 of 2${RECOMPUTED_SUFFIX.missing}`]);
+        expect(itemOf(report).diagnostics).toEqual([{ code: TRAILING.code, detail: `method line 2 of 2${RECOMPUTED_SUFFIX.missing}`, status: 'open' }]);
+        expect(othersOf(report)).toEqual(othersOf(first.report));
+        expect(await readFile(join(out, REVIEW), 'utf8')).toBe(content);
+      });
+
+      it('recomputes as open, marked, every diagnostic of a review whose list is unreadable', async () => {
+        const opts = await withTrailingText();
+        await migrate(opts);
+        const file = await readReviewFile();
+        file.review.diagnostics.push({ code: 'list-in-steps', detail: 'list of 2 lines', resolution: 7 });
+        await writeReviewFile(file);
+
+        const { report } = await migrate(opts);
+
+        expect(statusOf(report, 510)).toBe('kept (manual)');
+        expect(trailingOf(report)).toEqual([`method line 2 of 2${RECOMPUTED_SUFFIX.unreadable}`]);
+        expect(report.reviewItems.filter((i) => i.wpId === 510 && i.code === 'list-in-steps')).toEqual([]);
+      });
+
+      it('rewrites an untouched review written before the field with it, on the next run', async () => {
+        const opts = await withTrailingText();
+        await migrate(opts);
+        const file = await readReviewFile();
+        delete file.review.diagnostics;
+        await writeReviewFile(file, true);
+
+        const { report } = await migrate(opts);
+
+        expect(statusOf(report, 510)).toBe('updated');
+        expect((await readReviewFile()).review.diagnostics).toEqual([TRAILING]);
+        expect(trailingOf(report)).toEqual(['method line 2 of 2']);
+      });
+
+      it('starts the diagnostics afresh, open, when the item is regenerated', async () => {
+        const opts = await withTrailingText();
+        const first = await migrate(opts);
+        const file = await readReviewFile();
+        file.review.diagnostics[0].resolution = 'the closing line is a step';
+        await writeReviewFile(file);
+
+        const { report } = await migrate({ ...opts, regenerate: ['510'] });
+
+        expect(statusOf(report, 510)).toBe('updated');
+        const regenerated = await readReviewFile();
+        expect(regenerated.review.diagnostics).toEqual([TRAILING]);
+        expect(regenerated.review.interpretations).toEqual(file.review.interpretations);
+        expect(regenerated.review.acceptedWarnings).toEqual(file.review.acceptedWarnings);
+        expect(trailingOf(report)).toEqual(['method line 2 of 2']);
+        expect(othersOf(report)).toEqual(othersOf(first.report));
+      });
     });
   });
 
@@ -864,6 +998,21 @@ describe('migrate', () => {
       expect(recipeArticle).toContain('[grêle](../../billets/marche-panais-givre.md)');
       const urlMap: { path: string }[] = JSON.parse(await readFile(join(out, 'url-map.json'), 'utf8'));
       for (const target of await relativeTargets(out)) expect(urlMap.map((e) => e.path)).toContain(target);
+    });
+
+    it('still reports the link diagnostics of a hand-edited item on resume', async () => {
+      const wxr = await linkedExport('links.xml');
+      const first = await migrate(options({ wxrPath: wxr }));
+      const linksOf = (report: MigrationReport) =>
+        report.reviewItems.filter((i) => i.wpId === 511 && i.code.includes('link')).map((i) => [i.code, i.location]);
+      expect(linksOf(first.report)).not.toEqual([]);
+      const articlePath = join(out, 'articles/marche-panais-givre.md');
+      await writeFile(articlePath, `${await readFile(articlePath, 'utf8')}\nUne note ajoutée à la main.\n`);
+
+      const { report } = await migrate(options({ wxrPath: wxr }));
+
+      expect(statusOf(report, 511)).toBe('kept (manual)');
+      expect(linksOf(report)).toEqual(linksOf(first.report));
     });
 
     it('rewrites a link on resume once its target joins the corpus, and keeps a hand-edited linking file', async () => {

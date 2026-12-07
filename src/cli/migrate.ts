@@ -21,7 +21,7 @@ import type { ItemKind } from '../corpus/provenance.js';
 import { buildReport, reportJson, reportMarkdown } from '../corpus/report.js';
 import type { MigrationReport, ReportDiagnostic, ReportItemInput } from '../corpus/report.js';
 import { generateDraft } from '../gram/generate.js';
-import type { ImageResolver, LinkResolver } from '../gram/generate.js';
+import type { DraftDiagnostic, ImageResolver, LinkResolver } from '../gram/generate.js';
 import { htmlToLines } from '../html/lines.js';
 import { postMetaOf } from '../gram/post-meta.js';
 import { runToolchain } from '../gram/toolchain.js';
@@ -31,6 +31,7 @@ import type { MediaFetcher } from '../media/acquire.js';
 import { planMedia } from '../media/plan.js';
 import type { MediaDownload, MediaPlan } from '../media/plan.js';
 import { imageResolverFor } from '../media/resolve.js';
+import { RECOMPUTED_SUFFIX, retainedDiagnostics } from '../review/review.js';
 import type { ConversionReview } from '../review/review.js';
 import type { SiteConfig } from '../site/config.js';
 import type { OutputLayout, SiteConventions } from '../site/conventions.js';
@@ -188,13 +189,16 @@ export async function migrate(options: MigrateOptions): Promise<{ report: Migrat
 
   const plan = planCorpus({ generated, media, previous, diskHashes, regenerate });
 
-  // A kept (manual) item is checked as it stands on disk, not as it would be generated.
+  // A kept (manual) item is checked as it stands on disk, not as it would be generated; the
+  // generated diagnostics only stand in for those its review fails to record.
   const byId = new Map(classification.items.map((c) => [c.item.id, c]));
   for (const status of plan.statuses) {
     if (status.status !== 'kept (manual)') continue;
     const c = byId.get(status.wpId)!;
     const entry = previousEntry(previous, status.wpId);
-    checks.set(status.wpId, await recheckFromDisk(outDir, c, entry, layout, conventions, resolvers.get(status.wpId)!, links));
+    const generatedDiagnostics = checks.get(status.wpId)?.diagnostics ?? [];
+    const check = await recheckFromDisk(outDir, c, entry, layout, conventions, resolvers.get(status.wpId)!, links, generatedDiagnostics);
+    checks.set(status.wpId, check);
   }
 
   const report = buildReport({
@@ -266,7 +270,7 @@ export function generateItem(
       toolchain,
       faithfulness,
       losses: draft.review.losses,
-      // Reported for what was generated: a kept (manual) item is rechecked from disk without them.
+      // Open, as the review written with them records them; a kept (manual) item reads its own.
       diagnostics: draft.diagnostics,
       interpretations: draft.review.interpretations,
       acceptedWarnings: draft.review.acceptedWarnings,
@@ -294,6 +298,11 @@ function checkRecipe(
  * The checks of a kept (manual) item, on its files as they stand on disk: the `.gram`, the `.md`
  * (empty when absent) and the `review` field of the `.review.json`. A missing or unreadable file
  * is a reported error on the item, never a crash.
+ *
+ * The diagnostics are those the retained review records, open and resolved. A review that records
+ * none (written before the field, or not readable at all) or an unreadable list falls back on
+ * `generated`, the diagnostics of the item's draft for this run, all open and marked
+ * (`RECOMPUTED_SUFFIX`), so an older review never reads as everything resolved.
  */
 async function recheckFromDisk(
   outDir: string,
@@ -303,6 +312,7 @@ async function recheckFromDisk(
   conventions: SiteConventions,
   resolveImage: ImageResolver,
   links: LinkIndex,
+  generated: readonly DraftDiagnostic[],
 ): Promise<ReportItemInput> {
   const recorded = Object.keys(entry.files);
   const defaults = itemPaths(layout, entry.kind, entry.fileSlug);
@@ -344,7 +354,22 @@ async function recheckFromDisk(
   const losses = Array.isArray(review?.losses) ? review.losses.filter((l): l is string => typeof l === 'string') : [];
   const interpretations = retainedEntries(review?.interpretations, 'source', 'as');
   const acceptedWarnings = retainedEntries(review?.acceptedWarnings, 'code', 'reason');
-  return { wpId: c.item.id, documents, toolchain, faithfulness, losses, interpretations, acceptedWarnings, ...errorField(errors) };
+  const retained = retainedDiagnostics(review);
+  const diagnostics =
+    retained.status === 'recorded'
+      ? { diagnostics: retained.open, resolvedDiagnostics: retained.resolved }
+      : { diagnostics: generated.map((d) => ({ code: d.code, detail: `${d.detail}${RECOMPUTED_SUFFIX[retained.status]}` })) };
+  return {
+    wpId: c.item.id,
+    documents,
+    toolchain,
+    faithfulness,
+    losses,
+    interpretations,
+    acceptedWarnings,
+    ...diagnostics,
+    ...errorField(errors),
+  };
 }
 
 /**

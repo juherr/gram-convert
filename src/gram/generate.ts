@@ -10,7 +10,7 @@ import { segmentPost } from '../extract/segment.js';
 import type { Line } from '../html/lines.js';
 import { htmlToLines } from '../html/lines.js';
 import type { IngredientLine } from '../language/types.js';
-import type { ConversionReview } from '../review/review.js';
+import type { ConversionReview, ReviewDiagnosticCode } from '../review/review.js';
 import { emptyReview } from '../review/review.js';
 import type { SiteConventions } from '../site/conventions.js';
 import {
@@ -53,7 +53,7 @@ export interface PostMeta {
 
 /** A fact about the draft for the migration report; `detail` never carries recipe text. */
 export interface DraftDiagnostic {
-  code: 'trailing-text-ambiguous' | 'list-kind-ambiguous' | 'list-in-steps' | 'list-without-heading';
+  code: ReviewDiagnosticCode;
   detail: string;
 }
 
@@ -519,6 +519,8 @@ export function generateDraft(
     ...seg.listKindAmbiguous.map(({ detail }): DraftDiagnostic => ({ code: 'list-kind-ambiguous', detail })),
     ...(seg.trailingAmbiguous ? [{ code: 'trailing-text-ambiguous', detail: seg.trailingAmbiguous.detail } as const] : []),
   ];
+  // The review persists the same list, open, so a resume of a hand-edited item still reports it.
+  review.diagnostics = diagnostics;
   // The article carries the recipe's frontmatter without the yield; an article without content
   // stays empty, so no Markdown file is written for it.
   const articleBody = article.filter(Boolean).join('\n\n');

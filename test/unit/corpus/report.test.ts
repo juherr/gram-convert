@@ -147,6 +147,16 @@ const CLEAN_ITEMS: ReportItemInput[] = ITEMS.map(({ error: _error, ...i }) => ({
   faithfulness: i.faithfulness && faithfulness(),
 }));
 
+/** CLEAN_ITEMS whose first recipe's review records one open and one resolved diagnostic. */
+const WITH_RESOLVED: ReportItemInput[] = [
+  {
+    ...CLEAN_ITEMS[0]!,
+    diagnostics: [{ code: 'trailing-text-ambiguous', detail: 'method line 4 of 4' }],
+    resolvedDiagnostics: [{ code: 'list-in-steps', detail: 'list of 2 lines, method lines 2-3 of 4', resolution: 'these lines are steps' }],
+  },
+  ...CLEAN_ITEMS.slice(1),
+];
+
 describe('buildReport', () => {
   it('totals the items by kind and by status, zeros included, in a fixed key order', () => {
     const report = buildReport(input());
@@ -609,6 +619,27 @@ describe('review items', () => {
     );
   });
 
+  it('lists an open diagnostic of the review as an item, never a resolved one, and both with their status on the item', () => {
+    const report = buildReport(input({ items: WITH_RESOLVED }));
+
+    expect(report.reviewItems.filter((i) => i.wpId === 510).map((i) => [i.code, i.location])).toEqual([
+      ['trailing-text-ambiguous', 'method line 4 of 4'],
+    ]);
+    expect(report.diagnostics).toEqual([{ wpId: 510, code: 'trailing-text-ambiguous', detail: 'method line 4 of 4' }]);
+    expect(report.totals['diagnostic:list-in-steps']).toBeUndefined();
+    expect(report.items.find((i) => i.wpId === 510)?.diagnostics).toEqual([
+      { code: 'trailing-text-ambiguous', detail: 'method line 4 of 4', status: 'open' },
+      { code: 'list-in-steps', detail: 'list of 2 lines, method lines 2-3 of 4', status: 'resolved', resolution: 'these lines are steps' },
+    ]);
+    expect(report.items.filter((i) => i.wpId !== 510).every((i) => !Object.hasOwn(i, 'diagnostics'))).toBe(true);
+    expect(JSON.parse(reportJson(report)).items[0].diagnostics[1]).toEqual({
+      code: 'list-in-steps',
+      detail: 'list of 2 lines, method lines 2-3 of 4',
+      status: 'resolved',
+      resolution: 'these lines are steps',
+    });
+  });
+
   it('holds no item when no check found anything', () => {
     expect(buildReport(input({ items: CLEAN_ITEMS })).reviewItems).toEqual([]);
   });
@@ -851,5 +882,23 @@ Approved comments on written items: 2
 
 ## Items
 `);
+  });
+
+  it('counts the open and resolved diagnostics of the items, then lists the resolved ones with their resolution', () => {
+    const markdown = reportMarkdown(buildReport(input({ items: WITH_RESOLVED })));
+    expect(markdown).toContain(`| 510 | trailing-text-ambiguous | method line 4 of 4 |
+
+Item diagnostics: 1 open, 1 resolved.
+
+| WP id | Code | Detail | Resolution |
+|---|---|---|---|
+| 510 | list-in-steps | list of 2 lines, method lines 2-3 of 4 | these lines are steps |
+
+## Items
+`);
+  });
+
+  it('writes no resolved diagnostic part when none is resolved', () => {
+    expect(reportMarkdown(buildReport(input()))).not.toContain('Item diagnostics:');
   });
 });
