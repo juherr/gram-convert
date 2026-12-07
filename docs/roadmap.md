@@ -54,9 +54,12 @@ Status: done. Design:
 
 ### M4 — Reliable migration of the real export
 
-Status: done. The final batch (#35, #56, #57, #66 and the last #29 round) is merged and was
-validated on `main` against the real export: deterministic, idempotent, resumable with manual
-edits, every recipe accepted by the official toolchain, and no address in any output.
+Status: done. The final batch (PRs #69 to #73, for issues #56, #66, #57, #35 and the last #29
+round) is merged and was validated on `main` against the real export: deterministic,
+idempotent, resumable with manual edits, and no address in any output. Every recipe parses and
+compiles with the official toolchain; that is technical validity only. Faithfulness is
+separate: 5 recipes still carry blocking faithfulness errors, left to editorial review (see the
+Backlog).
 Each round of #29 triaged the faithfulness errors and review items of the whole real export,
 then fixed the generic causes behind them.
 
@@ -74,7 +77,7 @@ then fixed the generic causes behind them.
 - Privacy: e-mail redactions from a featured image's alt text are reported (#25), entity-encoded
   addresses are redacted in allow-listed post meta (#30), and in the category names `inventory`
   prints (#35); an address whose `@`, dots, `+` or `-` are written as character references,
-  encoded once or more, is redacted in every published text without decoding it again (#35).
+  encoded once or more, is redacted in every published text without decoding it again (#71).
 - Review: the migration report lists every point to decide as a review item, blocking or not,
   each with its location and a fixed sentence saying what to decide; a blocking item names the
   list line or the part of a "+" line to place (#29).
