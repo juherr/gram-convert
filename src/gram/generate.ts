@@ -191,9 +191,13 @@ export function generateDraft(
   const linkedListLines: string[] = [];
   const yields = seg.groups.reduce<Yields>((acc, g) => ({ ...pack.yieldOf(g.heading?.text ?? ''), ...acc }), {});
   const multi = seg.groups.length > 1;
-  // A possible list, or a distributive line whose items each take the line's quantity.
+  // A possible list, or a distributive line whose items each take the line's quantity. A
+  // distributive line holding an alternative stays one name, as a plain alternative line does:
+  // splitting it would make the items before the alternative mandatory.
   const namesOf = (parsed: IngredientLine) =>
-    parsed.issues.includes('possible-list') || parsed.issues.includes('distributive') ? pack.splitList(parsed.name) : [parsed.name];
+    parsed.issues.includes('possible-list') || (parsed.issues.includes('distributive') && !parsed.issues.includes('alternative'))
+      ? pack.splitList(parsed.name)
+      : [parsed.name];
   // Every list name of the recipe: a head noun two of them share anchors neither.
   const allNames = seg.groups.flatMap((g) => g.ingredients.flatMap((ing) => namesOf(pack.parseIngredientLine(ing.text))));
 
