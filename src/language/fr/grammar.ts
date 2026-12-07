@@ -113,6 +113,31 @@ export function splitList(text: string): string[] {
   return normalizeTypography(text).split(/\s*,(?!(?<=\d,)\d)\s*|\s+et\s+/);
 }
 
+/** A text offering alternatives: "ou" between two words. */
+export const ALTERNATIVE = /(?:^|\s)ou\s/i;
+
+/** An article or "of" word leading an alternative ("ou de la margarine"). */
+const LEADING_ARTICLE = /^(?:(?:de|du|des|la|le|les|un|une)\s+|[ld]')+/i;
+
+/**
+ * The alternatives a name offers, "beurre ou margarine" giving two, each without the article
+ * leading it; empty when the name offers none (`ALTERNATIVE`, the line parser's rule). Items
+ * listed before the "ou" are alternatives too ("beurre, huile ou margarine"). A one-word
+ * alternative after a longer first one may only qualify its noun ("pâte feuilletée ou
+ * brisée"): it is also given completed with the first one's leading words, first. A completion
+ * that names nothing ("crème yaourt") is never written in a step, so it never matches.
+ */
+export function alternatives(text: string): string[][] {
+  const name = normalizeTypography(text).trim();
+  if (!ALTERNATIVE.test(name)) return [];
+  const items = name
+    .split(/\s*,(?!(?<=\d,)\d)\s*|\s+ou\s+/i)
+    .map((item) => item.replace(LEADING_ARTICLE, '').trim())
+    .filter(Boolean);
+  const lead = (items[0] ?? '').split(/\s+/).slice(0, -1);
+  return items.map((item, k) => (k > 0 && lead.length && !/\s/.test(item) ? [[...lead, item].join(' '), item] : [item]));
+}
+
 /**
  * The other grammatical number of a word: a final `s` or `x` is dropped, otherwise an `s` is
  * added. Crude on purpose: a word whose singular ends in `s` or `x` loses that letter.

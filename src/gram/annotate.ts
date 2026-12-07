@@ -340,6 +340,8 @@ function namedIn(others: string[], forms: string[], pack: LanguagePack): boolean
  * line (`others`) names it too.
  */
 function candidates(name: string, others: string[], pack: LanguagePack): string[][] {
+  const offered = pack.alternatives(name);
+  if (offered.length > 1) return alternativeCandidates(name, offered, others, pack);
   const vocabulary = pack.vocabulary;
   const words = name.split(/\s+/);
   if (vocabulary.unitWord.test(words[0] ?? '')) return [];
@@ -358,7 +360,10 @@ function candidates(name: string, others: string[], pack: LanguagePack): string[
     wordCount(forms) === 1 && (vocabulary.sizeAdjective.test(forms[0] ?? '') || vocabulary.partWord.test(forms[0] ?? ''))
       ? 0.5
       : wordCount(forms);
-  const shorter = whole < 0 ? [] : levels.splice(whole);
+  // A shorter phrase an alternative of another list line names may be that line's: never an
+  // anchor.
+  const otherAlternatives = others.flatMap((o) => pack.alternatives(normalizeTypography(o)).flat());
+  const shorter = (whole < 0 ? [] : levels.splice(whole)).filter((forms) => !namedIn(otherAlternatives, forms, pack));
   levels.push(...(turned.length ? [turned] : []), ...[...shorter, ...headLevels].sort((a, b) => rank(b) - rank(a)));
   // Without its quantifier.
   if (quantified) levels.push(...prefixLevels(core, shaped ? 0 : -1, pack));
@@ -369,6 +374,31 @@ function candidates(name: string, others: string[], pack: LanguagePack): string[
   const key = (core[0] ?? '').toLowerCase();
   const verb = Object.hasOwn(vocabulary.seasoningVerb, key) ? vocabulary.seasoningVerb[key] : undefined;
   if (verb) levels.push([verb]);
+  const seen = new Set<string>();
+  return levels.map((forms) => forms.filter((f) => !seen.has(f) && seen.add(f))).filter((forms) => forms.length > 0);
+}
+
+/**
+ * The phrases of each alternative a name offers (`pack.alternatives`), as `candidates` gives them
+ * for that alternative alone, without those another list line (`others`) names: such a phrase
+ * may be that line's.
+ */
+function alternativePhrases(offered: string[][], others: string[], pack: LanguagePack): string[][][] {
+  return offered.map((names) => names.flatMap((n) => candidates(n, others, pack)).filter((forms) => !namedIn(others, forms, pack)));
+}
+
+/**
+ * Phrases a text may use to mention a name offering alternatives ("A or B"): the whole name,
+ * then the phrases of each alternative, a level of each joined into one so that the first
+ * mention of either wins. Never a shorter phrase of the whole name, which would end on the
+ * alternative word.
+ */
+function alternativeCandidates(name: string, offered: string[][], others: string[], pack: LanguagePack): string[][] {
+  const words = name.split(/\s+/);
+  const levels = prefixLevels(words, -1, pack).filter((forms) => wordCount(forms) === words.length);
+  const own = alternativePhrases(offered, others, pack);
+  const depth = Math.max(0, ...own.map((l) => l.length));
+  for (let k = 0; k < depth; k++) levels.push(own.flatMap((l) => l[k] ?? []));
   const seen = new Set<string>();
   return levels.map((forms) => forms.filter((f) => !seen.has(f) && seen.add(f))).filter((forms) => forms.length > 0);
 }
@@ -558,7 +588,9 @@ export function linkIngredient(
   const chosen =
     mentionOf(levels, (text, at) => contradictingQuantity(text.slice(0, at), amount, spec.unit, pack) !== null) ??
     mentionOf(levels, () => false);
-  return chosen ? annotateAt(lines, spec, name, chosen) : { lines, line: -1, at: -1, matched: null };
+  if (!chosen) return { lines, line: -1, at: -1, matched: null };
+  const linked = annotateAt(lines, spec, name, chosen);
+  return spec.reference ? linked : { ...linked, lines: referToOtherAlternatives(linked.lines, spec, name, others, pack, linked) };
 
   /** The mention to annotate among those `skip` lets through, or null. */
   function mentionOf(levels: string[][], skip: (text: string, at: number) => boolean): Mention | null {
@@ -683,6 +715,56 @@ function headingLike(text: string): boolean {
   if (!body.endsWith(':')) return false;
   const words = body.slice(0, -1).trim();
   return !/[,.;!?]/.test(words) && words.split(/\s+/).length <= 8;
+}
+
+/**
+ * After the definition of a name offering alternatives, written at `defined` on the mention
+ * `defined.matched`, the first later mention of each other alternative becomes an unquantified
+ * reference (`@&`): the step uses the same ingredient, and its quantity is counted once. A
+ * phrase another list line (`others`) names is never one, nor is a repeat of the alternative
+ * already defined, which stays text as any repeated mention does.
+ */
+function referToOtherAlternatives(
+  lines: string[],
+  spec: IngredientSpec,
+  name: string,
+  others: string[],
+  pack: LanguagePack,
+  defined: { line: number; at: number; matched: string | null },
+): string[] {
+  const offered = pack.alternatives(name);
+  if (offered.length < 2 || defined.matched === null) return lines;
+  const matched = normalizeTypography(defined.matched).toLowerCase();
+  const all = alternativePhrases(offered, others, pack).map((levels) => levels.flat());
+  // A phrase the defined alternative shares with another ("pâte" in "pâte feuilletée ou
+  // brisée") is a repeat of it, not the other one.
+  const own = new Set(all.filter((forms) => forms.some((f) => f.toLowerCase() === matched)).flatMap((forms) => forms.map((f) => f.toLowerCase())));
+  const phrases = all.map((forms) => forms.filter((f) => !own.has(f.toLowerCase())));
+  const reference = { ...spec, amount: null, unit: null, note: null, reference: true };
+  // Past the definition's markup on its line.
+  const from = defined.at + ingredientMarkup(spec, name, defined.matched).length;
+  let next = lines;
+  for (const forms of phrases) {
+    if (!forms.length || forms.some((f) => f.toLowerCase() === matched) || name.toLowerCase() === matched) continue;
+    const alternation = [...forms]
+      .sort((a, b) => b.length - a.length)
+      .map(escapeRe)
+      .join('|');
+    const re = new RegExp(String.raw`(?<![\p{L}\p{N}@&#])(?:${alternation})(?![\p{L}\p{N}])`, 'giu');
+    const mention = (() => {
+      for (let i = defined.line; i < next.length; i++) {
+        const text = normalizeTypography(next[i] ?? '');
+        for (const m of text.matchAll(re)) {
+          const at = m.index ?? 0;
+          if (i === defined.line && at < from) continue;
+          if (outsideMarkup(text, at, m[0].length) && writableName(m[0])) return { i, at, written: (next[i] ?? '').slice(at, at + m[0].length) };
+        }
+      }
+      return null;
+    })();
+    if (mention) next = annotateAt(next, reference, name, mention).lines;
+  }
+  return next;
 }
 
 function annotateAt(lines: string[], spec: IngredientSpec, name: string, { i, at, written }: { i: number; at: number; written: string }) {

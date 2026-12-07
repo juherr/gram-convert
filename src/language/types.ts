@@ -198,6 +198,13 @@ export interface LanguagePack {
   sameUnitWord(a: string | null, b: string | null): boolean;
   /** A written list split into its items. */
   splitList(text: string): string[];
+  /**
+   * The alternatives a name offers ("A or B"), each as the names a step may use for it, the
+   * most complete first (an alternative written elided, "A x or y", also as "A y"); empty when
+   * it offers none. Holds exactly when the line parser reports the `alternative` issue for that
+   * name.
+   */
+  alternatives(text: string): string[][];
   /** The other word orders a name is written in; empty when it has none. */
   turnedAround(words: string[]): string[];
   /** The other grammatical number of a word. */

@@ -98,6 +98,39 @@ describe('splitList', () => {
   });
 });
 
+describe('alternatives', () => {
+  it('splits a name offering two alternatives on "ou"', () => {
+    expect(fr.alternatives('beurre ou margarine')).toEqual([['beurre'], ['margarine']]);
+  });
+
+  it('splits every item of an alternative written as a list', () => {
+    expect(fr.alternatives('beurre, huile ou margarine')).toEqual([['beurre'], ['huile'], ['margarine']]);
+  });
+
+  it('drops the article or "of" word leading an alternative', () => {
+    expect(fr.alternatives('beurre ou de la margarine')).toEqual([['beurre'], ['margarine']]);
+    expect(fr.alternatives('lait ou de l’huile')).toEqual([['lait'], ['huile']]);
+  });
+
+  it('completes a one-word alternative elided after a longer first one, keeping it as written too', () => {
+    expect(fr.alternatives('pâte feuilletée ou brisée')).toEqual([['pâte feuilletée'], ['pâte brisée', 'brisée']]);
+    expect(fr.alternatives('crème fraîche ou yaourt')).toEqual([['crème fraîche'], ['crème yaourt', 'yaourt']]);
+  });
+
+  it('gives no alternative for a name that offers none', () => {
+    expect(fr.alternatives('beurre demi-sel')).toEqual([]);
+    expect(fr.alternatives('sel, poivre et muscade')).toEqual([]);
+    expect(fr.alternatives('ourson')).toEqual([]);
+  });
+
+  it('agrees with the "alternative" issue of the line parser', () => {
+    for (const line of ['200 g de beurre ou margarine', '1 oignon', 'sel ou poivre', 'roux', '2 c. à soupe de miel ou sirop']) {
+      const parsed = fr.parseIngredientLine(line);
+      expect(fr.alternatives(parsed.name).length > 0).toBe(parsed.issues.includes('alternative'));
+    }
+  });
+});
+
 describe('turnedAround', () => {
   it('turns "poudre de X" into "X en poudre", in both numbers', () => {
     expect(fr.turnedAround(['poudre', "d'amande"])).toEqual(['amande en poudre', 'amandes en poudre']);

@@ -45,7 +45,8 @@ directory, and core messages (notes, reasons, error details) are in English.
 
 - **Functions**: ingredient-line parsing (`parseIngredientLine`, `quantityBefore`,
   `statesQuantity`), section titles and yields of an ingredient heading (`sectionTitle`,
-  `yieldOf`), instruction leads, number parsing, unit-word comparison, list splitting, word
+  `yieldOf`), instruction leads, number parsing, unit-word comparison, list splitting, the
+  alternatives a name offers (`alternatives`, the rule behind the `alternative` issue), word
   reordering and plural variants, and the content words and stemming used to match aliases.
 - **Vocabulary** (`LanguageVocabulary`): data the core composes into its own patterns, such as
   duration units, range and alternative words, passive-timer, back-reference and rate patterns,
@@ -137,6 +138,17 @@ keeps its remote URL.
 - `extract/inventory` builds content-free statistics over a WXR document: counts, public slugs
   and public permalinks only.
 - `gram/annotate` marks durations, temperatures and ingredient mentions in the instruction text.
+  A list line offering alternatives (`200 g de beurre ou margarine`) stays one ingredient, and a
+  step may name it by either alternative: the first mention of any of them in reading order
+  takes the quantity (`@beurre ou margarine:margarine{200 g}`), and the first later mention of
+  each other alternative becomes an unquantified reference (`@&…:beurre{}`), so the quantity is
+  counted once; a phrase both alternatives share stays text, as any repeated mention does. An
+  alternative written elided (`pâte feuilletée ou brisée`) is also read completed (`pâte
+  brisée`), longest first. An alternative's phrase that another list line names too (`beurre` beside
+  `beurre demi-sel`) anchors neither line, and a shorter phrase of a name is no anchor when an
+  alternative of another line names it. Every mention reader of the generator and of the check
+  (`mentionsOf`, `mentionSpans`, `sharesMentionPhrase`) reads the alternatives the same way, so
+  the shared-method ambiguity index holds both names.
 - `gram/generate` produces the deterministic draft of a post: the Gram source with its
   frontmatter, the editorial article in Markdown, and the `ConversionReview` that declares every
   rewrite, interpretation and line moved to the article. Source text is written literally: the

@@ -8,7 +8,7 @@
  */
 import { normalizeTypography } from '../../text/typography.js';
 import type { IngredientIssue, IngredientLine, PlusQuantity, QuantityBefore } from '../types.js';
-import { splitList } from './grammar.js';
+import { ALTERNATIVE, splitList } from './grammar.js';
 
 /** A leading "facultatif :" marks the whole line optional ("facultatif : 20 g d'amandes"). */
 const OPTIONAL = /^facultatifs?\s*:\s*/i;
@@ -178,7 +178,7 @@ export function parseIngredientLine(raw: string): IngredientLine {
     const [, from, to, u] = eachQty;
     const items = each[2].trim();
     issues.push('distributive');
-    if (/(?:^|\s)ou\s/i.test(items)) issues.push('alternative');
+    if (ALTERNATIVE.test(items)) issues.push('alternative');
     return { raw, amount: to ? `${from}-${to}` : (from ?? null), unit: u ?? null, name: items, note, plus: [], optional, issues };
   }
 
@@ -245,7 +245,7 @@ export function parseIngredientLine(raw: string): IngredientLine {
       name = article;
     }
   }
-  if (/(?:^|\s)ou\s/i.test(name)) issues.push('alternative');
+  if (ALTERNATIVE.test(name)) issues.push('alternative');
 
   return { raw, amount, unit, name, note, plus, optional, issues };
 }
