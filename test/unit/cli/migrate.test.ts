@@ -369,6 +369,26 @@ describe('migrate', () => {
     expect(countEmailLike(decodeHtml(text))).toBe(0);
   });
 
+  it('writes no address that the line reader joins across a skipped element', async () => {
+    const paragraph = '<p>Aucune recette ici, seulement une liste de vœux pour l\'hiver prochain.</p>';
+    const xml = (await readFile(wxrPath, 'utf8')).replace(
+      paragraph,
+      '<p>Écrire à marchand<script>x</script>@example.test pour le givre.</p>',
+    );
+    expect(xml).not.toContain(paragraph);
+    const leaky = join(root, 'skip-leak.xml');
+    await writeFile(leaky, xml);
+
+    const { report } = await migrate(options({ wxrPath: leaky }));
+
+    expect(report.items.find((i) => i.wpId === 511)?.losses).toContain('1 e-mail address redacted');
+    const snap = await snapshot(out);
+    const text = (await Promise.all(Object.keys(snap).map((p) => readFile(join(out, p), 'utf8')))).join('\n');
+    expect(text).toContain('Écrire à \\[e-mail redacted\\] pour le givre.');
+    expect(countEmailLike(text)).toBe(0);
+    expect(countEmailLike(decodeHtml(text))).toBe(0);
+  });
+
   it('writes no e-mail address, IP address or post password of the export to the corpus', async () => {
     await migrate(options());
     await migrate(options());

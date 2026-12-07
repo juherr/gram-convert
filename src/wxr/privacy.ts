@@ -179,11 +179,17 @@ export function redactHtmlEmails(html: string): { text: string; count: number } 
         });
       }
     }
-    const splits = node.nodeName === 'br' || BLOCKS.has(node.nodeName) || SKIP.has(node.nodeName);
+    // A skipped element is dropped from the line around it, which goes on after it: its own
+    // text is read as runs of its own, and the outer run resumes.
+    const skipped = SKIP.has(node.nodeName);
+    const outer = run;
+    if (skipped) run = [];
+    const splits = node.nodeName === 'br' || BLOCKS.has(node.nodeName);
     if (splits) endRun();
     if ('content' in node) visit(node.content);
     if ('childNodes' in node) node.childNodes.forEach(visit);
-    if (splits) endRun();
+    if (splits || skipped) endRun();
+    if (skipped) run = outer;
   };
   visit(parseFragment(source, { sourceCodeLocationInfo: true }));
   endRun();

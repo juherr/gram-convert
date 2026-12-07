@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
+import { htmlToLines } from '../../../src/html/lines.js';
 import { parseWxr } from '../../../src/wxr/parse.js';
 import { decodeHtmlEntities } from '../../../src/wxr/entities.js';
 import {
@@ -513,10 +514,26 @@ describe('redactHtmlEmails', () => {
       '<p>cook</p><p>@example.test</p>',
       'cook<br>@example.test',
       '<li>cook</li><li>@example.test</li>',
-      'cook<script>x</script>@example.test',
     ]) {
       expect(redactHtmlEmails(html)).toEqual({ text: html, count: 0 });
     }
+  });
+
+  it('joins text across a skipped element, as htmlToLines drops it without ending the line', () => {
+    expect(htmlToLines('cook<script>x</script>@example.test').map((l) => l.text)).toEqual(['cook@example.test']);
+    expect(redactHtmlEmails('cook<script>x</script>@example.test')).toEqual({
+      text: `${REDACTED_EMAIL}<script>x</script>`,
+      count: 1,
+    });
+    expect(redactHtmlEmails('<p>cook<style>p{}</style><iframe></iframe>&#64;example.test</p>')).toEqual({
+      text: `<p>${REDACTED_EMAIL}<style>p{}</style><iframe></iframe></p>`,
+      count: 1,
+    });
+  });
+
+  it('keeps the text of a skipped element out of the run around it', () => {
+    const html = 'cook<script>@example.test</script>';
+    expect(redactHtmlEmails(html)).toEqual({ text: html, count: 0 });
   });
 
   it('decodes entities once, and only where an address is found', () => {
