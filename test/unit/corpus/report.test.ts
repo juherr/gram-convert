@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { FaithfulnessError, FaithfulnessReport } from '../../../src/check/faithfulness.js';
 import { classifyItems } from '../../../src/corpus/classify.js';
 import type { CorpusPlan, ItemStatus } from '../../../src/corpus/plan.js';
-import { buildReport, REVIEW_ITEM_CLARIFY, reportJson, reportMarkdown } from '../../../src/corpus/report.js';
+import { buildReport, isInError, REVIEW_ITEM_CLARIFY, reportJson, reportMarkdown } from '../../../src/corpus/report.js';
 import type { ReportDiagnostic, ReportInput, ReportItemInput, ReviewItemCode } from '../../../src/corpus/report.js';
 import { SHARED_METHOD_AMBIGUOUS, SHARED_METHOD_GROUPS } from '../../../src/gram/generate.js';
 import type { ToolchainResult } from '../../../src/gram/toolchain.js';
@@ -139,6 +139,13 @@ const input = (over: Partial<ReportInput> = {}): ReportInput => ({
   items: ITEMS,
   ...over,
 });
+
+/** ITEMS whose checks found nothing: no item error, toolchain ok, no faithfulness error. */
+const CLEAN_ITEMS: ReportItemInput[] = ITEMS.map(({ error: _error, ...i }) => ({
+  ...i,
+  toolchain: i.toolchain && toolchain(),
+  faithfulness: i.faithfulness && faithfulness(),
+}));
 
 describe('buildReport', () => {
   it('totals the items by kind and by status, zeros included, in a fixed key order', () => {
@@ -405,7 +412,77 @@ describe('review items', () => {
       { wpId: 510, code: 'line-missing', location: 'Laisser tiédir 13 minutes', clarify: clarify('line-missing'), blocking: true },
       { wpId: 510, code: 'line-missing', location: 'Saupoudrer de fenugrec', clarify: clarify('line-missing'), blocking: true },
       { wpId: 517, code: 'gram-parse-error', location: 'Unexpected token at line 3', clarify: clarify('gram-parse-error'), blocking: true },
+      { wpId: 517, code: 'toolchain-failed', location: 'Unexpected token at line 3', clarify: clarify('toolchain-failed'), blocking: true },
+      {
+        wpId: 518,
+        code: 'item-error',
+        location: 'review.json: Unexpected end of JSON input',
+        clarify: clarify('item-error'),
+        blocking: true,
+      },
     ]);
+  });
+
+  // Each blocking cause of an item outside the faithfulness check, as recheckFromDisk reports it.
+  const failed = (failures: ReportItemInput['failures'] & object, over: Partial<ReportItemInput> = {}): ReportItemInput => ({
+    ...ITEMS[4]!,
+    error: failures.map((f) => f.detail).join('; '),
+    failures,
+    ...over,
+  });
+  const blockingOf = (items: ReportItemInput[]) =>
+    buildReport(input({ items })).reviewItems.filter((r) => r.wpId === 518).map((r) => [r.code, r.location, r.blocking]);
+  const withItem518 = (item: ReportItemInput) => [...ITEMS.slice(0, 4), item];
+
+  it('lists a missing file of an item as a blocking item located by the error', () => {
+    const item = failed([{ code: 'file-missing', detail: 'recipes/chutney-yuzu-fenugrec-518.gram is missing' }], { toolchain: null });
+    expect(blockingOf(withItem518(item))).toEqual([['file-missing', 'recipes/chutney-yuzu-fenugrec-518.gram is missing', true]]);
+  });
+
+  it('lists an unreadable review as a blocking item located by the error', () => {
+    const item = failed([{ code: 'review-unreadable', detail: 'recipes/x.review.json does not parse: Unexpected end' }]);
+    expect(blockingOf(withItem518(item))).toEqual([['review-unreadable', 'recipes/x.review.json does not parse: Unexpected end', true]]);
+  });
+
+  it('lists a faithfulness check that threw as a blocking item located by the error', () => {
+    const item = failed([{ code: 'check-failed', detail: 'the faithfulness check failed on the files on disk: boom' }]);
+    expect(blockingOf(withItem518(item))).toEqual([['check-failed', 'the faithfulness check failed on the files on disk: boom', true]]);
+  });
+
+  it('lists every cause of an item error, one item each', () => {
+    const item = failed(
+      [
+        { code: 'file-missing', detail: 'recipes/x.gram is missing' },
+        { code: 'review-unreadable', detail: 'recipes/x.review.json does not parse: oops' },
+      ],
+      { toolchain: null },
+    );
+    expect(blockingOf(withItem518(item))).toEqual([
+      ['file-missing', 'recipes/x.gram is missing', true],
+      ['review-unreadable', 'recipes/x.review.json does not parse: oops', true],
+    ]);
+  });
+
+  it('lists a toolchain failure without a faithfulness report as a blocking item located by the parse error', () => {
+    const item: ReportItemInput = { ...ITEMS[4]!, toolchain: toolchain('Unexpected token at line 9'), faithfulness: null };
+    delete item.error;
+    expect(blockingOf(withItem518(item))).toEqual([['toolchain-failed', 'Unexpected token at line 9', true]]);
+  });
+
+  it('gives every item in error at least one blocking review item on its WP id', () => {
+    const items = [
+      ITEMS[0]!,
+      { ...ITEMS[1]!, error: 'articles/marche-panais-givre.md is missing', failures: [{ code: 'file-missing' as const, detail: 'x' }] },
+      { ...ITEMS[2]!, error: 'an error no cause names' },
+      { ...ITEMS[3]!, faithfulness: null },
+      ITEMS[4]!,
+    ];
+    const report = buildReport(input({ items }));
+    const inError = report.items.filter(isInError);
+    expect(inError.map((i) => i.wpId)).toEqual([510, 511, 512, 517, 518]);
+    for (const item of inError) {
+      expect(report.reviewItems.some((r) => r.wpId === item.wpId && r.blocking), `WP id ${item.wpId}`).toBe(true);
+    }
   });
 
   it('lists the diagnostics as non-blocking items after the blocking ones of the same WP id', () => {
@@ -468,8 +545,7 @@ describe('review items', () => {
   });
 
   it('holds no item when no check found anything', () => {
-    const items = ITEMS.map((i) => ({ ...i, faithfulness: i.faithfulness && faithfulness() }));
-    expect(buildReport(input({ items })).reviewItems).toEqual([]);
+    expect(buildReport(input({ items: CLEAN_ITEMS })).reviewItems).toEqual([]);
   });
 
   it('has a sentence for every faithfulness and diagnostic code', () => {
@@ -505,6 +581,11 @@ describe('review items', () => {
       'trailing-text-ambiguous': 0,
       'list-kind-ambiguous': 0,
       'shared-method-ambiguous': 0,
+      'file-missing': 0,
+      'review-unreadable': 0,
+      'check-failed': 0,
+      'toolchain-failed': 0,
+      'item-error': 0,
     } satisfies Record<ReviewItemCode, 0>;
     for (const code of Object.keys(codes) as ReviewItemCode[]) {
       expect(REVIEW_ITEM_CLARIFY[code], code).toMatch(/^[A-Z].*\.$/);
@@ -651,11 +732,13 @@ Approved comments on written items: 2
 | 510 | tuiles-sumac | line-missing | yes | Laisser tiédir 13 minutes | ${REVIEW_ITEM_CLARIFY['line-missing']} |
 | 510 | tuiles-sumac | line-missing | yes | Saupoudrer de fenugrec | ${REVIEW_ITEM_CLARIFY['line-missing']} |
 | 517 | chutney-yuzu-fenugrec | gram-parse-error | yes | Unexpected token at line 3 | ${REVIEW_ITEM_CLARIFY['gram-parse-error']} |
+| 517 | chutney-yuzu-fenugrec | toolchain-failed | yes | Unexpected token at line 3 | ${REVIEW_ITEM_CLARIFY['toolchain-failed']} |
+| 518 | chutney-yuzu-fenugrec-518 | item-error | yes | review.json: Unexpected end of JSON input | ${REVIEW_ITEM_CLARIFY['item-error']} |
 `);
   });
 
   it('writes None under Review items when no check found anything, and a dash for an item outside the corpus', () => {
-    const items = ITEMS.map((i) => ({ ...i, faithfulness: i.faithfulness && faithfulness() }));
+    const items = CLEAN_ITEMS;
     expect(reportMarkdown(buildReport(input({ items })))).toMatch(/\n## Review items\n\nNone\.\n$/);
     const excluded = { ...classification, diagnostics: [{ wpId: 902, code: 'unsafe-slug' as const }] };
     expect(reportMarkdown(buildReport(input({ items, classification: excluded })))).toContain(

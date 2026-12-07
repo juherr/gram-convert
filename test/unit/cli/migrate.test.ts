@@ -10,7 +10,8 @@ import { httpFetcher } from '../../../src/cli/fetch.js';
 import { readState } from '../../../src/cli/fs.js';
 import { migrate } from '../../../src/cli/migrate.js';
 import type { MigrateOptions } from '../../../src/cli/migrate.js';
-import { REVIEW_ITEM_CLARIFY } from '../../../src/corpus/report.js';
+import { isInError, REVIEW_ITEM_CLARIFY } from '../../../src/corpus/report.js';
+import type { MigrationReport } from '../../../src/corpus/report.js';
 import type { MediaFetcher } from '../../../src/media/acquire.js';
 import { siteConfigFrom } from '../../../src/site/config.js';
 import { countEmailLike, countIpv4, countIpv6, countPresent, decodeHtml } from '../../support/leaks.js';
@@ -73,6 +74,10 @@ const withoutReports = (files: Record<string, string>) =>
 
 const statusOf =(report: { items: { wpId: number; status: string }[] }, wpId: number) =>
   report.items.find((i) => i.wpId === wpId)?.status;
+
+/** The blocking review items of an item, as `[code, location]`. */
+const blockingOf = (report: MigrationReport, wpId: number) =>
+  report.reviewItems.filter((i) => i.wpId === wpId && i.blocking).map((i) => [i.code, i.location]);
 
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), 'wp2gram-migrate-'));
@@ -227,6 +232,7 @@ describe('migrate', () => {
     expect(item.status).toBe('kept (manual)');
     expect(item.error).toMatch(/review\.json/);
     expect(item.faithfulness).toBeNull();
+    expect(blockingOf(report, 510)).toEqual([['review-unreadable', item.error]]);
     expect(await readFile(reviewPath, 'utf8')).toBe('{ "review": { oublié');
     expect(report.items.filter((i) => i.wpId !== 510).every((i) => i.status === 'unchanged')).toBe(true);
   });
@@ -241,6 +247,53 @@ describe('migrate', () => {
     expect(item.status).toBe('kept (manual)');
     expect(item.error).toMatch(/review/);
     expect(item.faithfulness).toBeNull();
+    expect(blockingOf(report, 510)).toEqual([['review-unreadable', 'recipes/tuiles-sumac.review.json has no "review" object']]);
+  });
+
+  it('lists a review file deleted by hand as a blocking missing file', async () => {
+    await migrate(options());
+    await rm(join(out, 'recipes/tuiles-sumac.review.json'));
+
+    const { report } = await migrate(options());
+
+    expect(statusOf(report, 510)).toBe('kept (manual)');
+    expect(blockingOf(report, 510)).toEqual([['file-missing', 'recipes/tuiles-sumac.review.json is missing']]);
+  });
+
+  it('lists the article of a page deleted by hand as a blocking missing file', async () => {
+    await migrate(options());
+    await rm(join(out, 'pages/atelier-yuzu.md'));
+
+    const { report } = await migrate(options());
+
+    expect(statusOf(report, 512)).toBe('kept (manual)');
+    expect(blockingOf(report, 512)).toEqual([['file-missing', 'pages/atelier-yuzu.md is missing']]);
+  });
+
+  it('lists a hand-broken recipe without a review as a toolchain failure and a missing file', async () => {
+    await migrate(options());
+    const gramPath = join(out, 'recipes/tuiles-sumac.gram');
+    await writeFile(gramPath, `${await readFile(gramPath, 'utf8')}\nMix @flour{200 g\n`);
+    await rm(join(out, 'recipes/tuiles-sumac.review.json'));
+
+    const { report } = await migrate(options());
+
+    const item = report.items.find((i) => i.wpId === 510)!;
+    expect(item).toMatchObject({ status: 'kept (manual)', toolchain: 'failed', faithfulness: null });
+    expect(blockingOf(report, 510).map(([code]) => code)).toEqual(['file-missing', 'toolchain-failed']);
+    expect(blockingOf(report, 510)[1]![1]).not.toBe('');
+  });
+
+  it('gives every item in error of a run at least one blocking review item', async () => {
+    await migrate(options());
+    await rm(join(out, 'pages/atelier-yuzu.md'));
+    await writeFile(join(out, 'recipes/tuiles-sumac.review.json'), '{ "review": [');
+
+    const { report } = await migrate(options());
+
+    const inError = report.items.filter(isInError).map((i) => i.wpId);
+    expect(inError).toEqual(expect.arrayContaining([510, 512]));
+    for (const wpId of inError) expect(blockingOf(report, wpId).length, `WP id ${wpId}`).toBeGreaterThan(0);
   });
 
   it('keeps a recipe whose .gram was deleted by hand, reporting the missing file', async () => {
@@ -253,6 +306,7 @@ describe('migrate', () => {
     expect(item.status).toBe('kept (manual)');
     expect(item.error).toMatch(/tuiles-sumac\.gram/);
     expect(item.toolchain).toBeNull();
+    expect(blockingOf(report, 510)).toEqual([['file-missing', 'recipes/tuiles-sumac.gram is missing']]);
     await expect(stat(join(out, 'recipes/tuiles-sumac.gram'))).rejects.toThrow();
   });
 
@@ -595,6 +649,7 @@ describe('migrate', () => {
     expect(statusOf(report, 510)).toBe('kept (manual)');
     // The checker refuses such a review: that stays an error on the item, never a crash.
     expect(report.items.find((i) => i.wpId === 510)?.error).toMatch(/faithfulness check failed/);
+    expect(blockingOf(report, 510).map(([code]) => code)).toEqual(['check-failed']);
     const shared = report.reviewItems.filter((i) => i.wpId === 510 && i.code === 'shared-method-ambiguous');
     expect(shared.map((i) => i.location)).toEqual(['50 g de farine']);
   });

@@ -139,9 +139,16 @@ rendered in the Diagnostics section of the Markdown report.
 | `list-kind-ambiguous` | an ordered list right after a recipe's ingredient list has lines that read as steps, but not enough to be read as the method, so it stays in the ingredients; the detail gives the number of its lines kept in the ingredients, nested sub-lists included, and its group (`ordered list of 3 lines after ingredient group 1`), never its text |
 
 `reviewItems` turns those findings into a reviewer's to-do list, one entry per faithfulness
-error, per diagnostic and per shared-method ambiguity:
+error, per item failure, per diagnostic and per shared-method ambiguity:
 `{ "wpId", "code", "location", "clarify", "blocking" }`. A faithfulness error is `blocking`
 and located by its source line and detail; a diagnostic is not, and is located by its detail.
+Every item in error has at least one blocking entry. Besides its faithfulness errors, a kept
+(manual) item checked from disk gets one per cause of its error, located by that cause:
+`file-missing` (a document or the review file is gone), `review-unreadable` (the review file
+does not parse or has no `review` object), `check-failed` (the faithfulness check threw on
+the files); an error no such cause names is one `item-error`. A recipe the official toolchain
+rejects also gets `toolchain-failed`, located by the parse error, even next to its
+`gram-parse-error`: the two are reported as distinct causes.
 A `shared-method-ambiguous` item is not blocking either: one per list line that a method
 shared by every ingredient list names ambiguously, as the generated review records it
 (`interpretations`), located by that list line. Unlike diagnostics, it stays listed for a kept

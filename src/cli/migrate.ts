@@ -301,7 +301,7 @@ async function recheckFromDisk(
   const recorded = Object.keys(entry.files);
   const defaults = itemPaths(layout, entry.kind, entry.fileSlug);
   const pathOf = (extension: string, fallback: string) => recorded.find((p) => p.endsWith(extension)) ?? fallback;
-  const errors: string[] = [];
+  const errors: ItemFailure[] = [];
   const documents: ReportItemInput['documents'] = [];
   const readDocument = async (path: string): Promise<string | null> => {
     const bytes = await readCorpusFile(outDir, path);
@@ -313,7 +313,7 @@ async function recheckFromDisk(
 
   if (c.kind !== 'recipe') {
     const mdPath = pathOf('.md', defaults.md);
-    if ((await readDocument(mdPath)) === null) errors.push(`${mdPath} is missing`);
+    if ((await readDocument(mdPath)) === null) errors.push({ code: 'file-missing', detail: `${mdPath} is missing` });
     return { wpId: c.item.id, documents, toolchain: null, faithfulness: null, losses: [], ...errorField(errors) };
   }
 
@@ -322,7 +322,7 @@ async function recheckFromDisk(
   const gram = await readDocument(gramPath);
   const articlePath = pathOf('.md', defaults.md);
   const article = (await readDocument(articlePath)) ?? '';
-  if (gram === null) errors.push(`${gramPath} is missing`);
+  if (gram === null) errors.push({ code: 'file-missing', detail: `${gramPath} is missing` });
   const review = await readReview(outDir, reviewPath, errors);
 
   let toolchain: ToolchainResult | null = null;
@@ -332,7 +332,7 @@ async function recheckFromDisk(
     try {
       faithfulness = checkRecipe(c.item, gram, article, review, conventions, resolveImage, linkResolverFor(links, articlePath, c.item.link));
     } catch (err) {
-      errors.push(`the faithfulness check failed on the files on disk: ${message(err)}`);
+      errors.push({ code: 'check-failed', detail: `the faithfulness check failed on the files on disk: ${message(err)}` });
     }
   }
   const losses = Array.isArray(review?.losses) ? review.losses.filter((l): l is string => typeof l === 'string') : [];
@@ -355,27 +355,30 @@ function retainedInterpretations(review: ConversionReview | null): NonNullable<R
 }
 
 /** The `review` field of a hand-edited `.review.json`, or null with the reason added to `errors`. */
-async function readReview(outDir: string, path: string, errors: string[]): Promise<ConversionReview | null> {
+async function readReview(outDir: string, path: string, errors: ItemFailure[]): Promise<ConversionReview | null> {
   const bytes = await readCorpusFile(outDir, path);
   if (bytes === null) {
-    errors.push(`${path} is missing`);
+    errors.push({ code: 'file-missing', detail: `${path} is missing` });
     return null;
   }
   let parsed: unknown;
   try {
     parsed = JSON.parse(text(bytes));
   } catch (err) {
-    errors.push(`${path} does not parse: ${message(err)}`);
+    errors.push({ code: 'review-unreadable', detail: `${path} does not parse: ${message(err)}` });
     return null;
   }
   const review = typeof parsed === 'object' && parsed !== null ? (parsed as Record<string, unknown>)['review'] : undefined;
   if (typeof review !== 'object' || review === null || Array.isArray(review)) {
-    errors.push(`${path} has no "review" object`);
+    errors.push({ code: 'review-unreadable', detail: `${path} has no "review" object` });
     return null;
   }
   return review as ConversionReview;
 }
 
-function errorField(errors: string[]): { error?: string } {
-  return errors.length === 0 ? {} : { error: errors.join('; ') };
+type ItemFailure = NonNullable<ReportItemInput['failures']>[number];
+
+/** The item's error (its causes' details joined) and those causes, or nothing. */
+function errorField(errors: ItemFailure[]): Pick<ReportItemInput, 'error' | 'failures'> {
+  return errors.length === 0 ? {} : { error: errors.map((e) => e.detail).join('; '), failures: errors };
 }

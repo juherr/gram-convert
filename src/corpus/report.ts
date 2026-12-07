@@ -46,10 +46,28 @@ export type ReportDiagnosticCode =
 export const SHARED_METHOD_AMBIGUOUS_ITEM = 'shared-method-ambiguous';
 
 /**
- * What a review item can be about: a faithfulness error (blocking), a diagnostic or a
- * shared-method ambiguity of the review (not blocking).
+ * Why an item could not be checked as it stands on disk: a missing document, a review file that
+ * cannot be read, or a faithfulness check that threw on the files.
  */
-export type ReviewItemCode = FaithfulnessErrorCode | ReportDiagnosticCode | typeof SHARED_METHOD_AMBIGUOUS_ITEM;
+export type ItemFailureCode = 'file-missing' | 'review-unreadable' | 'check-failed';
+
+/** The review item of a recipe the official toolchain rejects; blocking. */
+export const TOOLCHAIN_FAILED_ITEM = 'toolchain-failed';
+
+/** The review item of an item error no `ItemFailureCode` names; blocking. */
+export const ITEM_ERROR_ITEM = 'item-error';
+
+/**
+ * What a review item can be about: a faithfulness error, an item failure or a toolchain failure
+ * (blocking), a diagnostic or a shared-method ambiguity of the review (not blocking).
+ */
+export type ReviewItemCode =
+  | FaithfulnessErrorCode
+  | ReportDiagnosticCode
+  | typeof SHARED_METHOD_AMBIGUOUS_ITEM
+  | ItemFailureCode
+  | typeof TOOLCHAIN_FAILED_ITEM
+  | typeof ITEM_ERROR_ITEM;
 
 /** What a reviewer must decide, per code; fixed English sentences. */
 export const REVIEW_ITEM_CLARIFY: Readonly<Record<ReviewItemCode, string>> = {
@@ -83,6 +101,11 @@ export const REVIEW_ITEM_CLARIFY: Readonly<Record<ReviewItemCode, string>> = {
   'trailing-text-ambiguous': 'Decide whether the text after the last step is a step or editorial text.',
   'list-kind-ambiguous': 'Decide whether this list holds ingredients or steps.',
   'shared-method-ambiguous': "Decide which group's step uses this ingredient: the method every list shares does not say.",
+  'file-missing': 'Restore this file of the item, or regenerate the item.',
+  'review-unreadable': 'Fix the review file so that it parses and holds a "review" object, or regenerate the item.',
+  'check-failed': 'Fix the files of the item so that the faithfulness check runs on them, or regenerate the item.',
+  'toolchain-failed': 'Fix the Gram recipe so that the official toolchain reads it.',
+  'item-error': 'Resolve the error reported on this item.',
 };
 
 /**
@@ -112,6 +135,11 @@ export interface ReportItemInput {
   losses: string[];
   /** A reported error on the item, e.g. a hand-edited `.review.json` that does not parse. */
   error?: string;
+  /**
+   * The causes of `error`, one per failure, each a blocking review item located by its detail;
+   * an `error` without any is listed as one `item-error`.
+   */
+  failures?: { code: ItemFailureCode; detail: string }[];
   /** Diagnostics of the item's generation, e.g. `trailing-text-ambiguous`; listed on its WP id. */
   diagnostics?: Omit<ReportDiagnostic, 'wpId'>[];
   /**
@@ -206,7 +234,8 @@ const missingImagesOf = (documents: ReportItemInput['documents'], available: Rea
   return [...missing];
 };
 
-const isInError = (item: ReportItem): boolean =>
+/** An item the Markdown report lists in error; each one has at least one blocking review item. */
+export const isInError = (item: ReportItem): boolean =>
   item.toolchain === 'failed' || (item.faithfulness?.errors.length ?? 0) > 0 || item.error !== undefined;
 
 const compareStrings = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
@@ -236,6 +265,23 @@ const sharedMethodItemsOf = (inputs: readonly ReportItemInput[]): ReviewItem[] =
       .map((x) => reviewItem(i.wpId, SHARED_METHOD_AMBIGUOUS_ITEM, x.source, false)),
   );
 
+/**
+ * The blocking items of an item error and of a toolchain failure, each added even when a
+ * faithfulness error (e.g. `gram-parse-error`) covers the same document: they are distinct causes.
+ */
+const failureItemsOf = (item: ReportItem, input: ReportItemInput | undefined): ReviewItem[] => {
+  const found: ReviewItem[] = [];
+  if (item.error !== undefined) {
+    const failures = input?.failures ?? [];
+    if (failures.length === 0) found.push(reviewItem(item.wpId, ITEM_ERROR_ITEM, item.error, true));
+    for (const f of failures) found.push(reviewItem(item.wpId, f.code, f.detail, true));
+  }
+  if (item.toolchain === 'failed') {
+    found.push(reviewItem(item.wpId, TOOLCHAIN_FAILED_ITEM, input?.toolchain?.parseError ?? '', true));
+  }
+  return found;
+};
+
 const reviewItemsOf = (
   items: readonly ReportItem[],
   diagnostics: readonly ReportDiagnostic[],
@@ -243,6 +289,7 @@ const reviewItemsOf = (
 ): ReviewItem[] =>
   [
     ...items.flatMap((i) => (i.faithfulness?.errors ?? []).map((e) => reviewItem(i.wpId, e.code, errorLocation(e), true))),
+    ...items.flatMap((i) => failureItemsOf(i, inputs.find((x) => x.wpId === i.wpId))),
     ...diagnostics.map((d) => reviewItem(d.wpId, d.code, d.detail ?? '', false)),
     ...sharedMethodItemsOf(inputs),
   ].sort((a, b) => a.wpId - b.wpId || Number(b.blocking) - Number(a.blocking) || compareStrings(a.code, b.code));
