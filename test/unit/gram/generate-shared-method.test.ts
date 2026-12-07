@@ -75,18 +75,19 @@ const groupsReading = {
 const ambiguousOf = (draft: Draft) => draft.review.interpretations.filter((i) => i.as === SHARED_METHOD_AMBIGUOUS);
 
 describe('generateDraft for a method every list shares', () => {
-  it('keeps each group a section and references its ingredients in the method', () => {
+  it('keeps each group a section and references the ingredients one group declares in the method', () => {
     const html = dough() + topping() + steps('Mélangez la farine et le beurre.', 'Ajoutez la farine et le sucre.');
     const draft = draftOf(html);
 
+    // Both groups declare the flour before the method, whose mentions say neither quantity.
     expect(bodyOf(draft)).toBe(
       [
         '## pâte',
         '@farine{200 g}, @beurre{100 g}',
         '## crumble',
         '@farine{50 g}',
-        'Mélangez la @&farine{} et le @&beurre{}.',
-        'Ajoutez la @&farine{} et le @sucre{30 g}.\n',
+        'Mélangez la farine et le @&beurre{}.',
+        'Ajoutez la farine et le @sucre{30 g}.\n',
       ].join('\n\n'),
     );
     const compiled = compiledOf(draft);
@@ -95,18 +96,22 @@ describe('generateDraft for a method every list shares', () => {
       { id: 'farine', qty: 200, unit: 'g', reference: false },
       { id: 'beurre', qty: 100, unit: 'g', reference: false },
       { id: 'farine', qty: 50, unit: 'g', reference: false },
-      { id: 'farine', qty: null, unit: null, reference: true },
       { id: 'beurre', qty: null, unit: null, reference: true },
-      { id: 'farine', qty: null, unit: null, reference: true },
       { id: 'sucre', qty: 30, unit: 'g', reference: false },
     ]);
     expect(shopping(compiled)).toEqual({ farine: '250 g', beurre: '100 g', sucre: '30 g' });
     expect(draft.review.interpretations).toContainEqual(groupsReading);
     expect(ambiguousOf(draft)).toEqual([
       {
+        source: '200 g de farine',
+        as: SHARED_METHOD_AMBIGUOUS,
+        reason: 'mentions left as text: several groups declare it and the method does not say which',
+      },
+      {
         source: '50 g de farine',
         as: SHARED_METHOD_AMBIGUOUS,
-        reason: 'quantity declared at the start of its section: another group lists it and no single method mention states it',
+        reason:
+          'quantity declared at the start of its section: another group lists it and no single method mention states it; mentions left as text: several groups declare it and the method does not say which',
       },
     ]);
     expect(check(html, draft).errors).toEqual([]);
@@ -146,7 +151,7 @@ describe('generateDraft for a method every list shares', () => {
 
     expect(bodyOf(draft)).toContain('@farine{200 g}, @beurre{100 g}, @cannelle{1 cuillère à café}');
     expect(bodyOf(draft)).not.toContain('@&cannelle');
-    expect(ambiguousOf(draft).map((i) => i.source)).toEqual(['50 g de farine']);
+    expect(ambiguousOf(draft).map((i) => i.source)).toEqual(['200 g de farine', '50 g de farine']);
     expect(check(html, draft).errors.filter((e) => e.code === 'group-without-steps')).toEqual([
       { code: 'group-without-steps', source: 'Pour la pâte :' },
     ]);
@@ -197,14 +202,12 @@ describe('generateDraft for a method every list shares', () => {
         '@farine{200 g}, @beurre{100 g}',
         '## crumble',
         '@farine{50 g}',
-        'Sablez la @&farine{} avec le @sucre{30 g} pour le crumble.',
-        'Mélangez la @&farine{} et le @&beurre{} pour la pâte.\n',
+        'Sablez la farine avec le @sucre{30 g} pour le crumble.',
+        'Mélangez la farine et le @&beurre{} pour la pâte.\n',
       ].join('\n\n'),
     );
-    for (const id of ['farine', 'beurre']) {
-      expect(draft.gram.indexOf(`@${id}{`)).toBeGreaterThan(-1);
-      expect(draft.gram.indexOf(`@&${id}{`)).toBeGreaterThan(draft.gram.indexOf(`@${id}{`));
-    }
+    expect(draft.gram.indexOf('@beurre{')).toBeGreaterThan(-1);
+    expect(draft.gram.indexOf('@&beurre{')).toBeGreaterThan(draft.gram.indexOf('@beurre{'));
     compiledOf(draft);
     expect(check(html, draft).errors).toEqual([]);
   });
@@ -235,7 +238,10 @@ describe('generateDraft for a method every list shares', () => {
     const filling = (items = ['50 g de beurre', '2 pommes']) => list('Pour la garniture :', items);
     const lastGroup = list('Pour le crumble :', ['30 g de sucre']);
 
-    it('references each declaration in the method and adds both quantities to the shopping total', () => {
+    const severalGroups = 'mentions left as text: several groups declare it and the method does not say which';
+    const ambiguousLine = (source: string) => ({ source, as: SHARED_METHOD_AMBIGUOUS, reason: severalGroups });
+
+    it('leaves two unqualified mentions as text and records each declaration, reading order being no evidence', () => {
       const html = dough() + filling() + lastGroup + steps('Mélangez la farine et le beurre.', 'Faites fondre le beurre avec les pommes.', 'Ajoutez le sucre.');
       const draft = draftOf(html);
 
@@ -246,27 +252,61 @@ describe('generateDraft for a method every list shares', () => {
           '## garniture',
           '@beurre{50 g}, @pommes{2}',
           '## crumble',
-          'Mélangez la @&farine{} et le @&beurre{}.',
-          'Faites fondre le @&beurre{} avec les @&pommes{}.',
+          'Mélangez la @&farine{} et le beurre.',
+          'Faites fondre le beurre avec les @&pommes{}.',
           'Ajoutez le @sucre{30 g}.\n',
         ].join('\n\n'),
       );
       const compiled = compiledOf(draft);
       expect(shopping(compiled)).toEqual({ farine: '200 g', beurre: '150 g', pommes: '2 ', sucre: '30 g' });
+      expect(ambiguousOf(draft)).toEqual([ambiguousLine('100 g de beurre'), ambiguousLine('50 g de beurre')]);
+      expect(check(html, draft).errors).toEqual([]);
+    });
+
+    it('leaves a single unqualified mention as text and records both declarations', () => {
+      const html = dough() + filling() + lastGroup + steps('Mélangez la farine, le beurre et les pommes.', 'Ajoutez le sucre.');
+      const draft = draftOf(html);
+
+      expect(bodyOf(draft)).toContain('Mélangez la @&farine{}, le beurre et les @&pommes{}.');
+      expect(bodyOf(draft)).not.toContain('@&beurre');
+      expect(shopping(compiledOf(draft))).toEqual({ farine: '200 g', beurre: '150 g', pommes: '2 ', sucre: '30 g' });
+      expect(ambiguousOf(draft)).toEqual([ambiguousLine('100 g de beurre'), ambiguousLine('50 g de beurre')]);
+      expect(check(html, draft).errors).toEqual([]);
+    });
+
+    it('references the mentions whose text states the quantity of exactly one declaration', () => {
+      const html =
+        dough() + filling() + lastGroup + steps('Faites fondre les 50 g de beurre avec les pommes.', 'Mélangez la farine et les 100 g de beurre.', 'Ajoutez le sucre.');
+      const draft = draftOf(html);
+
+      expect(bodyOf(draft)).toContain('Faites fondre les 50 g de @&beurre{} avec les @&pommes{}.');
+      expect(bodyOf(draft)).toContain('Mélangez la @&farine{} et les 100 g de @&beurre{}.');
+      expect(shopping(compiledOf(draft))).toEqual({ farine: '200 g', beurre: '150 g', pommes: '2 ', sucre: '30 g' });
       expect(ambiguousOf(draft)).toEqual([]);
       expect(check(html, draft).errors).toEqual([]);
     });
 
-    it('still reports the second group when the method mentions the ingredient once', () => {
-      const html = dough() + filling() + lastGroup + steps('Mélangez la farine, le beurre et les pommes.', 'Ajoutez le sucre.');
+    it('never attributes a mention to a declaration without a quantity', () => {
+      const html = dough(['200 g de farine', 'beurre']) + filling() + lastGroup + steps('Mélangez la farine et le beurre.', 'Faites fondre les 50 g de beurre avec les pommes.', 'Ajoutez le sucre.');
       const draft = draftOf(html);
 
-      expect(bodyOf(draft)).toContain('Mélangez la @&farine{}, le @&beurre{} et les @&pommes{}.');
-      expect(shopping(compiledOf(draft))).toEqual({ farine: '200 g', beurre: '150 g', pommes: '2 ', sucre: '30 g' });
-      expect(ambiguousOf(draft)).toEqual([]);
-      expect(check(html, draft).errors.filter((e) => e.code === 'group-without-steps')).toEqual([
-        { code: 'group-without-steps', source: 'Pour la garniture :' },
-      ]);
+      expect(bodyOf(draft)).toContain('Mélangez la @&farine{} et le beurre.');
+      expect(bodyOf(draft)).toContain('Faites fondre les 50 g de @&beurre{} avec les @&pommes{}.');
+      compiledOf(draft);
+      expect(ambiguousOf(draft)).toEqual([ambiguousLine('beurre'), ambiguousLine('50 g de beurre')]);
+      expect(check(html, draft).errors).toEqual([]);
+    });
+
+    it('leaves as text a stated quantity two declarations share', () => {
+      const html =
+        dough(['200 g de farine', '50 g de beurre']) + filling() + lastGroup + steps('Mélangez la farine et les 50 g de beurre.', 'Ajoutez les pommes et le sucre.');
+      const draft = draftOf(html);
+
+      expect(bodyOf(draft)).toContain('Mélangez la @&farine{} et les 50 g de beurre.');
+      expect(bodyOf(draft)).not.toContain('@&beurre');
+      expect(shopping(compiledOf(draft))).toEqual({ farine: '200 g', beurre: '100 g', pommes: '2 ', sucre: '30 g' });
+      expect(ambiguousOf(draft)).toEqual([ambiguousLine('50 g de beurre'), ambiguousLine('50 g de beurre')]);
+      expect(check(html, draft).errors).toEqual([]);
     });
   });
 

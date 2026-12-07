@@ -54,7 +54,7 @@ describe('checkFaithfulness ingredient-cross-group in a method shared by every l
   it('accepts the generated draft of that post, which declares the quantity no mention states', () => {
     const html = dough() + topping() + steps('Mélangez la farine et le beurre pour la pâte.', 'Sablez la farine avec le sucre pour le crumble.');
     const draft = draftOf(html);
-    expect(draft.gram).toContain('## crumble\n\n@farine{50 g}\n\nMélangez la @&farine{} et le @&beurre{} pour la pâte.');
+    expect(draft.gram).toContain('## crumble\n\n@farine{50 g}\n\nMélangez la farine et le @&beurre{} pour la pâte.');
 
     expect(crossGroup(check(html, draft))).toEqual([]);
   });

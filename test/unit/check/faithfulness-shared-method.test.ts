@@ -132,17 +132,20 @@ describe('checkFaithfulness group-without-steps in a method shared by every list
     const html2 = dough() + list('Pour la garniture :', ['50 g de beurre']) + topping(['30 g de sucre']) + steps('Mélangez la farine et le beurre.', 'Ajoutez le beurre et le sucre.');
     const draft2 = draftOf(html2);
     const declared = ['## pâte', '@farine{200 g}, @beurre{100 g}', '## garniture', '@beurre{50 g}', '## crumble'];
+    /** The draft's review without the entries recording an ambiguous mention. */
+    const unrecorded = structuredClone(draft2.review);
+    unrecorded.interpretations = unrecorded.interpretations.filter((x) => x.as !== SHARED_METHOD_AMBIGUOUS);
 
     it('accepts both groups when each declaration has its own reference', () => {
       const body = [...declared, 'Mélangez la @&farine{} et le @&beurre{}.', 'Ajoutez le @&beurre{} et le @sucre{30 g}.'].join('\n\n');
 
-      expect(groupErrors(check(html2, draft2, `${body}\n`))).toEqual([]);
+      expect(groupErrors(check(html2, draft2, `${body}\n`, unrecorded))).toEqual([]);
     });
 
     it('still reports the group whose declaration one reference cannot also cover', () => {
       const body = [...declared, 'Mélangez la @&farine{} et le @&beurre{}.', 'Ajoutez le beurre et le @sucre{30 g}.'].join('\n\n');
 
-      expect(groupErrors(check(html2, draft2, `${body}\n`))).toEqual([{ code: 'group-without-steps', source: 'Pour la garniture :' }]);
+      expect(groupErrors(check(html2, draft2, `${body}\n`, unrecorded))).toEqual([{ code: 'group-without-steps', source: 'Pour la garniture :' }]);
     });
   });
 

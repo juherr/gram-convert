@@ -142,7 +142,10 @@ keeps its remote URL.
   the name), which Gram counts in no total. The last group links its own ingredients as usual,
   except one another group lists too, or by a phrase a mention may use: its quantity goes on
   the one method mention whose text states it, or else on a declaration line opening its
-  section, before the method. A mention naming list lines of different ids stays text. The
+  section, before the method. A mention naming list lines of different ids stays text. When
+  several groups declare the mentioned id, the mention references it only when its text states
+  the quantity of exactly one of those declarations (`statedDeclaration`); reading order is no
+  evidence, and the mention otherwise stays text, each declaration recorded. The
   review records the reading (`interpretations`: the group headings read as groups kept as
   sections), and each list line declared or left as text this way, as
   `SHARED_METHOD_AMBIGUOUS`. Every other layout is generated as before.
