@@ -49,9 +49,17 @@ describe('linkIndex.resolve', () => {
     expect(index.resolve(`${SITE}/marche-hiver/#etal`)).toEqual({ kind: 'resolved', path: 'articles/marche-hiver.md', fragment: '#etal' });
   });
 
-  it('leaves a link with a query string unresolved, even when its path is a corpus item', () => {
+  it('leaves a link with a query string unresolved unless the query is part of a corpus item link', () => {
     expect(index.resolve(`${SITE}/tarte-sumac/?replytocom=3`)).toEqual({ kind: 'unresolved', reason: 'unknown' });
     expect(index.resolve(`${SITE}/?p=10`)).toEqual({ kind: 'unresolved', reason: 'unknown' });
+  });
+
+  it('resolves a plain permalink, whose query string is the corpus item link itself', () => {
+    const plain = linkIndex({ ...INPUT, targets: [...TARGETS, { url: `${SITE}/?p=30`, path: 'recipes/galette-p30.gram' }] });
+    expect(plain.resolve(`${SITE}/?p=30`)).toEqual({ kind: 'resolved', path: 'recipes/galette-p30.gram', fragment: '' });
+    expect(plain.resolve(`http://blog.example.test/?p=30#etape`)).toMatchObject({ kind: 'resolved', path: 'recipes/galette-p30.gram' });
+    expect(plain.resolve(`${SITE}/?p=30&replytocom=3`)).toEqual({ kind: 'unresolved', reason: 'unknown' });
+    expect(plain.resolve(`${SITE}/?p=20`)).toEqual({ kind: 'unresolved', reason: 'excluded' });
   });
 
   it('gives the reason excluded to a link matching an item left out of the corpus, query included', () => {

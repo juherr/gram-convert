@@ -123,10 +123,10 @@ export function linkIndex(input: LinkIndexInput): LinkIndex {
       if (uploads !== null && url.pathname.startsWith(uploads)) return { kind: 'media' };
       const key = keyOf(url);
       if (key === null || unnamedAlias) return { kind: 'unresolved', reason: 'unknown' };
-      // A query string is never resolved: no link carries one, and resolving `?p=<id>` would
-      // need a lookup by WordPress id. It is still matched against the excluded items' own
-      // links, which are often `?p=<id>` for a draft.
-      const path = url.search === '' ? targets.get(key) : undefined;
+      // The query string is part of the key: a link resolves only when it equals a corpus item's
+      // own link, query included (a plain permalink, `?p=<id>`). Any other query is reported,
+      // as excluded when it is the own link of an item left out (often `?p=<id>` for a draft).
+      const path = targets.get(key);
       if (path !== undefined) return { kind: 'resolved', path, fragment: url.hash };
       return { kind: 'unresolved', reason: excluded.has(key) ? 'excluded' : 'unknown' };
     },
