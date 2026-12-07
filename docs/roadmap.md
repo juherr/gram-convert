@@ -65,15 +65,17 @@ Status: done. Design:
 - [x] The four pilot recipes are converted faithfully.
 - [x] The Gram files pass the official validation: on the real export, every recipe passes the
   official toolchain.
-- [ ] Editorial content and media are kept. Editorial content is written; copying and
-  downloading media are implemented and unit-tested, but not yet run on the real uploads.
+- [x] Editorial content and media are kept. On the real export, `migrate --download` fetches
+  every referenced medium (239, none missing, no missing image) and reruns leave the corpus
+  unchanged; copying from a local uploads directory (`--media`) is unit-tested only.
 - [x] WordPress ids and historical URLs are preserved (manifest, `url-map.json`, review files).
 - [x] Missing information is not invented.
 - [x] Losses and ambiguities are reported explicitly.
 - [x] Private data is not exposed. The publishable view filters the export's private fields and
   redacts the e-mail addresses published in item text, each reported as a loss.
-- [ ] The corpus is directly usable by third-party tools. Not yet checked against a consumer
-  (astro-gram).
+- [x] The corpus is directly usable by third-party tools. On the real export, astro-gram's
+  corpus check builds every recipe page with no integration defect, and each page's JSON-LD
+  carries `datePublished` and `dateModified`.
 - [x] The conversion is documented and reproducible.
 - [x] The converter works independently of the origin blog.
 
