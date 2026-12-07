@@ -49,9 +49,12 @@ export const REVIEW_DIAGNOSTIC_CODES = ['trailing-text-ambiguous', 'list-kind-am
 
 export type ReviewDiagnosticCode = (typeof REVIEW_DIAGNOSTIC_CODES)[number];
 
-/** A diagnostic as a review records it; `detail` never carries recipe text. */
+/**
+ * A diagnostic as a review records it; `detail` never carries recipe text. A review read back from
+ * disk is not trusted to match this type: `retainedDiagnostics` checks every entry.
+ */
 export interface ReviewDiagnostic {
-  code: string;
+  code: ReviewDiagnosticCode;
   detail: string;
   /** The reviewer's reason for closing it, added by hand; absent or blank while it is open. */
   resolution?: string;
