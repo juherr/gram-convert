@@ -53,7 +53,17 @@ export interface PostMeta {
 
 /** A fact about the draft for the migration report; `detail` never carries recipe text. */
 export interface DraftDiagnostic {
-  code: 'trailing-text-ambiguous' | 'list-kind-ambiguous';
+  code: 'trailing-text-ambiguous' | 'list-kind-ambiguous' | 'list-in-steps' | 'list-without-heading';
+  detail: string;
+}
+
+/**
+ * Why the draft is no recipe at all: the segmentation found no ingredient group. The corpus
+ * classifies such a post as an article, so a recipe never carries it; `detail` carries no
+ * recipe text.
+ */
+export interface DraftFailure {
+  code: 'no-ingredient-group';
   detail: string;
 }
 
@@ -64,6 +74,7 @@ export interface Draft {
   /** Generator observations for the conversion report. */
   notes: string[];
   diagnostics: DraftDiagnostic[];
+  failures: DraftFailure[];
 }
 
 /** Why the editorial text after the last step is in the article, as the review records it. */
@@ -504,6 +515,7 @@ export function generateDraft(
     review.movedToArticle.push({ source: line.text, reason: OUTRO_REASON });
   }
   const diagnostics: DraftDiagnostic[] = [
+    ...seg.diagnostics.flatMap(({ code, detail }): DraftDiagnostic[] => (code === 'no-ingredient-group' ? [] : [{ code, detail }])),
     ...seg.listKindAmbiguous.map(({ detail }): DraftDiagnostic => ({ code: 'list-kind-ambiguous', detail })),
     ...(seg.trailingAmbiguous ? [{ code: 'trailing-text-ambiguous', detail: seg.trailingAmbiguous.detail } as const] : []),
   ];
@@ -521,5 +533,6 @@ export function generateDraft(
     review,
     notes,
     diagnostics,
+    failures: seg.diagnostics.flatMap(({ code, detail }): DraftFailure[] => (code === 'no-ingredient-group' ? [{ code, detail }] : [])),
   };
 }

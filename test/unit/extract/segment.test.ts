@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
@@ -39,7 +39,7 @@ describe('segmentPost', () => {
     );
 
     expect(texts(post.groups[0]?.ingredients ?? [])).toEqual(['2 panais']);
-    expect(post.diagnostics).toEqual([{ code: 'list-in-steps', lines: ['9 g de sumac'] }]);
+    expect(post.diagnostics).toEqual([{ code: 'list-in-steps', lines: ['9 g de sumac'], detail: 'list of 1 line in the steps of ingredient group 1, method line 2 of 2' }]);
   });
 
   it('keeps the typed-bullet fixtures free of HTML list items', () => {
@@ -103,7 +103,7 @@ describe('segmentPost', () => {
     expect(post.groups).toHaveLength(1);
     expect(texts(post.groups[0]?.ingredients ?? [])).toEqual(['4 panais', '9 cl de crème d\'avoine']);
     expect(post.diagnostics).toEqual([
-      { code: 'list-in-steps', lines: ['- 1 c. à café de fenugrec', '- 15 g de beurre noisette'] },
+      { code: 'list-in-steps', lines: ['- 1 c. à café de fenugrec', '- 15 g de beurre noisette'], detail: 'list of 2 lines in the steps of ingredient group 1, method lines 3-4 of 5' },
     ]);
     expect(texts(post.groups[0]?.body ?? [])).toContain('- 15 g de beurre noisette');
   });
@@ -115,15 +115,71 @@ describe('segmentPost', () => {
     expect(post.groups).toHaveLength(1);
     expect(post.groups[0]?.heading).toBeNull();
     expect(texts(post.groups[0]?.ingredients ?? [])).toEqual(['4 panais', '11 cl de lait de noisette']);
-    expect(post.diagnostics).toEqual([{ code: 'list-without-heading', lines: ['- 4 panais'] }]);
+    expect(post.diagnostics).toEqual([{ code: 'list-without-heading', lines: ['- 4 panais'], detail: 'list of 2 lines before any heading, read as ingredient group 1' }]);
   });
 
   it('reports a post without an ingredient group and leaves every line in the intro', () => {
     const post = segment('no-ingredients.html');
 
     expect(post.groups).toEqual([]);
-    expect(post.diagnostics).toEqual([{ code: 'no-ingredient-group', lines: [] }]);
+    expect(post.diagnostics).toEqual([{ code: 'no-ingredient-group', lines: [], detail: 'no ingredient list in the post' }]);
     expect(texts(post.intro)).toHaveLength(3);
+  });
+
+  it('places each list left in the steps by its group and method lines', () => {
+    const post = segmentPost(
+      [
+        line('Ingrédients de la pâte :'),
+        line('- 85 g de tahini'),
+        line('Mélangez.'),
+        line('Ingrédients de la garniture :'),
+        line('- 3 panais'),
+        line('Râpez les panais.'),
+        line('- 9 g de sumac'),
+        line('Mélangez le tout.'),
+        line('- 1 c. à café de fenugrec'),
+        line('Servez chaud.'),
+      ],
+      fr,
+    );
+
+    expect(post.diagnostics.map((d) => d.detail)).toEqual([
+      'list of 1 line in the steps of ingredient group 2, method line 3 of 6',
+      'list of 1 line in the steps of ingredient group 2, method line 5 of 6',
+    ]);
+  });
+
+  it('reports an ambiguous ordered list once, never as a list left in the steps', () => {
+    const ordered = (text: string): Line => ({ ...line(text, [], true), list: 'ordered' });
+    const post = segmentPost(
+      [
+        line('Ingrédients :'),
+        { ...line('3 panais', [], true), list: 'unordered' },
+        ordered('Sucre.'),
+        ordered('Beurre.'),
+        ordered('Poivre.'),
+        line('Faites cuire les panais 23 minutes avec le beurre.'),
+        line('- 9 g de sumac'),
+        line('Servez chaud.'),
+      ],
+      fr,
+    );
+
+    expect(post.listKindAmbiguous).toEqual([{ detail: 'ordered list of 3 lines after ingredient group 1' }]);
+    expect(post.diagnostics).toEqual([
+      { code: 'list-in-steps', lines: ['- 9 g de sumac'], detail: 'list of 1 line in the steps of ingredient group 1, method line 2 of 3' },
+    ]);
+  });
+
+  it('gives no recipe text in the detail of a segmentation diagnostic', () => {
+    const shape =
+      /^(?:list of \d+ lines? in the steps of ingredient group \d+(?:, method lines? \d+(?:-\d+)? of \d+)?|list of \d+ lines? before any heading, read as ingredient group 1|no ingredient list in the post)$/;
+    const details = readdirSync(new URL('../../fixtures/html/', import.meta.url))
+      .filter((name) => name.endsWith('.html'))
+      .flatMap((name) => segment(name).diagnostics.map((d) => d.detail));
+
+    expect(details.length).toBeGreaterThan(2);
+    for (const detail of details) expect(detail).toMatch(shape);
   });
 
   it('recognises an ingredients heading written with a narrow no-break space before the colon', () => {
@@ -172,7 +228,7 @@ describe('segmentPost on an ordered list after an unordered ingredient list', ()
     );
 
     expect(texts(post.groups[0]?.body ?? [])).toEqual([...steps, '- Servez avec une salade de mâche.']);
-    expect(post.diagnostics).toEqual([{ code: 'list-in-steps', lines: ['- Servez avec une salade de mâche.'] }]);
+    expect(post.diagnostics).toEqual([{ code: 'list-in-steps', lines: ['- Servez avec une salade de mâche.'], detail: 'list of 1 line in the steps of ingredient group 1, method line 4 of 4' }]);
   });
 
   it('keeps an emphasised method heading before an ordered list of steps as a step, not a group', () => {
@@ -193,7 +249,7 @@ describe('segmentPost on an ordered list after an unordered ingredient list', ()
     );
 
     expect(texts(post.groups[0]?.body ?? [])).toEqual(['Préparation :', ...mixed, 'Servez tiède.']);
-    expect(post.diagnostics).toEqual([{ code: 'list-in-steps', lines: mixed }]);
+    expect(post.diagnostics).toEqual([{ code: 'list-in-steps', lines: mixed, detail: 'list of 3 lines in the steps of ingredient group 1, method lines 2-4 of 5' }]);
   });
 
   it('keeps steps written in an unordered list after a method heading in the body, as before', () => {
@@ -739,7 +795,7 @@ describe('segmentPost on text after the last step', () => {
       );
 
       expect(steps(post)).toEqual(['Mixez les panais.', '- 1 c. à café de fenugrec', '- 15 g de beurre noisette', 'Servez chaud.']);
-      expect(post.diagnostics).toEqual([{ code: 'list-in-steps', lines: ['- 1 c. à café de fenugrec', '- 15 g de beurre noisette'] }]);
+      expect(post.diagnostics).toEqual([{ code: 'list-in-steps', lines: ['- 1 c. à café de fenugrec', '- 15 g de beurre noisette'], detail: 'list of 2 lines in the steps of ingredient group 1, method lines 2-3 of 4' }]);
     });
 
     it('keeps a closing step above it in the method, with nothing to report', () => {

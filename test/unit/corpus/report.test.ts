@@ -439,6 +439,14 @@ describe('review items', () => {
     expect(blockingOf(withItem518(item))).toEqual([['file-missing', 'recipes/chutney-yuzu-fenugrec-518.gram is missing', true]]);
   });
 
+  it('lists a recipe without an ingredient group as a blocking item, in error', () => {
+    const item = failed([{ code: 'no-ingredient-group', detail: 'no ingredient list in the post' }]);
+    const report = buildReport(input({ items: withItem518(item) }));
+    expect(blockingOf(withItem518(item))).toEqual([['no-ingredient-group', 'no ingredient list in the post', true]]);
+    expect(report.items.filter(isInError).map((i) => i.wpId)).toContain(518);
+    expect(clarify('no-ingredient-group')).toMatch(/ingredient list/);
+  });
+
   it('lists an unreadable review as a blocking item located by the error', () => {
     const item = failed([{ code: 'review-unreadable', detail: 'recipes/x.review.json does not parse: Unexpected end' }]);
     expect(blockingOf(withItem518(item))).toEqual([['review-unreadable', 'recipes/x.review.json does not parse: Unexpected end', true]]);
@@ -518,6 +526,40 @@ describe('review items', () => {
       { wpId: 511, code: 'list-kind-ambiguous', location: 'list 1', clarify: clarify('list-kind-ambiguous'), blocking: false },
       { wpId: 902, code: 'unsafe-slug', location: '', clarify: clarify('unsafe-slug'), blocking: false },
     ]);
+  });
+
+  it('lists the segmentation diagnostics of a draft as non-blocking items with a sentence each', () => {
+    const items = [
+      {
+        ...CLEAN_ITEMS[0]!,
+        diagnostics: [
+          { code: 'list-in-steps' as const, detail: 'list of 2 lines in the steps of ingredient group 1, method lines 3-4 of 5' },
+          { code: 'list-without-heading' as const, detail: 'list of 2 lines before any heading, read as ingredient group 1' },
+        ],
+      },
+      ...CLEAN_ITEMS.slice(1),
+    ];
+    const report = buildReport(input({ items }));
+    expect(report.reviewItems).toEqual([
+      {
+        wpId: 510,
+        code: 'list-in-steps',
+        location: 'list of 2 lines in the steps of ingredient group 1, method lines 3-4 of 5',
+        clarify: clarify('list-in-steps'),
+        blocking: false,
+      },
+      {
+        wpId: 510,
+        code: 'list-without-heading',
+        location: 'list of 2 lines before any heading, read as ingredient group 1',
+        clarify: clarify('list-without-heading'),
+        blocking: false,
+      },
+    ]);
+    expect(report.items.filter(isInError)).toEqual([]);
+    expect(report.totals['diagnostic:list-in-steps']).toBe(1);
+    expect(clarify('list-in-steps')).toMatch(/^Decide /);
+    expect(clarify('list-without-heading')).toMatch(/^Decide /);
   });
 
   it('lists each Gram warning the review accepts as a non-blocking item located by its code and reason', () => {
@@ -603,6 +645,9 @@ describe('review items', () => {
       'link-fragment-dropped': 0,
       'trailing-text-ambiguous': 0,
       'list-kind-ambiguous': 0,
+      'list-in-steps': 0,
+      'list-without-heading': 0,
+      'no-ingredient-group': 0,
       'shared-method-ambiguous': 0,
       'file-missing': 0,
       'review-unreadable': 0,

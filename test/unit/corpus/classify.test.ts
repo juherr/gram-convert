@@ -1,8 +1,10 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
 import { classifyItems } from '../../../src/corpus/classify.js';
+import { segmentPost } from '../../../src/extract/segment.js';
+import { htmlToLines } from '../../../src/html/lines.js';
 import { fr } from '../../../src/language/fr/index.js';
 import { siteConventions } from '../../../src/site/conventions.js';
 import { parseWxr } from '../../../src/wxr/parse.js';
@@ -31,6 +33,22 @@ describe('classifyItems', () => {
       { wpId: 517, kind: 'recipe', fileSlug: 'chutney-yuzu-fenugrec' },
       { wpId: 518, kind: 'recipe', fileSlug: 'chutney-yuzu-fenugrec-518' },
     ]);
+  });
+
+  it('classifies a post as a recipe exactly when its segmentation finds an ingredient group', () => {
+    const dir = new URL('../../fixtures/html/', import.meta.url);
+    const bodies = readdirSync(dir).filter((name) => name.endsWith('.html'));
+    const posts = bodies.map((name, k) =>
+      variant(510, { id: 9000 + k, slug: `fixture-${k}`, contentHtml: readFileSync(new URL(name, dir), 'utf8') }),
+    );
+    const kinds = classifyItems({ ...doc, items: posts }, conventions).items;
+
+    expect(kinds).toHaveLength(posts.length);
+    expect(kinds.some((c) => c.kind === 'article')).toBe(true);
+    for (const c of kinds) {
+      const codes = segmentPost(htmlToLines(c.item.contentHtml), fr).diagnostics.map((d) => d.code);
+      expect(codes.includes('no-ingredient-group'), `${c.item.slug}: ${c.kind}`).toBe(c.kind === 'article');
+    }
   });
 
   it('counts what it leaves out, and nothing excluded reaches the items', () => {

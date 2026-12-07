@@ -229,8 +229,12 @@ function previousEntry(previous: Manifest | null, wpId: number): ManifestItem {
   return entry;
 }
 
-/** The files of one item and the checks of what was generated. */
-function generateItem(
+/**
+ * The files of one item and the checks of what was generated. A recipe whose draft is no recipe
+ * (`DraftFailure`, which classification rules out) is an item error, so it is blocking.
+ * Exported for its tests.
+ */
+export function generateItem(
   c: CorpusItem,
   meta: ReturnType<typeof postMetaOf>,
   conventions: SiteConventions,
@@ -266,6 +270,7 @@ function generateItem(
       diagnostics: draft.diagnostics,
       interpretations: draft.review.interpretations,
       acceptedWarnings: draft.review.acceptedWarnings,
+      ...errorField(draft.failures),
     },
   };
 }
