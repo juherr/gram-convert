@@ -175,6 +175,33 @@ describe('main: migrate', () => {
     expect(stdout).toContain('emails:redacted: 3\n');
   });
 
+  it('writes no address whose dot is entity-encoded to the corpus, the reports or the inventory', async () => {
+    const xml = (await readFile(wxrPath, 'utf8'))
+      .replace('Tuiles pourpres au sumac du mardi', 'Tuiles someone&amp;#64;example&amp;period;invalid')
+      .replace('"tuiles-biscuits"><![CDATA[Tuiles et biscuits]]>', '"tuiles-biscuits"><![CDATA[Ask someone@example&period;invalid]]>')
+      .replace('"sumac"><![CDATA[sumac]]>', '"sumac"><![CDATA[first&amp;#46;last&amp;commat;example&amp;#x2e;invalid]]>')
+      .replace('<wp:cat_name><![CDATA[Chutneys aigres]]>', '<wp:cat_name><![CDATA[Ask someone&#64;example&#x2E;invalid]]>');
+    const encoded = join(root, 'encoded.xml');
+    await writeFile(encoded, xml);
+
+    expect(await run('migrate', encoded, '--out', out)).toBe(0);
+    const migrated = stdout;
+    reset();
+    expect(await run('inventory', encoded)).toBe(0);
+
+    const written: string[] = [stdout];
+    for (const entry of await readdir(out, { recursive: true, withFileTypes: true })) {
+      if (entry.isFile()) written.push(await readFile(join(entry.parentPath, entry.name), 'utf8'));
+    }
+    expect(written.some((text) => text.includes(REDACTED_EMAIL)), 'a redacted address').toBe(true);
+    expect(stdout, 'inventory category redacted').toContain(`Ask ${REDACTED_EMAIL}`);
+    for (const text of written) {
+      expect(countPresent(text, ['someone', 'first', 'last&']), 'address parts').toBe(0);
+      expect(countEmailLike(decodeHtml(decodeHtml(decodeHtml(text)))), 'e-mail-like strings').toBe(0);
+    }
+    expect(migrated).toContain('emails:redacted: 3\n');
+  });
+
   it('applies every repeated --regenerate', async () => {
     await run('migrate', wxrPath, '--out', out);
     const gram = join(out, 'recipes', 'tuiles-sumac.gram');

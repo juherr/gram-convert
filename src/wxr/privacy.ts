@@ -104,15 +104,32 @@ export interface PublishableItem {
 export const REDACTED_EMAIL = '[e-mail redacted]';
 
 /**
- * An address as the leak checks see it; the last label is captured to tell media names apart.
- * Its `@` may also be written as a character reference (`&#64;`, `&#x40;`, `&commat;`), encoded
- * once or more through `&amp;`: an export that double-encodes it reaches the outputs as `&#64;`,
- * which a Markdown renderer shows as `@`. A numeric reference may lack its `;`, as HTML decodes
- * it anyway, but not run on into a longer number (`&#640`, `&#x40e`). Nothing is decoded; a dot
- * written as a reference (`&period;`) is not recognised.
+ * A character reference, encoded once or more through `&amp;`. A numeric reference may lack its
+ * `;`, as HTML decodes it anyway, but not run on into a longer number (`&#640`, `&#x40e`); a
+ * named one needs its `;`. It never matches the plain character, so that an alternation with it
+ * stays unambiguous.
  */
-const EMAIL =
-  /[\w.+-]+(?:@|&(?:amp;)*(?:#0*64(?![0-9]);?|#x0*40(?![0-9a-f]);?|commat;))[\w-]+(?:\.[\w-]+)*\.([a-z]{2,})\b/gi;
+const reference = (code: number, name?: string): string => {
+  const named = name ? `|${name};` : '';
+  return `&(?:amp;)*(?:#0*${code}(?![0-9]);?|#x0*${code.toString(16)}(?![0-9a-f]);?${named})`;
+};
+const DOT = `(?:\\.|${reference(0x2e, 'period')})`;
+/** A character of a local part: plain, or an encoded `.`, `+` or `-`. */
+const LOCAL = `(?:[\\w.+-]|${reference(0x2e, 'period')}|${reference(0x2b, 'plus')}|${reference(0x2d)})`;
+/** A character of a domain label: plain, or an encoded `-`. */
+const LABEL = `(?:[\\w-]|${reference(0x2d)})`;
+/**
+ * An address as the leak checks see it; the last label is captured to tell media names apart.
+ * Its `@` and dots, and the `+` and `-` of its local part or domain, may also be written as
+ * character references (`&#64;`, `&commat;`, `&#x2e;`, `&period;`), encoded once or more through
+ * `&amp;`: an export that double-encodes them reaches the outputs as `&#64;`, which a Markdown
+ * renderer shows as `@`. Nothing is decoded; any other character written as a reference is not
+ * recognised.
+ */
+const EMAIL = new RegExp(
+  `${LOCAL}+(?:@|${reference(0x40, 'commat')})${LABEL}+(?:${DOT}${LABEL}+)*${DOT}([a-z]{2,})\\b`,
+  'gi',
+);
 /** Retina and size suffixes (`photo@2x.jpg`) look like addresses and are not. */
 const MEDIA_EXTENSIONS = new Set(['jpg', 'jpeg', 'png', 'gif', 'webp', 'avif', 'svg', 'bmp', 'tif', 'tiff', 'heic']);
 /** A `mailto:` href attribute, quoted or not, with the whitespace before it. */

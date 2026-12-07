@@ -381,9 +381,13 @@ reaches it by accident.
   every HTML5 character reference in them once, as parse5 decodes body text (`entities`,
   `DecodingMode.Legacy`), so `cook&commat;example.test` reaches the redaction as an address,
   `&amp;#64;` becomes the literal text `&#64;`, and no markup is parsed. Since a renderer would
-  show that `&#64;` as `@`, the address pattern also accepts an `@` written as a reference
-  (`&#64;`, `&#x40;`, `&commat;`, the numeric ones with or without their `;` but never run on
-  into a longer number), encoded once or more through `&amp;`, without decoding anything; an address whose dot is a reference too (`&period;`) is not detected. The
+  show that `&#64;` as `@`, the address pattern also accepts an `@` (`&#64;`, `&#x40;`,
+  `&commat;`), a dot (`&#46;`, `&#x2e;`, `&period;`), and in the local part or domain a `+`
+  (`&#43;`, `&#x2b;`, `&plus;`) or `-` (`&#45;`, `&#x2d;`) written as a reference, the numeric
+  ones with or without their `;` but never run on into a longer number (`&#460;`, `&#x2e5`),
+  the named ones with their `;`, each encoded once or more through `&amp;`, without decoding
+  anything. A media name stays one whatever form its dot takes (`photo@2x&#46;jpg`); a letter
+  or any other character written as a reference is not recognised there. The
   frontmatter writes that plain value; a term's redactions count on every item carrying the term. Each item
   counts its `redactedEmails` (occurrences, `mailto:` targets included); the migration report
   adds a loss on the item

@@ -506,8 +506,73 @@ describe('redactEmails', () => {
     expect(redactEmails(text)).toEqual({ text, count: 0 });
   });
 
-  it('does not detect an address whose dot is an entity too, a known limit', () => {
-    const text = 'Ask someone&amp;#64;example&amp;period;invalid now';
+  it.each([
+    'someone@example&period;invalid',
+    'someone&#64;example.invalid',
+    'someone&amp;#64;example&amp;#46;invalid',
+    'someone&amp;#64;example&amp;period;invalid',
+    'someone@example&#46invalid',
+    'someone@example&#046;invalid',
+    'someone@example&#x2e;invalid',
+    'someone@example&#X2E;invalid',
+    'someone@example&#x02E;invalid',
+    'someone@example&amp;amp;#x2e;invalid',
+    'someone&commat;mail&#46;sub.example&period;invalid',
+    'someone@mail.sub&#x2e;example&amp;#46;invalid',
+  ])('redacts an address whose dots are written %j, encoded once or more', (address) => {
+    expect(redactEmails(`Ask ${address} now`)).toEqual({ text: `Ask ${REDACTED_EMAIL} now`, count: 1 });
+  });
+
+  it.each([
+    'first&#46;last@example.invalid',
+    'first&period;last&#64;example&period;invalid',
+    'first&amp;#46;last&amp;#64;example&amp;#46;invalid',
+    'name&#43;tag@example.invalid',
+    'name&plus;tag&#64;example&period;invalid',
+    'first&#45;last@example.invalid',
+    'someone@my&#45;site.invalid',
+    'someone@my&#x2d;site&period;invalid',
+  ])('redacts the whole of an address whose local part or domain has an encoded %j', (address) => {
+    expect(redactEmails(`Ask ${address} now`)).toEqual({ text: `Ask ${REDACTED_EMAIL} now`, count: 1 });
+  });
+
+  it.each([
+    // A longer number is another character: `&#460;` is U+01CC, `&#x2e5` is U+02E5.
+    'someone@example&#460;invalid',
+    'someone@example&#x2e5invalid',
+    'someone@example&#460sub.invalid',
+    'someone@example&#x2e5sub.invalid',
+    // HTML reads `&#x2eb` as one reference (U+02EB), so this is no dot.
+    'someone@example&#x2ebinvalid',
+    // A named reference needs its `;` here: `&period` alone is not decoded.
+    'someone@example&periodinvalid',
+    'someone@example&perio;invalid',
+    'someone@example&amp;perio;invalid',
+  ])('leaves %j untouched, a reference that is no dot', (text) => {
+    expect(redactEmails(text)).toEqual({ text, count: 0 });
+  });
+
+  it.each([
+    'Soups &amp; stews',
+    '3&#46;5 kg',
+    'version 1&period;2',
+    '3&amp;#46;5 kg of flour&period; Bake',
+    // Spaces around the `@`, and a one-letter last label: no address, decoded or not.
+    'a &#64; b&#46;c',
+  ])('leaves %j untouched, an encoded dot with no address around it', (text) => {
+    expect(redactEmails(text)).toEqual({ text, count: 0 });
+  });
+
+  it.each([
+    'photo@2x.jpg',
+    'photo@2x&#46;jpg',
+    'photo@2x&period;jpg',
+    'photo&#64;2x&period;png',
+    'photo&amp;#64;2x&amp;#46;png',
+    'image@3x.webp',
+    'image@3x&#x2e;webp',
+    '<img src="https://example.test/uploads/tart@2x&#46;jpg" alt="A tart">',
+  ])('leaves the media name %j untouched, its dot plain or encoded', (text) => {
     expect(redactEmails(text)).toEqual({ text, count: 0 });
   });
 });
@@ -630,8 +695,9 @@ describe('redactHtmlEmails', () => {
 
   it('rewrites a text node from its decoded value when its source cannot be mapped', () => {
     // parse5 drops the NUL character, so the source no longer decodes token by token to the node.
-    // The dot is encoded too, so the raw pass misses the address and the decoded pass finds it.
-    expect(redactHtmlEmails('<p>Caf&eacute;\u0000 &amp; cook&#64;example&#46;test</p>')).toEqual({
+    // A letter of the domain is encoded too, so the raw pass misses the address and the decoded
+    // pass finds it.
+    expect(redactHtmlEmails('<p>Caf&eacute;\u0000 &amp; cook&#64;&#101;xample.test</p>')).toEqual({
       text: `<p>Café &amp; ${REDACTED_EMAIL}</p>`,
       count: 1,
     });
