@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { checkFaithfulness } from '../../../src/check/faithfulness.js';
 import { generateDraft, markdownLine, REVIEW_METHOD } from '../../../src/gram/generate.js';
-import type { ImageResolver, PostMeta } from '../../../src/gram/generate.js';
+import type { ImageResolver, LinkResolver, PostMeta } from '../../../src/gram/generate.js';
 import { runToolchain } from '../../../src/gram/toolchain.js';
 import type { Line } from '../../../src/html/lines.js';
 import { fr } from '../../../src/language/fr/index.js';
@@ -175,6 +175,19 @@ describe('generateDraft', () => {
     });
   });
 
+  it('writes a moved link through the link resolver, and the check finds it there', () => {
+    const html = fixture('recipe-simple.html');
+    const resolveLink: LinkResolver = (href) => (href === 'https://example.test/veloute-tahini/' ? '../articles/veloute-tahini.md' : null);
+    const result = generateDraft(html, meta(), { conventions, resolveImage: noImage, resolveLink });
+    expect(result.article).toContain('[dans ce billet](../articles/veloute-tahini.md)');
+    expect(result.article).not.toContain('(https://example.test/veloute-tahini/)');
+    const input = { sourceHtml: html, gramSource: result.gram, articleMarkdown: result.article, review: result.review };
+    const codesWith = (options: { resolveLink?: LinkResolver }) =>
+      checkFaithfulness(input, { pack: fr, resolveImage: noImage, ...options }).errors.map((e) => e.code);
+    expect(codesWith({ resolveLink })).not.toContain('link-missing');
+    expect(codesWith({})).toContain('link-missing');
+  });
+
   it.each([
     ['an @', 'Parsemez de fenugrec, voir @cahier pour la variante.'],
     ['a #', 'Réservez au frais, comme pour la recette #12 du cahier.'],
@@ -312,6 +325,34 @@ describe('markdownLine', () => {
     const images = [{ src: 'https://example.test/wp-content/uploads/2020/01/a.jpg', alt: 'yuzu <rôti>', href: 'https://example.test/full.jpg' }];
     expect(markdownLine(line({ images }), resolve)).toBe('[![yuzu &lt;rôti&gt;](images/a-resolved-7.jpg)](https://example.test/full.jpg)');
     expect(seen).toEqual(['https://example.test/wp-content/uploads/2020/01/a.jpg', 'https://example.test/full.jpg']);
+  });
+
+  it('writes the corpus path the link resolver gives, and the source URL when it gives none', () => {
+    const resolveLink: LinkResolver = (href) => (href === 'https://blog.example.test/tarte-sumac/' ? '../recipes/tarte-sumac.gram' : null);
+    const text = 'voir la tarte et le marché';
+    const links = [
+      { href: 'https://blog.example.test/tarte-sumac/', text: 'la tarte' },
+      { href: 'https://blog.example.test/marche/', text: 'le marché' },
+    ];
+    expect(markdownLine(line({ text, links }), noImage, resolveLink)).toBe(
+      'voir [la tarte](../recipes/tarte-sumac.gram) et [le marché](https://blog.example.test/marche/)',
+    );
+  });
+
+  it('never asks the link resolver about a target that is not http(s)', () => {
+    const seen: string[] = [];
+    const resolveLink: LinkResolver = (href) => {
+      seen.push(href);
+      return 'x.md';
+    };
+    expect(markdownLine(line({ text: 'ici', links: [{ href: 'javascript:void(42)', text: 'ici' }] }), noImage, resolveLink)).toBe('ici');
+    expect(seen).toEqual([]);
+  });
+
+  it('resolves the link around an image as a post link once the image resolver leaves it', () => {
+    const resolveLink: LinkResolver = (href) => (href === 'https://blog.example.test/tarte-sumac/' ? 'tarte-sumac.gram' : null);
+    const images = [{ src: 'https://example.test/wp-content/uploads/2020/01/a.jpg', alt: 'tarte', href: 'https://blog.example.test/tarte-sumac/' }];
+    expect(markdownLine(line({ images }), noImage, resolveLink)).toBe('[![tarte](https://example.test/wp-content/uploads/2020/01/a.jpg)](tarte-sumac.gram)');
   });
 
   it('drops an image whose source is not http(s)', () => {

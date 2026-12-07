@@ -1,0 +1,169 @@
+/**
+ * Internal links: a body link to a post or page of the source blog becomes the corpus path of
+ * that item, written relative to the linking document, so the corpus stays portable and
+ * independent of any site routing. Pure: the index is built once from every corpus item (the
+ * entries `url-map.json` is written from) before any document is rendered, so no answer depends
+ * on the order of the items.
+ *
+ * The blog's hosts are only those the source data establishes: the channel link, the base site
+ * URL and every item's own `<link>`. A `www.` alias resolves only when one of those names it;
+ * otherwise a link to `www.<blog host>` is still reported, never resolved. The scheme is
+ * ignored, the host compared case-insensitively, the path on its decoded form (NFC) with or
+ * without a trailing slash; no case folding is applied to the path.
+ */
+import { posix } from 'node:path';
+
+import type { LinkResolver } from '../gram/generate.js';
+import { uploadsPrefix } from '../media/plan.js';
+import type { ReportDiagnostic } from './report.js';
+
+/** A corpus item as `url-map.json` records it: its historical URL and its main document. */
+export interface LinkTarget {
+  url: string;
+  /** Corpus-root-relative path of the item's main document (`.gram` or `.md`). */
+  path: string;
+}
+
+export interface LinkIndexInput {
+  /** The site URLs of the export: its channel link and its base site URL. */
+  siteUrls: readonly string[];
+  /** The base site URL, which locates `wp-content/uploads/`. */
+  baseSiteUrl: string;
+  /** The own `<link>` of every item of the export, whatever its type or status. */
+  itemUrls: readonly string[];
+  /** Every corpus item, as the url map records it. */
+  targets: readonly LinkTarget[];
+  /** The own `<link>` of each post or page left out of the corpus. */
+  excludedUrls: readonly string[];
+}
+
+export type UnresolvedReason = 'excluded' | 'unknown';
+
+export type LinkResolution =
+  /** Not an http(s) URL of the blog: left as it is, never reported. */
+  | { kind: 'external' }
+  /** An upload of the blog: left to the media pipeline, never reported. */
+  | { kind: 'media' }
+  /** A corpus item: `path` is corpus-root-relative, `fragment` empty or starting with `#`. */
+  | { kind: 'resolved'; path: string; fragment: string }
+  /** A URL of the blog with no corpus item: kept unchanged and reported. */
+  | { kind: 'unresolved'; reason: UnresolvedReason };
+
+export interface LinkIndex {
+  resolve(href: string): LinkResolution;
+}
+
+export const UNRESOLVED_INTERNAL_LINK = 'unresolved-internal-link';
+
+const parse = (raw: string): URL | null => {
+  try {
+    const url = new URL(raw.trim());
+    return url.protocol === 'http:' || url.protocol === 'https:' ? url : null;
+  } catch {
+    return null;
+  }
+};
+
+export function linkIndex(input: LinkIndexInput): LinkIndex {
+  // `URL` already lowercases the host.
+  const hosts = new Set<string>();
+  for (const raw of [...input.siteUrls, ...input.itemUrls, ...input.targets.map((t) => t.url), ...input.excludedUrls]) {
+    const url = parse(raw);
+    if (url !== null) hosts.add(url.host);
+  }
+  /** `www.<host>` stands for `<host>` when the source data establishes both. */
+  const canonicalHost = (host: string): string => (host.startsWith('www.') && hosts.has(host.slice(4)) ? host.slice(4) : host);
+
+  /**
+   * Canonical host, decoded path without trailing slash, then the query string as written;
+   * null when a path segment is not valid percent-encoding.
+   */
+  const keyOf = (url: URL | null): string | null => {
+    if (url === null) return null;
+    try {
+      const path = url.pathname
+        .split('/')
+        .map((segment) => decodeURIComponent(segment).normalize('NFC'))
+        .join('/')
+        .replace(/\/+$/, '');
+      return `${canonicalHost(url.host)}${path}${url.search}`;
+    } catch {
+      return null;
+    }
+  };
+  const uploads = uploadsPrefix(input.baseSiteUrl);
+
+  // Sorted by path first, so that two targets sharing a key (which the url map never holds)
+  // still resolve the same way whatever their order.
+  const targets = new Map<string, string>();
+  for (const { url, path } of [...input.targets].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))) {
+    const key = keyOf(parse(url));
+    if (key !== null && !targets.has(key)) targets.set(key, path);
+  }
+  const excluded = new Set<string>();
+  for (const raw of input.excludedUrls) {
+    const key = keyOf(parse(raw));
+    if (key !== null) excluded.add(key);
+  }
+
+  return {
+    resolve(href) {
+      const url = parse(href);
+      if (url === null) return { kind: 'external' };
+      // `www.<blog host>` when the source data never names it: surely the blog, but not a host
+      // a target may be resolved on.
+      const unnamedAlias = !hosts.has(url.host) && url.host.startsWith('www.') && hosts.has(url.host.slice(4));
+      if (!hosts.has(url.host) && !unnamedAlias) return { kind: 'external' };
+      if (url.pathname.startsWith(uploads)) return { kind: 'media' };
+      const key = keyOf(url);
+      if (key === null || unnamedAlias) return { kind: 'unresolved', reason: 'unknown' };
+      // A query string is never resolved: no link carries one, and resolving `?p=<id>` would
+      // need a lookup by WordPress id. It is still matched against the excluded items' own
+      // links, which are often `?p=<id>` for a draft.
+      const path = url.search === '' ? targets.get(key) : undefined;
+      if (path !== undefined) return { kind: 'resolved', path, fragment: url.hash };
+      return { kind: 'unresolved', reason: excluded.has(key) ? 'excluded' : 'unknown' };
+    },
+  };
+}
+
+/**
+ * The resolver of the links of one document: a resolved target written relative (posix) to the
+ * document's directory, each segment percent-encoded so a Markdown link target holds it.
+ *
+ * The fragment is kept toward a Markdown document, whose renderer may give its headings the same
+ * anchors, and dropped toward a Gram recipe, which has no anchors to point at.
+ */
+export function linkResolverFor(index: LinkIndex, document: string): LinkResolver {
+  const dir = posix.dirname(document);
+  return (href) => {
+    const resolution = index.resolve(href);
+    if (resolution.kind !== 'resolved') return null;
+    const relative = posix
+      .relative(dir, resolution.path)
+      .split('/')
+      .map((segment) => (segment === '..' ? segment : encodeURIComponent(segment)))
+      .join('/');
+    return resolution.path.endsWith('.md') ? `${relative}${resolution.fragment}` : relative;
+  };
+}
+
+/**
+ * One `unresolved-internal-link` diagnostic per distinct unresolved href of an item, in the
+ * order of `hrefs`: `detail` is the reason, a space, then the href as the published post shows it
+ * (never the title or slug of an excluded item).
+ */
+export function unresolvedLinkDiagnostics(wpId: number, hrefs: readonly string[], index: LinkIndex): ReportDiagnostic[] {
+  const seen = new Set<string>();
+  const diagnostics: ReportDiagnostic[] = [];
+  for (const raw of hrefs) {
+    const href = raw.trim();
+    if (seen.has(href)) continue;
+    seen.add(href);
+    const resolution = index.resolve(href);
+    if (resolution.kind === 'unresolved') {
+      diagnostics.push({ wpId, code: UNRESOLVED_INTERNAL_LINK, detail: `${resolution.reason} ${href}` });
+    }
+  }
+  return diagnostics;
+}

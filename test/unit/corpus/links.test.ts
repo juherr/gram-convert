@@ -1,0 +1,174 @@
+import { describe, expect, it } from 'vitest';
+
+import { linkIndex, linkResolverFor, unresolvedLinkDiagnostics } from '../../../src/corpus/links.js';
+import type { LinkIndexInput } from '../../../src/corpus/links.js';
+
+const SITE = 'https://blog.example.test';
+
+const TARGETS = [
+  { url: `${SITE}/tarte-sumac/`, path: 'recipes/tarte-sumac.gram' },
+  { url: `${SITE}/marche-hiver/`, path: 'articles/marche-hiver.md' },
+  { url: `${SITE}/a-propos/`, path: 'pages/a-propos.md' },
+  { url: `${SITE}/cr%C3%A8me-br%C3%BBl%C3%A9e/`, path: 'recipes/creme-brulee.gram' },
+  { url: `${SITE}/2021/03/galette-sans-slash`, path: 'recipes/galette-sans-slash.gram' },
+];
+
+const INPUT: LinkIndexInput = {
+  siteUrls: [SITE, SITE],
+  baseSiteUrl: SITE,
+  itemUrls: [...TARGETS.map((t) => t.url), `${SITE}/?p=20`, `${SITE}/tahini-prive/`, `${SITE}/tarte-sumac/photo-tarte/`],
+  targets: TARGETS,
+  excludedUrls: [`${SITE}/?p=20`, `${SITE}/tahini-prive/`],
+};
+
+const index = linkIndex(INPUT);
+const from = (document: string) => linkResolverFor(index, document);
+
+describe('linkIndex.resolve', () => {
+  it('resolves a link to a published recipe to its url-map path', () => {
+    expect(index.resolve(`${SITE}/tarte-sumac/`)).toEqual({ kind: 'resolved', path: 'recipes/tarte-sumac.gram', fragment: '' });
+  });
+
+  it('treats a trailing slash as optional on both sides', () => {
+    expect(index.resolve(`${SITE}/tarte-sumac`)).toMatchObject({ kind: 'resolved', path: 'recipes/tarte-sumac.gram' });
+    expect(index.resolve(`${SITE}/2021/03/galette-sans-slash/`)).toMatchObject({ kind: 'resolved', path: 'recipes/galette-sans-slash.gram' });
+  });
+
+  it('compares percent-encoded and non-ASCII paths on their decoded form', () => {
+    for (const href of [`${SITE}/crème-brûlée/`, `${SITE}/cr%c3%a8me-br%c3%bbl%c3%a9e`, `${SITE}/cr%C3%A8me-br%C3%BBl%C3%A9e/`]) {
+      expect(index.resolve(href)).toMatchObject({ kind: 'resolved', path: 'recipes/creme-brulee.gram' });
+    }
+  });
+
+  it('ignores the scheme and the case of the host', () => {
+    expect(index.resolve('http://blog.example.test/marche-hiver/')).toMatchObject({ kind: 'resolved', path: 'articles/marche-hiver.md' });
+    expect(index.resolve('HTTPS://Blog.Example.TEST/marche-hiver/')).toMatchObject({ kind: 'resolved' });
+  });
+
+  it('keeps the fragment of a link to a resolved post', () => {
+    expect(index.resolve(`${SITE}/marche-hiver/#etal`)).toEqual({ kind: 'resolved', path: 'articles/marche-hiver.md', fragment: '#etal' });
+  });
+
+  it('leaves a link with a query string unresolved, even when its path is a corpus item', () => {
+    expect(index.resolve(`${SITE}/tarte-sumac/?replytocom=3`)).toEqual({ kind: 'unresolved', reason: 'unknown' });
+    expect(index.resolve(`${SITE}/?p=10`)).toEqual({ kind: 'unresolved', reason: 'unknown' });
+  });
+
+  it('gives the reason excluded to a link matching an item left out of the corpus, query included', () => {
+    expect(index.resolve(`${SITE}/tahini-prive/`)).toEqual({ kind: 'unresolved', reason: 'excluded' });
+    expect(index.resolve(`${SITE}/tahini-prive`)).toEqual({ kind: 'unresolved', reason: 'excluded' });
+    expect(index.resolve(`http://blog.example.test/?p=20`)).toEqual({ kind: 'unresolved', reason: 'excluded' });
+  });
+
+  it('gives the reason unknown to any other path of the blog host, attachment pages and the home page included', () => {
+    expect(index.resolve(`${SITE}/inconnue/`)).toEqual({ kind: 'unresolved', reason: 'unknown' });
+    expect(index.resolve(`${SITE}/tarte-sumac/photo-tarte/`)).toEqual({ kind: 'unresolved', reason: 'unknown' });
+    expect(index.resolve(`${SITE}/`)).toEqual({ kind: 'unresolved', reason: 'unknown' });
+  });
+
+  it('reports a malformed percent-encoding as unknown instead of throwing', () => {
+    expect(index.resolve(`${SITE}/tarte-%E0%A4%A/`)).toEqual({ kind: 'unresolved', reason: 'unknown' });
+  });
+
+  it('leaves the uploads to the media pipeline', () => {
+    expect(index.resolve(`${SITE}/wp-content/uploads/2021/03/tarte.jpg`)).toEqual({ kind: 'media' });
+    expect(index.resolve('http://blog.example.test/wp-content/uploads/2021/03/tarte-1024x768.jpg')).toEqual({ kind: 'media' });
+  });
+
+  it('follows the uploads of a WordPress installed in a subdirectory', () => {
+    const sub = linkIndex({ ...INPUT, baseSiteUrl: `${SITE}/site`, siteUrls: [`${SITE}/site`] });
+    expect(sub.resolve(`${SITE}/site/wp-content/uploads/2021/03/tarte.jpg`)).toEqual({ kind: 'media' });
+  });
+
+  it('leaves external links and other schemes alone', () => {
+    for (const href of ['https://ailleurs.example.test/tarte-sumac/', 'mailto:chef@example.test', '/tarte-sumac/', '#etal', 'https://www.ailleurs.example.test/']) {
+      expect(index.resolve(href)).toEqual({ kind: 'external' });
+    }
+  });
+
+  it('never resolves through a www. host the source data does not name, but reports it', () => {
+    expect(index.resolve('https://www.blog.example.test/tarte-sumac/')).toEqual({ kind: 'unresolved', reason: 'unknown' });
+    expect(index.resolve('http://www.blog.example.test/wp-content/uploads/2021/03/tarte.jpg')).toEqual({ kind: 'media' });
+  });
+
+  it('accepts a www. host once an item link of the source data names it', () => {
+    const withWww = linkIndex({ ...INPUT, itemUrls: [...INPUT.itemUrls, 'https://www.blog.example.test/vieux-lien/'] });
+    expect(withWww.resolve('https://www.blog.example.test/tarte-sumac/')).toMatchObject({ kind: 'resolved', path: 'recipes/tarte-sumac.gram' });
+  });
+
+  it('takes the blog hosts from the channel link and the base site URL too', () => {
+    const channelOnly = linkIndex({ ...INPUT, siteUrls: ['https://canal.example.test', SITE], itemUrls: [] });
+    expect(channelOnly.resolve('https://canal.example.test/inconnue/')).toEqual({ kind: 'unresolved', reason: 'unknown' });
+  });
+
+  it('gives the same answers whatever the order of the targets and excluded items', () => {
+    const reversed = linkIndex({
+      ...INPUT,
+      targets: [...TARGETS].reverse(),
+      excludedUrls: [...INPUT.excludedUrls].reverse(),
+      itemUrls: [...INPUT.itemUrls].reverse(),
+    });
+    for (const href of [`${SITE}/tarte-sumac`, `${SITE}/crème-brûlée/`, `${SITE}/tahini-prive/`, `${SITE}/inconnue/`, `${SITE}/a-propos/#equipe`]) {
+      expect(reversed.resolve(href)).toEqual(index.resolve(href));
+    }
+  });
+});
+
+describe('linkResolverFor', () => {
+  it('writes a cross-directory target relative to the linking document', () => {
+    expect(from('articles/marche-hiver.md')(`${SITE}/tarte-sumac/`)).toBe('../recipes/tarte-sumac.gram');
+    expect(from('recipes/tarte-sumac.md')(`${SITE}/marche-hiver/`)).toBe('../articles/marche-hiver.md');
+    expect(from('pages/a-propos.md')(`${SITE}/tarte-sumac/`)).toBe('../recipes/tarte-sumac.gram');
+    expect(from('recipes/tarte-sumac.md')(`${SITE}/a-propos/`)).toBe('../pages/a-propos.md');
+  });
+
+  it('writes a target of the same directory as a bare file name', () => {
+    expect(from('recipes/tarte-sumac.md')(`${SITE}/crème-brûlée/`)).toBe('creme-brulee.gram');
+  });
+
+  it('keeps the fragment toward a Markdown document and drops it toward a Gram recipe', () => {
+    expect(from('recipes/tarte-sumac.md')(`${SITE}/marche-hiver/#etal`)).toBe('../articles/marche-hiver.md#etal');
+    expect(from('articles/marche-hiver.md')(`${SITE}/tarte-sumac/#etape-2`)).toBe('../recipes/tarte-sumac.gram');
+  });
+
+  it('follows a non-default output layout, nested directories included', () => {
+    const nested = linkIndex({
+      ...INPUT,
+      targets: [
+        { url: `${SITE}/tarte-sumac/`, path: 'contenu/recettes/tarte-sumac.gram' },
+        { url: `${SITE}/marche-hiver/`, path: 'billets/marche-hiver.md' },
+      ],
+    });
+    expect(linkResolverFor(nested, 'billets/marche-hiver.md')(`${SITE}/tarte-sumac/`)).toBe('../contenu/recettes/tarte-sumac.gram');
+    expect(linkResolverFor(nested, 'contenu/recettes/tarte-sumac.md')(`${SITE}/marche-hiver/`)).toBe('../../billets/marche-hiver.md');
+  });
+
+  it('percent-encodes a layout directory a Markdown link target could not hold as is', () => {
+    const spaced = linkIndex({ ...INPUT, targets: [{ url: `${SITE}/tarte-sumac/`, path: 'mes recettes/tarte-sumac.gram' }] });
+    expect(linkResolverFor(spaced, 'articles/x.md')(`${SITE}/tarte-sumac/`)).toBe('../mes%20recettes/tarte-sumac.gram');
+  });
+
+  it('returns null for every link it does not rewrite', () => {
+    const resolve = from('articles/marche-hiver.md');
+    for (const href of [`${SITE}/inconnue/`, `${SITE}/tahini-prive/`, `${SITE}/wp-content/uploads/2021/03/tarte.jpg`, 'https://ailleurs.example.test/']) {
+      expect(resolve(href)).toBeNull();
+    }
+  });
+});
+
+describe('unresolvedLinkDiagnostics', () => {
+  it('reports each unresolved blog link of an item once, with its reason then its href', () => {
+    const hrefs = [
+      `${SITE}/inconnue/`,
+      `${SITE}/tarte-sumac/`,
+      `${SITE}/tahini-prive/`,
+      ` ${SITE}/inconnue/ `,
+      `${SITE}/wp-content/uploads/2021/03/tarte.jpg`,
+      'https://ailleurs.example.test/',
+    ];
+    expect(unresolvedLinkDiagnostics(11, hrefs, index)).toEqual([
+      { wpId: 11, code: 'unresolved-internal-link', detail: `unknown ${SITE}/inconnue/` },
+      { wpId: 11, code: 'unresolved-internal-link', detail: `excluded ${SITE}/tahini-prive/` },
+    ]);
+  });
+});

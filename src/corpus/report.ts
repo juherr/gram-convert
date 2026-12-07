@@ -10,14 +10,16 @@ import type { ItemKind } from './provenance.js';
  * Migration report: what was written, kept or left out, and what the checks found. Built from
  * the corpus items only: an excluded item (draft, private, protected, excluded or unsafe slug)
  * reaches it as a count, never by title, slug or URL; an unsafe slug also as a diagnostic on its
- * WordPress id.
+ * WordPress id. A link of a written item to an excluded one is reported on the linking item
+ * with the URL its published body shows, never with the excluded item's title or slug.
  */
 
 /**
  * A fact about one item that is neither a faithfulness error nor a loss: an item left out of
  * the corpus for a reason worth naming, or a degraded step of its migration. `code` is a stable
  * kebab-case identifier (e.g. `unsafe-slug`); `detail`, when present, never carries private data
- * (no e-mail address, no person) nor a refused path or slug.
+ * (no e-mail address, no person) nor a refused path or slug, except as part of a link URL the
+ * published body of the reported item shows (`unresolved-internal-link`).
  */
 export interface ReportDiagnostic {
   wpId: number;
@@ -52,6 +54,11 @@ export interface ReportInput {
   available: ReadonlySet<string>;
   /** One entry per item of `plan.statuses`. */
   items: ReportItemInput[];
+  /**
+   * Diagnostics of the written items found while generating them (e.g.
+   * `unresolved-internal-link`), reported with those of the classification.
+   */
+  diagnostics?: readonly ReportDiagnostic[];
 }
 
 export interface ReportItem {
@@ -171,7 +178,7 @@ export function buildReport(input: ReportInput): MigrationReport {
 
   const written = input.classification.items.filter((c) => planned.has(c.item.id)).map((c) => c.item);
   totals['emails:redacted'] = written.reduce((n, i) => n + i.redactedEmails, 0);
-  const diagnostics = sortDiagnostics(input.classification.diagnostics);
+  const diagnostics = sortDiagnostics([...input.classification.diagnostics, ...(input.diagnostics ?? [])]);
   for (const [code, n] of Object.entries(sortedCounts(diagnostics.map((d) => d.code)))) totals[`diagnostic:${code}`] = n;
 
   const byPath = new Map<string, AcquiredMedia>();

@@ -47,6 +47,12 @@ export interface Draft {
 /** Maps an image URL to the file it is written to, or null to keep the URL. */
 export type ImageResolver = (url: string) => string | null;
 
+/**
+ * Maps a link target of the source to the corpus-relative href written in its place, or null to
+ * keep the URL. Only called on http(s) URLs.
+ */
+export type LinkResolver = (href: string) => string | null;
+
 /** How a draft was produced, as recorded in its review. */
 export const REVIEW_METHOD = 'deterministic draft';
 
@@ -62,8 +68,11 @@ const literal = (s: string) => escapeHtml(s).replace(/[\\[\]()*_`!]/g, '\\$&');
 /** Only absolute http(s) URLs survive; `javascript:`, `data:` and the like are dropped. */
 const safeUrl = (u: string | null): string | null => (u && /^https?:\/\/[^\s()<>]+$/i.test(u.trim()) ? u.trim() : null);
 
-/** A source line as Markdown, images through `resolveImage`, links kept only when http(s). */
-export function markdownLine(line: Line, resolveImage: ImageResolver = () => null): string {
+/**
+ * A source line as Markdown, images through `resolveImage`, links kept only when http(s) and
+ * written through `resolveLink` (a corpus path in place of a link to another post).
+ */
+export function markdownLine(line: Line, resolveImage: ImageResolver = () => null, resolveLink: LinkResolver = () => null): string {
   const parts: string[] = [];
   for (const img of line.images) {
     const remote = safeUrl(img.src);
@@ -71,7 +80,7 @@ export function markdownLine(line: Line, resolveImage: ImageResolver = () => nul
     const src = resolveImage(remote) ?? remote;
     const md = `![${literal(oneLine(img.alt))}](${src})`;
     const remoteHref = safeUrl(img.href);
-    const href = remoteHref ? (resolveImage(remoteHref) ?? remoteHref) : null;
+    const href = remoteHref ? (resolveImage(remoteHref) ?? resolveLink(remoteHref) ?? remoteHref) : null;
     parts.push(href ? `[${md}](${href})` : md);
   }
   let text = literal(line.text);
@@ -79,11 +88,12 @@ export function markdownLine(line: Line, resolveImage: ImageResolver = () => nul
   // sharing a text wrap their own occurrences.
   let from = 0;
   for (const link of line.links) {
-    const href = safeUrl(link.href);
-    if (!href) continue;
+    const remote = safeUrl(link.href);
+    if (!remote) continue;
     const label = literal(link.text);
     const at = text.indexOf(label, from);
     if (at < 0) continue;
+    const href = resolveLink(remote) ?? remote;
     const wrapped = `[${label}](${href})`;
     text = text.slice(0, at) + wrapped + text.slice(at + label.length);
     from = at + wrapped.length;
@@ -103,14 +113,23 @@ const UNSAFE_IN_GRAM = /\/\/|https?:|(^|\s)[@#~&]\S|^\[|\{|\}/;
 export function generateDraft(
   sourceHtml: string,
   meta: PostMeta,
-  { conventions, resolveImage }: { conventions: SiteConventions; resolveImage: ImageResolver },
+  {
+    conventions,
+    resolveImage,
+    resolveLink = () => null,
+  }: {
+    conventions: SiteConventions;
+    resolveImage: ImageResolver;
+    /** For the links of the article, which sits next to the recipe. */
+    resolveLink?: LinkResolver;
+  },
 ): Draft {
   const pack = conventions.language;
   const seg = segmentPost(htmlToLines(sourceHtml), pack);
   const review = emptyReview(meta.slug);
   review.method = REVIEW_METHOD;
   const notes: string[] = seg.diagnostics.map((d) => `segmentation: ${d.code} ${JSON.stringify(d.lines)}`);
-  const md = (line: Line) => markdownLine(line, resolveImage);
+  const md = (line: Line) => markdownLine(line, resolveImage, resolveLink);
   const article: string[] = seg.intro.map(md);
   const body: string[] = [];
   /** Ingredient list lines holding a link, kept in the article as one Markdown list. */

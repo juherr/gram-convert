@@ -54,6 +54,16 @@ describe('markdownDocument', () => {
     expect(md.endsWith("l'hiver prochain.\n")).toBe(true);
   });
 
+  it('writes the links of the body through the link resolver', () => {
+    const article = {
+      ...itemOf(511),
+      contentHtml: '<p>Voir <a href="https://example.test/atelier-yuzu/">l’atelier</a> et <a href="https://ailleurs.example.test/">ailleurs</a>.</p>',
+    };
+    const resolveLink = (href: string) => (href === 'https://example.test/atelier-yuzu/' ? '../pages/atelier-yuzu.md' : null);
+    const md = markdownDocument(article, postMetaOf(article, doc), conventions, () => null, resolveLink);
+    expect(md).toContain('Voir [l’atelier](../pages/atelier-yuzu.md) et [ailleurs](https://ailleurs.example.test/).');
+  });
+
   it('writes only the frontmatter for an item without content', () => {
     const page = { ...itemOf(512), contentHtml: '' };
     const md = markdownDocument(page, postMetaOf(page, doc), conventions, local);

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join, relative } from 'node:path';
+import { dirname, join, posix, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -448,6 +448,118 @@ describe('migrate', () => {
     expect(text).toContain('Écrire à \\[e-mail redacted\\] pour le givre.');
     expect(countEmailLike(text)).toBe(0);
     expect(countEmailLike(decodeHtml(text))).toBe(0);
+  });
+
+  describe('internal links', () => {
+    const ARTICLE_PARAGRAPH = "<p>Aucune recette ici, seulement une liste de vœux pour l'hiver prochain.</p>";
+    const RECIPE_PARAGRAPH = '<p>Des tuiles cassantes, teintées au sumac, inventées un mardi de grêle.</p>';
+    const PAGE_PARAGRAPH = '<p>Trois étagères de bocaux, un yuzu par semaine, aucun calendrier.</p>';
+    const LINKS: [string, string][] = [
+      [
+        ARTICLE_PARAGRAPH,
+        '<p>Voir <a href="http://example.test/tuiles-sumac">les tuiles</a>, <a href="https://example.test/atelier-yuzu/#etageres">les bocaux</a>, ' +
+          '<a href="https://example.test/tahini-fume-notes/">des notes</a>, <a href="https://example.test/?p=513">un brouillon</a>, ' +
+          '<a href="https://example.test/inconnue/">une page perdue</a>, ' +
+          '<a href="https://example.test/wp-content/uploads/2024/01/etal-panais-givre.jpg">la photo</a> et ' +
+          '<a href="https://ailleurs.example.test/givre/">ailleurs</a>.</p>',
+      ],
+      [
+        RECIPE_PARAGRAPH,
+        '<p>Des tuiles cassantes, teintées au sumac, inventées un <a href="https://example.test/atelier-yuzu/">mardi</a> de ' +
+          '<a href="https://example.test/marche-panais-givre/">grêle</a>.</p>',
+      ],
+      [PAGE_PARAGRAPH, '<p>Trois étagères de bocaux, un yuzu par semaine, aucun <a href="https://example.test/chutney-yuzu-fenugrec-2">calendrier</a>.</p>'],
+    ];
+
+    async function linkedExport(name: string, replacements: [string, string][] = LINKS): Promise<string> {
+      let xml = await readFile(wxrPath, 'utf8');
+      for (const [from, to] of replacements) {
+        expect(xml.split(from)).toHaveLength(2);
+        xml = xml.replace(from, to);
+      }
+      const path = join(root, name);
+      await writeFile(path, xml);
+      return path;
+    }
+
+    /** Every relative link target of the corpus documents, resolved against its document. */
+    async function relativeTargets(dir: string): Promise<string[]> {
+      const targets: string[] = [];
+      for (const path of Object.keys(await snapshot(dir))) {
+        if (!path.endsWith('.md') && !path.endsWith('.gram')) continue;
+        const content = await readFile(join(dir, path), 'utf8');
+        for (const m of content.matchAll(/\]\(([^)\s]+)\)/g)) {
+          const href = m[1]!;
+          if (/^[a-z]+:/i.test(href) || href.startsWith('images/')) continue;
+          targets.push(posix.join(posix.dirname(path), decodeURIComponent(href.replace(/#.*$/, ''))));
+        }
+      }
+      return targets;
+    }
+
+    it('rewrites links to corpus items as relative paths across directories, and reports the blog links it cannot resolve', async () => {
+      const { report } = await migrate(options({ wxrPath: await linkedExport('links.xml') }));
+
+      const article = await readFile(join(out, 'articles/marche-panais-givre.md'), 'utf8');
+      expect(article).toContain('[les tuiles](../recipes/tuiles-sumac.gram)');
+      expect(article).toContain('[les bocaux](../pages/atelier-yuzu.md#etageres)');
+      expect(article).toContain('[des notes](https://example.test/tahini-fume-notes/)');
+      expect(article).toContain('[un brouillon](https://example.test/?p=513)');
+      expect(article).toContain('[une page perdue](https://example.test/inconnue/)');
+      expect(article).toContain('[la photo](https://example.test/wp-content/uploads/2024/01/etal-panais-givre.jpg)');
+      expect(article).toContain('[ailleurs](https://ailleurs.example.test/givre/)');
+      // The recipe links forward to a page further down the export, and to an article.
+      const recipeArticle = await readFile(join(out, 'recipes/tuiles-sumac.md'), 'utf8');
+      expect(recipeArticle).toContain('[mardi](../pages/atelier-yuzu.md) de [grêle](../articles/marche-panais-givre.md)');
+      // The page links to a recipe whose file slug was suffixed: the url map's path, not the slug.
+      const page = await readFile(join(out, 'pages/atelier-yuzu.md'), 'utf8');
+      expect(page).toContain('[calendrier](../recipes/chutney-yuzu-fenugrec-518.gram)');
+
+      expect(report.diagnostics).toEqual([
+        { wpId: 511, code: 'unresolved-internal-link', detail: 'excluded https://example.test/?p=513' },
+        { wpId: 511, code: 'unresolved-internal-link', detail: 'excluded https://example.test/tahini-fume-notes/' },
+        { wpId: 511, code: 'unresolved-internal-link', detail: 'unknown https://example.test/inconnue/' },
+      ]);
+      expect(report.totals['diagnostic:unresolved-internal-link']).toBe(3);
+      const recipe = report.items.find((i) => i.wpId === 510)!;
+      expect(recipe.faithfulness!.errors.filter((e) => e.code === 'link-missing')).toEqual([]);
+
+      const urlMap: { path: string }[] = JSON.parse(await readFile(join(out, 'url-map.json'), 'utf8'));
+      const targets = await relativeTargets(out);
+      expect(targets).toHaveLength(5);
+      for (const target of targets) expect(urlMap.map((e) => e.path)).toContain(target);
+    });
+
+    it('writes the targets of a non-default output layout', async () => {
+      const config = siteConfigFrom({ ...CONFIG, outputLayout: { recipes: 'contenu/recettes', articles: 'billets' } });
+      await migrate(options({ wxrPath: await linkedExport('links.xml'), config }));
+
+      const article = await readFile(join(out, 'billets/marche-panais-givre.md'), 'utf8');
+      expect(article).toContain('[les tuiles](../contenu/recettes/tuiles-sumac.gram)');
+      const recipeArticle = await readFile(join(out, 'contenu/recettes/tuiles-sumac.md'), 'utf8');
+      expect(recipeArticle).toContain('[grêle](../../billets/marche-panais-givre.md)');
+      const urlMap: { path: string }[] = JSON.parse(await readFile(join(out, 'url-map.json'), 'utf8'));
+      for (const target of await relativeTargets(out)) expect(urlMap.map((e) => e.path)).toContain(target);
+    });
+
+    it('rewrites a link on resume once its target joins the corpus, and keeps a hand-edited linking file', async () => {
+      const wxr = await linkedExport('links.xml');
+      const excluding = siteConfigFrom({ ...CONFIG, excludedSlugs: [...CONFIG.excludedSlugs, 'tuiles-sumac'] });
+      const first = await migrate(options({ wxrPath: wxr, config: excluding }));
+      expect(first.report.diagnostics).toContainEqual({ wpId: 511, code: 'unresolved-internal-link', detail: 'excluded http://example.test/tuiles-sumac' });
+      const articlePath = join(out, 'articles/marche-panais-givre.md');
+      expect(await readFile(articlePath, 'utf8')).toContain('[les tuiles](http://example.test/tuiles-sumac)');
+      const pagePath = join(out, 'pages/atelier-yuzu.md');
+      const editedPage = `${await readFile(pagePath, 'utf8')}\nUne note ajoutée à la main.\n`;
+      await writeFile(pagePath, editedPage);
+
+      const { report } = await migrate(options({ wxrPath: wxr }));
+
+      expect(statusOf(report, 511)).toBe('updated');
+      expect(await readFile(articlePath, 'utf8')).toContain('[les tuiles](../recipes/tuiles-sumac.gram)');
+      expect(statusOf(report, 512)).toBe('kept (manual)');
+      expect(await readFile(pagePath, 'utf8')).toBe(editedPage);
+    });
   });
 
   it('writes no e-mail address, IP address or post password of the export to the corpus', async () => {
