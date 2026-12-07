@@ -45,6 +45,12 @@ export interface SegmentedPost {
    * their lines read as steps; `detail` gives the list's size and group, no recipe text.
    */
   listKindAmbiguous: { detail: string }[];
+  /**
+   * Every ingredient list comes first and one method serves them all: at least two groups hold
+   * ingredients, each one but the last has no step, and the last one has. A heading with no list
+   * and no step (one that only introduces the groups below it) is left out.
+   */
+  sharedMethod: boolean;
   diagnostics: SegmentDiagnostic[];
 }
 
@@ -250,7 +256,21 @@ export function segmentPost(source: Line[], pack: LanguagePack): SegmentedPost {
   const { outro, ambiguous } = splitOutro(groups, pack);
   const method = groups.flatMap((g) => g.body).filter((l) => l.text);
   const trailingAmbiguous = ambiguous && { line: ambiguous, detail: `method line ${method.indexOf(ambiguous) + 1} of ${method.length}` };
-  return { intro, groups, outro, trailingAmbiguous, listKindAmbiguous, diagnostics };
+  return { intro, groups, outro, trailingAmbiguous, listKindAmbiguous, sharedMethod: sharesOneMethod(groups), diagnostics };
+}
+
+/** Whether the groups read as `SegmentedPost.sharedMethod`; image-only lines are no step. */
+function sharesOneMethod(groups: IngredientGroup[]): boolean {
+  const hasSteps = (g: IngredientGroup) => g.body.some((l) => l.text);
+  const read = groups.filter((g) => g.ingredients.length > 0 || hasSteps(g));
+  const last = read.at(-1);
+  return (
+    read.length >= 2 &&
+    read.every((g) => g.ingredients.length > 0) &&
+    read.slice(0, -1).every((g) => !hasSteps(g)) &&
+    last !== undefined &&
+    hasSteps(last)
+  );
 }
 
 type TrailingVerdict = 'step' | 'editorial' | 'ambiguous';

@@ -693,3 +693,59 @@ describe('segmentPost on text after the last step', () => {
     expect(post.trailingAmbiguous).toBeNull();
   });
 });
+
+describe('segmentPost sharedMethod', () => {
+  const list = (heading: string, items: string[]) => `<p><strong>${heading}</strong></p><ul>${items.map((i) => `<li>${i}</li>`).join('')}</ul>`;
+  const steps = (...lines: string[]) => lines.map((l) => `<p>${l}</p>`).join('');
+  const shared = (html: string) => segmentPost(htmlToLines(html), fr).sharedMethod;
+
+  it('is true when every ingredient list comes first and one method follows the last', () => {
+    const html =
+      list('Pour la pâte :', ['200 g de farine', '100 g de beurre']) +
+      list('Pour le crumble :', ['50 g de farine', '30 g de sucre']) +
+      steps('Mélangez la farine et le beurre.', 'Sablez la farine avec le sucre.');
+
+    expect(shared(html)).toBe(true);
+  });
+
+  it('ignores an umbrella heading that only introduces the groups below it', () => {
+    const html =
+      '<p><strong>Ingrédients :</strong></p>' +
+      list('Pour la pâte :', ['200 g de farine', '100 g de beurre']) +
+      list('Pour le crumble :', ['50 g de farine', '30 g de sucre']) +
+      steps('Mélangez la farine et le beurre.', 'Sablez la farine avec le sucre.');
+    const post = segmentPost(htmlToLines(html), fr);
+
+    expect(post.groups).toHaveLength(3);
+    expect(post.groups[0]?.ingredients).toEqual([]);
+    expect(post.sharedMethod).toBe(true);
+  });
+
+  it('is false when each list is followed by its own steps', () => {
+    const html =
+      list('Pour la pâte :', ['200 g de farine', '100 g de beurre']) +
+      steps('Mélangez la farine et le beurre.') +
+      list('Pour le crumble :', ['50 g de farine', '30 g de sucre']) +
+      steps('Sablez la farine avec le sucre.');
+
+    expect(shared(html)).toBe(false);
+  });
+
+  it('is false with a single group', () => {
+    expect(shared(list('Ingrédients :', ['200 g de farine', '100 g de beurre']) + steps('Mélangez la farine et le beurre.'))).toBe(false);
+  });
+
+  it('is false when a final list follows groups with their own steps and no instruction follows it', () => {
+    const html =
+      list('Pour la pâte :', ['200 g de farine', '100 g de beurre']) +
+      steps('Mélangez la farine et le beurre.') +
+      list('Pour le crumble :', ['50 g de farine', '30 g de sucre']) +
+      steps('Sablez la farine avec le sucre.') +
+      list('Pour la décoration :', ['20 g de sucre glace']);
+    const post = segmentPost(htmlToLines(html), fr);
+
+    expect(post.groups).toHaveLength(3);
+    expect(texts(post.groups[2]?.body ?? [])).toEqual([]);
+    expect(post.sharedMethod).toBe(false);
+  });
+});
