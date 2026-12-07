@@ -294,6 +294,35 @@ describe('toPublishable', () => {
     expect(item.redactedEmails).toBe(3);
   });
 
+  it('redacts encoded and split addresses from allow-listed meta, keeping the rest of each value', () => {
+    const doc = parseWxr(minimal);
+    const [first, ...rest] = doc.items;
+    if (!first) throw new Error('fixture has no item');
+    const raw: WxrDocument = {
+      ...doc,
+      items: [
+        {
+          ...first,
+          meta: {
+            ...first.meta,
+            _wp_attachment_image_alt: ['Tarte & thé : cook&#64;example.test'],
+            _yoast_wpseo_metadesc: ['Write to cook<span>@example&#46;test</span> today'],
+            rank_math_description: ['Mail help&commat;example.test & seo@example.test'],
+            rank_math_title: ['Literal cook&amp;#64;example.test, R&D team'],
+          },
+        },
+        ...rest,
+      ],
+    };
+    const item = itemOf(toPublishable(raw, { metaAllowList: [...DEFAULT_META_ALLOW_LIST] }), first.id);
+
+    expect(item.meta['_wp_attachment_image_alt']).toEqual([`Tarte & thé : ${REDACTED_EMAIL}`]);
+    expect(item.meta['_yoast_wpseo_metadesc']).toEqual([`Write to ${REDACTED_EMAIL}<span></span> today`]);
+    expect(item.meta['rank_math_description']).toEqual([`Mail ${REDACTED_EMAIL} & ${REDACTED_EMAIL}`]);
+    expect(item.meta['rank_math_title']).toEqual(['Literal cook&amp;#64;example.test, R&D team']);
+    expect(item.redactedEmails).toBe(4);
+  });
+
   it('counts no redaction on an item without an address', () => {
     const view = toPublishable(parseWxr(minimal));
     expect(view.items.map((i) => i.redactedEmails)).toEqual(view.items.map(() => 0));
@@ -415,6 +444,62 @@ describe('redactHtmlEmails', () => {
     expect(redactHtmlEmails('<img src="cake.jpg" alt="by cook&#64;example.test">')).toEqual({
       text: `<img src="cake.jpg" alt="by ${REDACTED_EMAIL}">`,
       count: 1,
+    });
+  });
+
+  it('redacts an address split across inline markup, keeping the markup', () => {
+    expect(redactHtmlEmails('<p>Write to cook<span>@example.test</span>.</p>')).toEqual({
+      text: `<p>Write to ${REDACTED_EMAIL}<span></span>.</p>`,
+      count: 1,
+    });
+    expect(redactHtmlEmails('<p>Mail <em>cook</em>&#64;example&#46;<b>test</b> today</p>')).toEqual({
+      text: `<p>Mail <em>${REDACTED_EMAIL}</em><b></b> today</p>`,
+      count: 1,
+    });
+    expect(redactHtmlEmails('cook<!-- x -->@example.test')).toEqual({
+      text: `${REDACTED_EMAIL}<!-- x -->`,
+      count: 1,
+    });
+    expect(redactHtmlEmails('cook<b></b>@example.test')).toEqual({ text: `${REDACTED_EMAIL}<b></b>`, count: 1 });
+  });
+
+  it('does not join text across a line break or a block', () => {
+    for (const html of [
+      '<p>cook</p><p>@example.test</p>',
+      'cook<br>@example.test',
+      '<li>cook</li><li>@example.test</li>',
+      'cook<script>x</script>@example.test',
+    ]) {
+      expect(redactHtmlEmails(html)).toEqual({ text: html, count: 0 });
+    }
+  });
+
+  it('decodes entities once, and only where an address is found', () => {
+    for (const html of ['<p>cook&amp;#64;example.test</p>', 'cook&amp;commat;example.test', 'a&lt;b&gt;c']) {
+      expect(redactHtmlEmails(html)).toEqual({ text: html, count: 0 });
+    }
+    expect(redactHtmlEmails('<p>Caf&eacute; &amp; cook&#64;example.test&nbsp;!</p>')).toEqual({
+      text: `<p>Caf&eacute; &amp; ${REDACTED_EMAIL}&nbsp;!</p>`,
+      count: 1,
+    });
+  });
+
+  it('keeps CRLF line ends around an encoded address', () => {
+    expect(redactHtmlEmails('a\r\ncook&#64;example.test\r\nb')).toEqual({ text: `a\r\n${REDACTED_EMAIL}\r\nb`, count: 1 });
+  });
+
+  it('rewrites a text node from its decoded value when its source cannot be mapped', () => {
+    // parse5 drops the NUL character, so the source no longer decodes token by token to the node.
+    expect(redactHtmlEmails('<p>Caf&eacute;\u0000 &amp; cook&#64;example.test</p>')).toEqual({
+      text: `<p>Café &amp; ${REDACTED_EMAIL}</p>`,
+      count: 1,
+    });
+  });
+
+  it('counts two addresses of one run, and one address once', () => {
+    expect(redactHtmlEmails('<p>a&#64;example.test, <i>b</i>@example.test</p>')).toEqual({
+      text: `<p>${REDACTED_EMAIL}, <i>${REDACTED_EMAIL}</i></p>`,
+      count: 2,
     });
   });
 

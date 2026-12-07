@@ -226,7 +226,11 @@ reaches it by accident.
 - **E-mail addresses in published text**: an address the site published in an item's title,
   content, excerpt, allow-listed meta values or term names is replaced by `[e-mail redacted]`
   (`REDACTED_EMAIL`), and `mailto:` href attributes are removed, leaving the link text. Image
-  names such as `photo@2x.jpg` are not addresses. Each item counts its `redactedEmails`
+  names such as `photo@2x.jpg` are not addresses. The content, excerpt and meta values are also
+  read as HTML: an address written with entities (`cook&#64;example.test`) or split across
+  inline markup (`cook<span>@example.test</span>`, joined where `htmlToLines` joins text) is
+  replaced in the source, the markup and every other character left as written, and entities
+  decoded once (`&amp;#64;` stays). Each item counts its `redactedEmails`
   (occurrences, `mailto:` targets included); the migration report adds a loss on the item
   (`<n> e-mail address(es) redacted`) and the `emails:redacted` total, never the address. Since
   the faithfulness check reads the same publishable view as the generator, the placeholder is on

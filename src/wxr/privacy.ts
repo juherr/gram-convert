@@ -3,6 +3,7 @@ import { createHmac } from 'node:crypto';
 import { parseFragment } from 'parse5';
 import type { DefaultTreeAdapterTypes } from 'parse5';
 
+import { BLOCKS, SKIP } from '../html/lines.js';
 import type { WxrCategory, WxrDocument, WxrItem, WxrSite, WxrTag, WxrTermRef } from './types.js';
 
 /**
@@ -89,7 +90,8 @@ export interface PublishableItem {
   /**
    * E-mail addresses replaced by `REDACTED_EMAIL` in the item's text fields (title, content,
    * excerpt, allow-listed meta values, term names), counted per occurrence, `mailto:` targets
-   * included, and in the HTML fields those written with entities (`cook&#64;example.test`).
+   * included, and in the content, excerpt and meta values those written with entities
+   * (`cook&#64;example.test`) or split across inline markup (`cook<span>@example.test</span>`).
    * The addresses themselves never leave the raw view.
    */
   redactedEmails: number;
@@ -123,25 +125,35 @@ export function redactEmails(text: string): { text: string; count: number } {
 /**
  * `redactEmails` for an HTML field, extended to addresses that only appear once entities are
  * decoded (`cook&#64;example.test`, `&#109;ailto:`), as the generator's HTML parser will decode
- * them. After the raw pass, the HTML is parsed with source locations: a text node or attribute
- * whose decoded value still holds an address is rewritten from its decoded value, and a `mailto:`
- * href is removed. Everything else is left byte-identical.
+ * them, and to addresses split across inline markup (`cook<span>@example.test</span>`), as
+ * `htmlToLines` joins them into one text. After the raw pass, the HTML is parsed with source
+ * locations. Its text nodes are read in runs, a run ending where `htmlToLines` ends a line (a
+ * block, `br`, a skipped element); comments do not end one. An address found in the decoded text
+ * of a run has its source characters replaced: by `REDACTED_EMAIL` in the node where it starts,
+ * by nothing in the next ones, markup kept. An attribute whose decoded value holds an address is
+ * rewritten from its decoded value, and a `mailto:` href is removed. Everything else is left
+ * byte-identical, and entities are decoded once.
  */
 export function redactHtmlEmails(html: string): { text: string; count: number } {
   const raw = redactEmails(html);
   let count = raw.count;
   const source = raw.text;
   const edits: Edit[] = [];
+  const runs: TextPiece[][] = [];
+  let run: TextPiece[] = [];
+  const endRun = (): void => {
+    if (run.length > 0) runs.push(run);
+    run = [];
+  };
   const visit = (node: DefaultTreeAdapterTypes.Node): void => {
     if (node.nodeName === '#text') {
       const text = node as DefaultTreeAdapterTypes.TextNode;
       const location = text.sourceCodeLocation;
-      const redacted = redactAddresses(text.value);
-      if (location && redacted.count > 0) {
-        count += redacted.count;
-        edits.push({ start: location.startOffset, end: location.endOffset, text: escapeText(redacted.text) });
-      }
+      if (location) run.push({ value: text.value, start: location.startOffset, end: location.endOffset });
+      else endRun();
+      return;
     }
+    if (node.nodeName === '#comment') return;
     if ('attrs' in node) {
       const locations = node.sourceCodeLocation?.attrs;
       for (const attr of node.attrs) {
@@ -164,10 +176,19 @@ export function redactHtmlEmails(html: string): { text: string; count: number } 
         });
       }
     }
+    const splits = node.nodeName === 'br' || BLOCKS.has(node.nodeName) || SKIP.has(node.nodeName);
+    if (splits) endRun();
     if ('content' in node) visit(node.content);
     if ('childNodes' in node) node.childNodes.forEach(visit);
+    if (splits) endRun();
   };
   visit(parseFragment(source, { sourceCodeLocationInfo: true }));
+  endRun();
+  for (const pieces of runs) {
+    const found = redactRun(pieces, source);
+    count += found.count;
+    edits.push(...found.edits);
+  }
   if (edits.length === 0) return { text: source, count };
   let text = source;
   for (const edit of edits.sort((a, b) => b.start - a.start)) {
@@ -188,14 +209,110 @@ const escapeText = (value: string): string =>
 const escapeAttribute = (value: string): string =>
   value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/ /g, '&nbsp;');
 
+/** A text node: its decoded value and its span in the source. */
+interface TextPiece {
+  value: string;
+  start: number;
+  end: number;
+}
+
+/** A replacement in a decoded value, at offsets of that value. */
+interface Cut {
+  start: number;
+  end: number;
+  text: string;
+}
+
+/** The spans of the addresses of a text, media names left out. */
+function addressesIn(text: string): { start: number; end: number }[] {
+  return [...text.matchAll(EMAIL)]
+    .filter((m) => !MEDIA_EXTENSIONS.has((m[1] ?? '').toLowerCase()))
+    .map((m) => ({ start: m.index, end: m.index + m[0].length }));
+}
+
+function applyCuts(value: string, cuts: readonly Cut[]): string {
+  let text = '';
+  let at = 0;
+  for (const cut of cuts) {
+    text += value.slice(at, cut.start) + cut.text;
+    at = cut.end;
+  }
+  return text + value.slice(at);
+}
+
 function redactAddresses(text: string): { text: string; count: number } {
-  let count = 0;
-  const redacted = text.replace(EMAIL, (match, label: string) => {
-    if (MEDIA_EXTENSIONS.has(label.toLowerCase())) return match;
-    count += 1;
-    return REDACTED_EMAIL;
-  });
-  return { text: redacted, count };
+  const found = addressesIn(text);
+  return { text: applyCuts(text, found.map((f) => ({ ...f, text: REDACTED_EMAIL }))), count: found.length };
+}
+
+/** Source edits that redact the addresses of a run's decoded text. */
+function redactRun(run: readonly TextPiece[], source: string): { count: number; edits: Edit[] } {
+  const found = addressesIn(run.map((p) => p.value).join(''));
+  if (found.length === 0) return { count: 0, edits: [] };
+  const edits: Edit[] = [];
+  let from = 0;
+  for (const piece of run) {
+    const to = from + piece.value.length;
+    const cuts: Cut[] = [];
+    for (const f of found) {
+      const start = Math.max(f.start, from);
+      const end = Math.min(f.end, to);
+      if (start < end) cuts.push({ start: start - from, end: end - from, text: f.start >= from ? REDACTED_EMAIL : '' });
+    }
+    if (cuts.length > 0) edits.push(...pieceEdits(piece, source, cuts));
+    from = to;
+  }
+  return { count: found.length, edits };
+}
+
+/**
+ * The edits of a text node's source that apply its cuts: each cut replaces the source characters
+ * its decoded characters come from. When the source cannot be mapped character by character, the
+ * whole node is rewritten from its decoded value instead, escaped.
+ */
+function pieceEdits(piece: TextPiece, source: string, cuts: readonly Cut[]): Edit[] {
+  const spans = sourceSpans(source.slice(piece.start, piece.end), piece.value);
+  if (spans) {
+    const edits = cuts.map((c) => ({
+      start: piece.start + (spans[c.start]?.start ?? 0),
+      end: piece.start + (spans[c.end - 1]?.end ?? 0),
+      text: c.text,
+    }));
+    if (edits.every((e, i) => e.start < e.end && (i === 0 || (edits[i - 1]?.end ?? 0) <= e.start))) return edits;
+  }
+  return [{ start: piece.start, end: piece.end, text: escapeText(applyCuts(piece.value, cuts)) }];
+}
+
+/** A character reference as the HTML tokenizer reads it, a CRLF pair, or one code point. */
+const SOURCE_TOKEN = /&(?:#[xX][0-9a-fA-F]+;?|#\d+;?|[A-Za-z][A-Za-z0-9]*;?)|\r\n|[\s\S]/gu;
+const decodedReferences = new Map<string, string>();
+
+/** What parse5 decodes a lone token of a text node to. */
+function decodeToken(token: string): string {
+  if (token === '\r\n' || token === '\r') return '\n';
+  if (token[0] !== '&') return token;
+  let decoded = decodedReferences.get(token);
+  if (decoded === undefined) {
+    const node = parseFragment(token).childNodes[0];
+    decoded = node?.nodeName === '#text' ? (node as DefaultTreeAdapterTypes.TextNode).value : token;
+    decodedReferences.set(token, decoded);
+  }
+  return decoded;
+}
+
+/**
+ * For each UTF-16 unit of `decoded`, the span of `raw` it is decoded from; null when decoding
+ * `raw` token by token does not give `decoded`.
+ */
+function sourceSpans(raw: string, decoded: string): { start: number; end: number }[] | null {
+  const spans: { start: number; end: number }[] = [];
+  let text = '';
+  for (const m of raw.matchAll(SOURCE_TOKEN)) {
+    const piece = decodeToken(m[0]);
+    text += piece;
+    for (let i = 0; i < piece.length; i += 1) spans.push({ start: m.index, end: m.index + m[0].length });
+  }
+  return text === decoded ? spans : null;
 }
 
 /** Identity key of a commenter: trimmed, NFC-normalised, lowercased name. */
@@ -254,7 +371,7 @@ function toPublishableItem(
   const meta: Record<string, string[]> = {};
   const droppedMetaKeys: string[] = [];
   for (const [key, values] of Object.entries(item.meta)) {
-    if (allowList.has(key)) meta[key] = values.map(redact);
+    if (allowList.has(key)) meta[key] = values.map(redactHtml);
     else droppedMetaKeys.push(key);
   }
   const otherTerms: Record<string, WxrTermRef[]> = {};
