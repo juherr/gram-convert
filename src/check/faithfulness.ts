@@ -187,15 +187,24 @@ const sameUnit = (a: string | null, b: string | null) => unitKey(a) === unitKey(
 
 /**
  * For a source line holding a second quantity after "+", the quantities the line's ids do not
- * account for. The usages of those ids, definitions and references alike, are totalled per id
- * and unit; each source quantity must equal a different total, so one usage never accounts for
- * two quantities, and a quantity may be split over several usages (one in a dough, one by
- * reference for a glaze). Usages of an id shared with another source line count too.
+ * account for. Each source quantity is first matched to a distinct usage of the same amount and
+ * unit ("100 g + 20 g" placed as 20 g, then 100 g by reference). The usages left, definitions
+ * and references alike, are then totalled per id and unit, and each quantity left must equal a
+ * different total: one usage never accounts for two quantities, and a quantity may be split over
+ * several usages (one in a dough, one by reference for a glaze). Usages of an id shared with
+ * another source line count too.
  */
 function uncoveredPlusQuantities(quantities: Quantity[], ids: string[], usages: CompiledUsage[], pack: LanguagePack): Quantity[] {
+  const remaining = usages.filter((u) => ids.includes(u.id));
+  const unmatched = quantities.filter((q) => {
+    const expected = sourceAmount(q.amount, pack);
+    const i = remaining.findIndex((u) => sameUnit(q.unit, u.unit) && sameAmount(expected, compiledAmount(u.qty)));
+    if (i < 0) return true;
+    remaining.splice(i, 1);
+    return false;
+  });
   const byIdAndUnit = new Map<string, { unit: string | null; amount: CompiledAmount }>();
-  for (const u of usages) {
-    if (!ids.includes(u.id)) continue;
+  for (const u of remaining) {
     const key = JSON.stringify([u.id, unitKey(u.unit)]);
     const amount = compiledAmount(u.qty);
     const total = byIdAndUnit.get(key);
@@ -207,7 +216,7 @@ function uncoveredPlusQuantities(quantities: Quantity[], ids: string[], usages: 
     } else total.amount = 'text';
   }
   const totals = [...byIdAndUnit.values()];
-  return quantities.filter((q) => {
+  return unmatched.filter((q) => {
     const expected = sourceAmount(q.amount, pack);
     const i = totals.findIndex((t) => sameUnit(q.unit, t.unit) && sameAmount(expected, t.amount));
     if (i < 0) return true;

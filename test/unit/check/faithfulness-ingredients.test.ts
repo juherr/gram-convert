@@ -372,6 +372,24 @@ describe('checkFaithfulness on a "+" list line of one ingredient', () => {
     );
   });
 
+  describe('in one unit', () => {
+    const sameUnit = ['<strong>Ingrédients :</strong>', '- 100 g de sucre + 20 g', '- 2 œufs'];
+    const html = [...sameUnit, 'Saupoudrez le moule avec 20 g de sucre.', 'Fouettez les œufs avec 100 g de sucre.'].join('\n');
+
+    it('matches each quantity to the usage stating it, not to their total', () => {
+      const draft = draftOf(html);
+      expect(draft.gram).toContain('avec 20 g de @sucre{20 g}.');
+      expect(draft.gram).toContain('Fouettez les @œufs{2} avec 100 g de @&sucre{100 g}.');
+      expect(ingredientErrors(check(html, draft))).toEqual([]);
+    });
+
+    it('still reports a quantity no usage states', () => {
+      const draft = draftOf(html);
+      const gram = replaceOnce(draft.gram, '100 g de @&sucre{100 g}', '90 g de @&sucre{90 g}');
+      expect(codes(check(html, draft, { gram }))).toEqual(['ingredient-mismatch']);
+    });
+  });
+
   it('leaves a "+" quantity naming another ingredient to the reviewer', () => {
     const html = ['<strong>Ingrédients :</strong>', '- 100 g de sucre + 1 pincée de sel', 'Ajoutez 1 pincée de sel puis le sucre.'].join('\n');
     const draft = draftOf(html);
