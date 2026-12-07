@@ -16,7 +16,7 @@ import type { Amount } from '../gram/contradiction.js';
 import { contradictingQuantity, sourceAmount } from '../gram/contradiction.js';
 import type { ImageResolver, LinkResolver } from '../gram/generate.js';
 import { mentionsOf, sharesMentionPhrase } from '../gram/annotate.js';
-import { relativeReference } from '../gram/generate.js';
+import { relativeReference, SHARED_METHOD_AMBIGUOUS } from '../gram/generate.js';
 import { readingOrder } from '../gram/step-text.js';
 import type { Compiled } from '../gram/toolchain.js';
 import { runToolchain } from '../gram/toolchain.js';
@@ -340,6 +340,8 @@ function checkIngredients(ctx: CheckContext): FaithfulnessReport['ingredients'] 
   const sectionsByGroup = seg.groups.map(() => new Set<number>());
   /** Groups with at least one ingredient named in a step rather than on a declaration line. */
   const groupsInSteps = new Set<number>();
+  /** Per group, each list line's id and the usage it paired with (null when missing). */
+  const pairedOf = seg.groups.map((): { raw: string; id: string; usage: CompiledUsage | null }[] => []);
 
   const { usages: allUsages, method } = compiled ? ingredientUsages(compiled, pack) : { usages: [], method: [] };
   // The definitions no list line has paired with yet.
@@ -424,10 +426,12 @@ function checkIngredients(ctx: CheckContext): FaithfulnessReport['ingredients'] 
       const idx = pick(id, line);
       if (idx < 0) {
         errors.push({ code: 'ingredient-missing', source: raw, detail: id });
+        pairedOf[group]?.push({ raw, id, usage: null });
         ok = false;
         continue;
       }
       const [usage] = remaining.splice(idx, 1);
+      pairedOf[group]?.push({ raw, id, usage: usage ?? null });
       if (usage) {
         sectionsByGroup[group]?.add(usage.section);
         if (!usage.declaration) groupsInSteps.add(group);
@@ -495,10 +499,18 @@ function checkIngredients(ctx: CheckContext): FaithfulnessReport['ingredients'] 
     if (new Set(used).size < used.length) errors.push({ code: 'groups-merged', detail: `sections ${used.join(', ')}` });
     // A group whose ingredients all sit on a declaration line lost its steps to another
     // section, and its quantities may sit on another group's mentions there. A group no source
-    // instruction follows (a decoration list, the last group of a post) had none to lose.
+    // instruction follows (a decoration list, the last group of a post) had none to lose. In a
+    // method every list shares, a group keeps only its declaration line: each of its
+    // ingredients is then referenced (`@&`) in a later method step, or the review records why
+    // the method's text does not say which group's ingredient it names.
+    const ambiguous = new Set(review.interpretations.filter((x) => x.as === SHARED_METHOD_AMBIGUOUS).map((x) => x.source));
+    const referencedLater = ({ raw, id, usage }: (typeof pairedOf)[number][number]) =>
+      ambiguous.has(raw) ||
+      (usage !== null && allUsages.some((u, k) => u.reference && u.id === id && u.step !== null && k > allUsages.indexOf(usage)));
     sectionsByGroup.forEach((sections, i) => {
       const stepsFollow = seg.groups.slice(i).some((g) => g.body.length > 0);
-      if (sections.size > 0 && !groupsInSteps.has(i) && stepsFollow) {
+      const shared = seg.sharedMethod && (pairedOf[i] ?? []).every(referencedLater);
+      if (sections.size > 0 && !groupsInSteps.has(i) && stepsFollow && !shared) {
         errors.push({ code: 'group-without-steps', source: seg.groups[i]?.heading?.text ?? `group ${i + 1}` });
       }
     });

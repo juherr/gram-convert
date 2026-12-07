@@ -55,6 +55,13 @@ export interface Draft {
 /** Why the editorial text after the last step is in the article, as the review records it. */
 export const OUTRO_REASON = 'editorial text after the last step';
 
+/**
+ * The review's reading of a list line whose ingredient a method shared by every list names
+ * ambiguously (`interpretations`, its `source` being the list line): its quantity is declared at
+ * the start of its section, or its mentions stay plain text, never referenced.
+ */
+export const SHARED_METHOD_AMBIGUOUS = 'ambiguous in the method every list shares';
+
 /** Maps an image URL to the file it is written to, or null to keep the URL. */
 export type ImageResolver = (url: string) => string | null;
 
