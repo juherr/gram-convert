@@ -36,13 +36,23 @@ export interface PostMeta {
   featuredImage: { url: string; alt: string | null; attachmentId: number } | null;
 }
 
+/** A fact about the draft for the migration report; `detail` never carries recipe text. */
+export interface DraftDiagnostic {
+  code: 'trailing-text-ambiguous' | 'list-kind-ambiguous';
+  detail: string;
+}
+
 export interface Draft {
   gram: string;
   article: string;
   review: ConversionReview;
   /** Generator observations for the conversion report. */
   notes: string[];
+  diagnostics: DraftDiagnostic[];
 }
+
+/** Why the editorial text after the last step is in the article, as the review records it. */
+export const OUTRO_REASON = 'editorial text after the last step';
 
 /** Maps an image URL to the file it is written to, or null to keep the URL. */
 export type ImageResolver = (url: string) => string | null;
@@ -311,6 +321,17 @@ export function generateDraft(
     body.push(...lines);
   }
   if (linkedListLines.length) article.push(linkedListLines.join('\n'));
+  // Editorial text after the last step closes the article, as it closed the post.
+  for (const line of seg.outro) {
+    article.push(md(line));
+    if (!line.text) continue;
+    notes.push(`moved to article (${OUTRO_REASON}): ${line.text}`);
+    review.movedToArticle.push({ source: line.text, reason: OUTRO_REASON });
+  }
+  const diagnostics: DraftDiagnostic[] = [
+    ...seg.listKindAmbiguous.map(({ detail }): DraftDiagnostic => ({ code: 'list-kind-ambiguous', detail })),
+    ...(seg.trailingAmbiguous ? [{ code: 'trailing-text-ambiguous', detail: seg.trailingAmbiguous.detail } as const] : []),
+  ];
   // The article carries the recipe's frontmatter without the yield; an article without content
   // stays empty, so no Markdown file is written for it.
   const articleBody = article.filter(Boolean).join('\n\n');
@@ -320,5 +341,6 @@ export function generateDraft(
     article: articleBody ? `${documentFrontmatter(meta, conventions, resolveImage)}\n${articleBody}\n` : '\n',
     review,
     notes,
+    diagnostics,
   };
 }

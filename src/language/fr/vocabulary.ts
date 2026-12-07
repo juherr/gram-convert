@@ -84,4 +84,36 @@ export const vocabulary: LanguageVocabulary = {
   /** "pour 6", "pour environ 20". */
   servingsInHeading: /pour\s+(?:environ\s+)?\d+/i,
   durationMention: /\d+\s*(min|minutes|h\b|heures?)/i,
+
+  /**
+   * "Servir aussitôt", "À déguster tiède", "Mélanger :" (an infinitive lead), or an imperative
+   * anywhere ("Au moment de servir, décorez", "faites"). A "-ez" form after "vous" states a
+   * possibility ("vous pouvez ajouter", "si vous le souhaitez"); "assez", "chez" and "nez" are no
+   * verbs, and the lead words listed are no infinitives.
+   */
+  instruction:
+    /^\s*(?:[àa]\s+)?(?!(?:votre|notre|entre|contre|autre|quatre|hier|cher|fier|hiver|premier|dernier)(?![\p{L}]))\p{L}+(?:er|ir|re)(?![\p{L}])|(?<![\p{L}])(?<!vous\s+(?:\p{L}+['’]?\s*){0,2})(?!(?:assez|chez|nez|rez)(?![\p{L}]))(?:\p{L}{2,}ez|(?:re)?faites)(?![\p{L}])/iu,
+  /**
+   * "ne pas ouvrir", "ne jamais", "bien mélanger", "toujours préchauffer": a negation or an
+   * adverb in front of an infinitive, as a tip writes it after its lead.
+   */
+  instructionModifier: /^\s*(?:(?:ne\s+(?:pas|jamais)|bien|toujours|surtout|doucement|délicatement)\s+)+/iu,
+  /**
+   * "Mélanger la farine", "Verser dans un moule", "Versez l'eau", "Ajouter ce mélange": the
+   * articles, demonstratives and the one preposition that follow a verb but not a noun at the
+   * start of an ingredient line. Every word that also follows an ingredient noun is left out:
+   * "de", "d'", "du", "en", "à", "au", "aux", "et", "pour", "par" ("Sucre de canne", "Poivre du
+   * moulin", "Sucre en poudre", "Poivre et sel", "Beurre pour le moule"), "sans", "avec",
+   * "sur", "sous" ("Beurre sans sel", "Cidre sans alcool", "Saumon avec la peau", "Canard sous
+   * vide"), "tout", "tous", "toutes" ("Farine tout usage") and "puis", "ensuite" ("Sel puis
+   * poivre"). "des" stays although it contracts "de les" after a noun ("Herbes des
+   * montagnes"): such a line is rare at the start of a list item, and an instruction
+   * ("Ajouter des œufs") needs it more.
+   */
+  instructionObject: /^\s*(?:(?:le|la|les|un|une|des|ce|cet|cette|ces|dans)(?![\p{L}'’-])|l['’](?=\p{L}))/iu,
+  /** "je", "j'ai", "mon four", "m'a"; "nous" and "vous" also address the reader in steps. */
+  firstPerson: /(?<![\p{L}])(?:(?:je|moi|mon|ma|mes|me)(?![\p{L}])|[jm]['’](?=\p{L}))/iu,
+  /** "Pour une version plus douce, …", "Variante :", "Suggestion de service :", "Notes". */
+  editorialLead:
+    /^\s*\(?\s*(?:pour une (?:version|variante)|variantes?|en variante|suggestions? de (?:service|présentation)|notes?|(?:nos )?astuces|conseils|remarques)(?![\p{L}])/iu,
 };

@@ -146,3 +146,550 @@ describe('segmentPost', () => {
     expect(texts(post.groups[0]?.ingredients ?? [])).toEqual(['85 g de tahini']);
   });
 });
+
+describe('segmentPost on an ordered list after an unordered ingredient list', () => {
+  const steps = [
+    'Épluchez les panais et coupez-les en tronçons.',
+    'Faites cuire les panais 23 minutes dans le lait d\'avoine.',
+    'Mixez le tout et servez tiède.',
+  ];
+  const ordered = (text: string): Line => ({ ...line(text, [], true), list: 'ordered' });
+  const unordered = (text: string): Line => ({ ...line(text, [], true), list: 'unordered' });
+
+  it('ends the ingredient group when an ordered list of steps follows it directly', () => {
+    const post = segment('ol-steps-after-ul.html');
+
+    expect(post.groups).toHaveLength(1);
+    expect(texts(post.groups[0]?.ingredients ?? [])).toEqual(['3 panais', '25 cl de lait d\'avoine']);
+    expect(texts(post.groups[0]?.body ?? [])).toEqual(steps);
+    expect(post.diagnostics).toEqual([{ code: 'list-in-steps', lines: steps }]);
+  });
+
+  it('keeps an emphasised method heading before an ordered list of steps as a step, not a group', () => {
+    const post = segment('ol-steps-after-method-heading.html');
+
+    expect(post.groups).toHaveLength(1);
+    expect(post.groups[0]?.heading?.text).toBe('Ingrédients :');
+    expect(texts(post.groups[0]?.ingredients ?? [])).toEqual(['3 panais', '25 cl de lait d\'avoine']);
+    expect(texts(post.groups[0]?.body ?? [])).toEqual(['Préparation :', ...steps]);
+    expect(post.diagnostics).toEqual([{ code: 'list-in-steps', lines: steps }]);
+  });
+
+  it('keeps steps written in an unordered list after a method heading in the body, as before', () => {
+    const post = segment('ul-steps.html');
+
+    expect(post.groups).toHaveLength(1);
+    expect(texts(post.groups[0]?.ingredients ?? [])).toEqual(['5 coings', '11 cl de sirop d\'érable']);
+    expect(texts(post.groups[0]?.body ?? [])).toEqual([
+      'Préparation',
+      'Pelez les coings et coupez-les en quartiers.',
+      'Faites-les compoter 37 minutes dans le sirop d\'érable.',
+    ]);
+  });
+
+  it('keeps a numbered ingredient list followed by prose steps as the ingredient list', () => {
+    const post = segment('ol-ingredients.html');
+
+    expect(texts(post.groups[0]?.ingredients ?? [])).toEqual(['5 coings', '11 cl de sirop d\'érable']);
+    expect(texts(post.groups[0]?.body ?? [])).toEqual([
+      'Pelez les coings et coupez-les en quartiers.',
+      'Faites-les compoter 37 minutes dans le sirop d\'érable.',
+    ]);
+    expect(post.diagnostics).toEqual([]);
+  });
+
+  it('keeps a measured numbered sub-list inside an ingredient item and ends the group at the steps', () => {
+    const post = segment('nested-lists.html');
+
+    expect(post.groups).toHaveLength(1);
+    expect(texts(post.groups[0]?.ingredients ?? [])).toEqual([
+      '4 coings',
+      '19 cl de lait d\'amande',
+      '2 jaunes d\'œufs',
+      '12 g de sucre roux',
+      '1 yuzu',
+    ]);
+    expect(texts(post.groups[0]?.body ?? [])).toEqual([
+      'Préparez la crème en deux temps.',
+      'Fouettez les jaunes d\'œufs et le sucre roux avec le lait d\'amande.',
+      'Épaississez la crème 7 minutes à feu doux.',
+      'Coupez les coings en lamelles et râpez le zeste du yuzu.',
+      'Nappez les coings de crème et servez.',
+    ]);
+  });
+
+  it('keeps a second unordered list right after the ingredient list in the ingredients, as before', () => {
+    const post = segmentPost(
+      [line('Ingrédients :'), unordered('3 panais'), unordered('Pelez les panais.'), unordered('Servez tiède.')],
+      fr,
+    );
+
+    expect(texts(post.groups[0]?.ingredients ?? [])).toEqual(['3 panais', 'Pelez les panais.', 'Servez tiède.']);
+  });
+
+  it('keeps sentences inside a numbered ingredient list in the ingredients, as before', () => {
+    const post = segmentPost(
+      [line('Ingrédients :'), ordered('3 panais'), ordered('Pelez les panais.'), ordered('Servez tiède.')],
+      fr,
+    );
+
+    expect(texts(post.groups[0]?.ingredients ?? [])).toEqual(['3 panais', 'Pelez les panais.', 'Servez tiède.']);
+  });
+
+  it('keeps an ordered list as ingredients when one of its items starts with a quantity', () => {
+    const post = segmentPost(
+      [line('Ingrédients :'), unordered('3 panais'), ordered('Pelez les panais.'), ordered('2 heures avant, sortez le beurre.')],
+      fr,
+    );
+
+    expect(texts(post.groups[0]?.ingredients ?? [])).toEqual(['3 panais', 'Pelez les panais.', '2 heures avant, sortez le beurre.']);
+    expect(post.groups[0]?.body).toEqual([]);
+    expect(post.listKindAmbiguous).toEqual([{ detail: 'ordered list of 2 lines after ingredient group 1' }]);
+  });
+
+  it('keeps an ordered list as ingredients when a sub-list nested in it starts with a quantity', () => {
+    const post = segmentPost(
+      [
+        line('Ingrédients :'),
+        unordered('3 panais'),
+        ordered('Préparez la sauce avec le reste.'),
+        unordered('12 g de sumac'),
+        ordered('Servez tiède.'),
+      ],
+      fr,
+    );
+
+    expect(texts(post.groups[0]?.ingredients ?? [])).toEqual([
+      '3 panais',
+      'Préparez la sauce avec le reste.',
+      '12 g de sumac',
+      'Servez tiède.',
+    ]);
+  });
+
+  it('keeps an ordered list as ingredients when one of its items reads as a short label', () => {
+    const post = segmentPost(
+      [line('Ingrédients :'), unordered('3 panais'), ordered('Pelez les panais.'), ordered('sel et poivre')],
+      fr,
+    );
+
+    expect(texts(post.groups[0]?.ingredients ?? [])).toEqual(['3 panais', 'Pelez les panais.', 'sel et poivre']);
+    expect(post.listKindAmbiguous).toEqual([{ detail: 'ordered list of 2 lines after ingredient group 1' }]);
+  });
+
+  it('keeps an emphasised heading before an ordered list as a group heading when the list is measured', () => {
+    const post = segmentPost(
+      [
+        line('Ingrédients :', ['strong']),
+        unordered('3 panais'),
+        line('Pour la sauce :', ['strong']),
+        ordered('le jus d\'un yuzu'),
+        ordered('12 g de sumac'),
+      ],
+      fr,
+    );
+
+    expect(post.groups.map((g) => g.heading?.text)).toEqual(['Ingrédients :', 'Pour la sauce :']);
+    expect(texts(post.groups[1]?.ingredients ?? [])).toEqual(['le jus d\'un yuzu', '12 g de sumac']);
+  });
+
+  const afterIngredients = (...items: string[]) =>
+    segmentPost([line('Ingrédients :'), unordered('3 panais'), unordered('25 cl de lait d\'avoine'), ...items.map(ordered)], fr);
+  const ambiguousList = (lines: number) => [{ detail: `ordered list of ${lines} lines after ingredient group 1` }];
+
+  it('reads short unpunctuated instructions as steps when one of them opens with a verb and its object', () => {
+    const post = afterIngredients('Mélanger la farine et les œufs', 'Verser dans un moule', 'Enfourner');
+
+    expect(texts(post.groups[0]?.ingredients ?? [])).toEqual(['3 panais', '25 cl de lait d\'avoine']);
+    expect(texts(post.groups[0]?.body ?? [])).toEqual(['Mélanger la farine et les œufs', 'Verser dans un moule', 'Enfourner']);
+    expect(post.listKindAmbiguous).toEqual([]);
+  });
+
+  it('keeps unpunctuated ingredient names that look like infinitives as ingredients, and reports the list', () => {
+    const post = afterIngredients('Sucre', 'Beurre fondu');
+
+    expect(texts(post.groups[0]?.ingredients ?? [])).toEqual(['3 panais', '25 cl de lait d\'avoine', 'Sucre', 'Beurre fondu']);
+    expect(post.listKindAmbiguous).toEqual(ambiguousList(2));
+  });
+
+  it('keeps unpunctuated ingredient names as ingredients without a report when none reads as a step', () => {
+    const post = afterIngredients('Farine', 'Sel');
+
+    expect(texts(post.groups[0]?.ingredients ?? [])).toEqual(['3 panais', '25 cl de lait d\'avoine', 'Farine', 'Sel']);
+    expect(post.listKindAmbiguous).toEqual([]);
+  });
+
+  it.each([
+    [['Farine.', 'Sel.', 'Œufs.']],
+    [['Sucre.', 'Beurre.', 'Poivre.']],
+    [['Farine.', 'Sucre en poudre.', 'Sel.']],
+  ])('keeps unmeasured ingredients ending with periods %j as ingredients, and reports the list', (items) => {
+    const post = afterIngredients(...items);
+
+    expect(texts(post.groups[0]?.ingredients ?? [])).toEqual(['3 panais', '25 cl de lait d\'avoine', ...items]);
+    expect(post.groups[0]?.body).toEqual([]);
+    expect(post.listKindAmbiguous).toEqual(ambiguousList(3));
+  });
+
+  it('reports a list that stays in the ingredients once, whatever its nested sub-lists', () => {
+    const post = segmentPost(
+      [
+        line('Ingrédients :'),
+        unordered('3 panais'),
+        ordered('Préparez la sauce avec le reste.'),
+        unordered('12 g de sumac'),
+        ordered('Servez tiède.'),
+      ],
+      fr,
+    );
+
+    expect(post.listKindAmbiguous).toEqual(ambiguousList(3));
+  });
+
+  it('reports the whole list once when the run after its nested sub-list is read again', () => {
+    const post = segmentPost(
+      [line('Ingrédients :'), unordered('3 panais'), ordered('Mélanger la sauce'), unordered('12 g de sumac'), ordered('Servir chaud')],
+      fr,
+    );
+
+    expect(texts(post.groups[0]?.ingredients ?? [])).toEqual(['3 panais', 'Mélanger la sauce', '12 g de sumac', 'Servir chaud']);
+    expect(post.listKindAmbiguous).toEqual(ambiguousList(3));
+  });
+
+  it.each([
+    [['Beurre sans sel', 'Sucre', 'Poivre']],
+    [['Farine.', 'Beurre sans sel.', 'Sucre.']],
+    [['Cidre sans alcool', 'Beurre']],
+  ])('keeps ingredient names whose noun is followed by a preposition %j as ingredients, and reports the list', (items) => {
+    const post = afterIngredients(...items);
+
+    expect(texts(post.groups[0]?.ingredients ?? [])).toEqual(['3 panais', '25 cl de lait d\'avoine', ...items]);
+    expect(post.groups[0]?.body).toEqual([]);
+    expect(post.listKindAmbiguous).toEqual(ambiguousList(items.length));
+  });
+
+  it('reports a list whose step-like first item stays in the ingredients when a later run reads as steps', () => {
+    const post = segmentPost(
+      [
+        line('Ingrédients :'),
+        unordered('3 panais'),
+        ordered('Mélanger la sauce'),
+        unordered('12 g de sumac'),
+        ordered('Verser dans un moule'),
+      ],
+      fr,
+    );
+
+    expect(texts(post.groups[0]?.ingredients ?? [])).toEqual(['3 panais', 'Mélanger la sauce', '12 g de sumac']);
+    expect(texts(post.groups[0]?.body ?? [])).toEqual(['Verser dans un moule']);
+    expect(post.listKindAmbiguous).toEqual(ambiguousList(2));
+  });
+
+  it('counts the lines of the list that carries the signal, not those of an earlier nested sub-list', () => {
+    const post = segmentPost(
+      [
+        line('Ingrédients :'),
+        unordered('3 panais'),
+        unordered('25 cl de lait'),
+        ordered('2 jaunes'),
+        unordered('1 yuzu'),
+        ordered('Sucre.'),
+        ordered('Beurre.'),
+        ordered('Poivre.'),
+      ],
+      fr,
+    );
+
+    expect(post.listKindAmbiguous).toEqual([{ detail: 'ordered list of 3 lines after ingredient group 1' }]);
+  });
+
+  it('reports no list when the steps after a nested ordered ingredient sub-list are read as steps', () => {
+    expect(segment('nested-lists.html').listKindAmbiguous).toEqual([]);
+    expect(segment('ol-steps-after-ul.html').listKindAmbiguous).toEqual([]);
+    expect(segment('ol-ingredients.html').listKindAmbiguous).toEqual([]);
+  });
+
+  it('does not report a numbered list that does not follow an unordered ingredient list', () => {
+    const post = segmentPost(
+      [line('Ingrédients :'), ordered('3 panais'), ordered('Pelez les panais.'), ordered('Servez tiède.')],
+      fr,
+    );
+
+    expect(post.listKindAmbiguous).toEqual([]);
+  });
+});
+
+describe('segmentPost on text after the last step', () => {
+  const head = [line('Ingrédients :'), line('3 panais', [], true), line('25 cl de lait d\'avoine', [], true)];
+  const recipe = (...after: Line[]) => segmentPost([...head, ...after], fr);
+  const steps = (post: ReturnType<typeof recipe>) => texts(post.groups.at(-1)?.body ?? []);
+
+  it('moves a personal note, a variant and an emphasised serving suggestion to the outro', () => {
+    const post = segment('trailing-editorial.html');
+
+    expect(steps(post)).toEqual([
+      'Épluchez les panais et coupez-les en dés.',
+      'Faites dorer les panais 12 minutes dans le beurre avec le sumac.',
+      'Servez aussitôt.',
+    ]);
+    expect(texts(post.outro)).toEqual([
+      'Je le prépare toujours la veille de mes randonnées : réchauffé, il est encore meilleur.',
+      'Pour une version plus douce, le cumin remplace très bien le sumac.',
+      'Chez moi, ce crumble accompagne très bien une volaille rôtie ou un simple bol de riz.',
+    ]);
+    expect(post.trailingAmbiguous).toBeNull();
+    expect(post.diagnostics).toEqual([]);
+  });
+
+  it('keeps genuine closing steps that read like a serving note in the method', () => {
+    const post = segment('trailing-step.html');
+
+    expect(steps(post)).toEqual([
+      'Faites cuire les panais 23 minutes dans le lait d\'avoine, puis mixez.',
+      'Laisser refroidir avant de démouler.',
+      'Au moment de servir, parsemez de zestes de yuzu.',
+      'À déguster tiède !',
+    ]);
+    expect(post.outro).toEqual([]);
+    expect(post.trailingAmbiguous).toBeNull();
+  });
+
+  it('leaves a closing line with neither an action nor an editorial signal in place and reports it', () => {
+    const post = segment('trailing-ambiguous.html');
+
+    expect(steps(post).at(-1)).toBe('Le flan est cuit lorsque la lame d\'un couteau ressort sèche.');
+    expect(post.outro).toEqual([]);
+    expect(post.trailingAmbiguous?.line.text).toBe('Le flan est cuit lorsque la lame d\'un couteau ressort sèche.');
+    expect(post.trailingAmbiguous?.detail).toBe('method line 3 of 3');
+  });
+
+  it('moves a first-person paragraph after an ordered list of steps to the outro', () => {
+    const post = segment('ol-steps-trailing.html');
+
+    expect(steps(post)).toEqual([
+      'Épluchez les panais et coupez-les en tronçons.',
+      'Faites cuire les panais 23 minutes dans le lait d\'avoine.',
+      'Mixez le tout et servez tiède.',
+    ]);
+    expect(texts(post.outro)).toEqual(['Je garde ce flan deux jours au frais, sous un torchon.']);
+  });
+
+  it.each(['Le flan est cuit lorsque la lame ressort sèche.', 'Le four doit être préchauffé à 200 °C.', 'Ce flan se garde deux jours au frais.'])(
+    'reports a recipe fact %j after an ordered list of steps, and keeps it',
+    (fact) => {
+      const item = (text: string, list: 'ordered' | 'unordered'): Line => ({ ...line(text, [], true), list });
+      const post = segmentPost(
+        [line('Ingrédients :'), item('3 panais', 'unordered'), item('Mixez les panais.', 'ordered'), item('Versez dans un moule.', 'ordered'), line(fact)],
+        fr,
+      );
+
+      expect(steps(post)).toEqual(['Mixez les panais.', 'Versez dans un moule.', fact]);
+      expect(post.outro).toEqual([]);
+      expect(post.trailingAmbiguous?.detail).toBe('method line 3 of 3');
+    },
+  );
+
+  it('reports a paragraph asking for an action after an ordered list of steps, and keeps it', () => {
+    const item = (text: string, list: 'ordered' | 'unordered'): Line => ({ ...line(text, [], true), list });
+    const post = segmentPost(
+      [
+        line('Ingrédients :'),
+        item('3 panais', 'unordered'),
+        item('Mixez les panais.', 'ordered'),
+        item('Versez dans un moule.', 'ordered'),
+        line('Servez avec une salade de mâche.'),
+      ],
+      fr,
+    );
+
+    expect(steps(post)).toEqual(['Mixez les panais.', 'Versez dans un moule.', 'Servez avec une salade de mâche.']);
+    expect(post.outro).toEqual([]);
+    expect(post.trailingAmbiguous?.detail).toBe('method line 3 of 3');
+  });
+
+  it('keeps the items of an ordered list of steps as steps, whatever they read like', () => {
+    const item = (text: string, list: 'ordered' | 'unordered'): Line => ({ ...line(text, [], true), list });
+    const post = segmentPost(
+      [line('Ingrédients :'), item('3 panais', 'unordered'), item('Mixez les panais.', 'ordered'), item('Je les aime tièdes.', 'ordered')],
+      fr,
+    );
+
+    expect(steps(post)).toEqual(['Mixez les panais.', 'Je les aime tièdes.']);
+    expect(post.outro).toEqual([]);
+    expect(post.trailingAmbiguous).toBeNull();
+  });
+
+  it('moves a bare tips heading with the editorial lines after it', () => {
+    const post = recipe(line('Mixez les panais.'), line('Astuces :', ['strong']), line('Le flan se garde deux jours au frais.'));
+
+    expect(steps(post)).toEqual(['Mixez les panais.']);
+    expect(texts(post.outro)).toEqual(['Astuces :', 'Le flan se garde deux jours au frais.']);
+    expect(post.trailingAmbiguous).toBeNull();
+  });
+
+  it('keeps a line asking for an action after a bare tips heading, and reports it', () => {
+    const post = recipe(line('Mixez les panais.'), line('Astuces', ['strong']), line('Ajoutez une pincée de sumac au moment de servir.'));
+
+    expect(steps(post)).toEqual(['Mixez les panais.', 'Astuces', 'Ajoutez une pincée de sumac au moment de servir.']);
+    expect(post.outro).toEqual([]);
+    expect(post.trailingAmbiguous?.line.text).toBe('Ajoutez une pincée de sumac au moment de servir.');
+  });
+
+  it.each(['Astuce : préchauffez le four à 180 °C', 'Pour une version sans gluten, utilisez de la maïzena', 'Note : four bien chaud'])(
+    'keeps the steps after a tip line %j in the method',
+    (tip) => {
+      const post = recipe(line('Mixez les panais.'), line(tip), line('Versez dans un moule.'), line('Enfournez 30 minutes.'));
+
+      expect(steps(post)).toEqual(['Mixez les panais.', tip, 'Versez dans un moule.', 'Enfournez 30 minutes.']);
+      expect(post.outro).toEqual([]);
+      expect(post.trailingAmbiguous).toBeNull();
+    },
+  );
+
+  it.each([
+    ['a temperature', 'Astuce : cuire impérativement à 180 °C pendant 20 minutes.'],
+    ['a temperature, without an action', 'Remarque : le four doit chauffer à 180 °C.'],
+    ['a duration', 'Notes : la pâte repose 2 heures au frais.'],
+    ['a quantity', 'Conseil : 2 cuillères de miel suffisent.'],
+    ['an imperative', 'NB : piquez le flan, la lame doit ressortir sèche.'],
+    ['an imperative after a variant lead', 'Pour une version plus douce, remplacez le sumac par du cumin.'],
+    ['an infinitive after the colon', 'Astuce : laisser reposer la pâte une nuit.'],
+    ['an infinitive after a negation', 'Attention : ne pas ouvrir le four pendant la cuisson.'],
+    ['an infinitive after an adverb', 'Astuce : bien mélanger la pâte.'],
+    ['an infinitive after another adverb', 'Astuce : toujours préchauffer le four.'],
+  ])('keeps a line opening with an editorial lead that carries %s, and reports it', (_, tip) => {
+    const post = recipe(line('Mixez les panais.'), line(tip));
+
+    expect(steps(post)).toEqual(['Mixez les panais.', tip]);
+    expect(post.outro).toEqual([]);
+    expect(post.trailingAmbiguous).toEqual({ line: line(tip), detail: 'method line 2 of 2' });
+  });
+
+  it('moves a whole-line aside in parentheses', () => {
+    const post = recipe(line('Mixez les panais.'), line('(Une cuillère de tahini ne gâche rien, bien au contraire.)'));
+
+    expect(texts(post.outro)).toEqual(['(Une cuillère de tahini ne gâche rien, bien au contraire.)']);
+  });
+
+  it('reports a personal aside inside a step asking for an action, and keeps it', () => {
+    const post = recipe(line('Mixez les panais.'), line('Enfournez 20 minutes, mon four chauffe fort.'));
+
+    expect(post.outro).toEqual([]);
+    expect(post.trailingAmbiguous?.line.text).toBe('Enfournez 20 minutes, mon four chauffe fort.');
+  });
+
+  it.each([
+    ['a quantity', "J'en mets 2 cuillères dans le mien."],
+    ['a fraction', "J'en mets ½ cuillère dans le mien."],
+    ['a temperature', 'Mon four monte vite à 220 °C.'],
+    ['a duration', 'Je le garde 3 jours au frais.'],
+  ])('keeps a first-person line that states %s in the method, and reports it', (_, fact) => {
+    const post = recipe(line('Mixez les panais.'), line(fact));
+
+    expect(steps(post)).toEqual(['Mixez les panais.', fact]);
+    expect(post.outro).toEqual([]);
+    expect(post.trailingAmbiguous).toEqual({ line: line(fact), detail: 'method line 2 of 2' });
+  });
+
+  it('keeps a first-person line that states a number after a bare tips heading, and reports it', () => {
+    const post = recipe(line('Mixez les panais.'), line('Astuces :', ['strong']), line("J'en mets 2 cuillères dans le mien."));
+
+    expect(post.outro).toEqual([]);
+    expect(post.trailingAmbiguous?.line.text).toBe("J'en mets 2 cuillères dans le mien.");
+  });
+
+  it('moves a first-person line that states no number and asks for no action', () => {
+    const post = recipe(line('Mixez les panais.'), line('Je le garde quelques jours au frais.'));
+
+    expect(texts(post.outro)).toEqual(['Je le garde quelques jours au frais.']);
+    expect(post.trailingAmbiguous).toBeNull();
+  });
+
+  it('keeps emphasised closing steps when the whole method is emphasised', () => {
+    const post = recipe(line('Mixez les panais.', ['em']), line('Servez chaud.', ['em']));
+
+    expect(steps(post)).toEqual(['Mixez les panais.', 'Servez chaud.']);
+    expect(post.outro).toEqual([]);
+    expect(post.trailingAmbiguous).toBeNull();
+  });
+
+  it('reports an emphasised closing line without an action after plain steps, and keeps it', () => {
+    const post = recipe(line('Mixez les panais.'), line('Le flan est cuit lorsque la lame ressort sèche', ['em']));
+
+    expect(steps(post)).toEqual(['Mixez les panais.', 'Le flan est cuit lorsque la lame ressort sèche']);
+    expect(post.outro).toEqual([]);
+    expect(post.trailingAmbiguous?.line.text).toBe('Le flan est cuit lorsque la lame ressort sèche');
+  });
+
+  it('moves an emphasised closing line in the first person after plain steps', () => {
+    const post = recipe(line('Mixez les panais.'), line('Un régal, chez moi, par temps de grêle.', ['em']));
+
+    expect(texts(post.outro)).toEqual(['Un régal, chez moi, par temps de grêle.']);
+  });
+
+  it('keeps a whole-line aside in parentheses that states a temperature, and reports it', () => {
+    const post = recipe(line('Mixez les panais.'), line('(Le four à 200 °C, pas plus.)'));
+
+    expect(post.outro).toEqual([]);
+    expect(post.trailingAmbiguous?.line.text).toBe('(Le four à 200 °C, pas plus.)');
+  });
+
+  it('stops at the first step from the end: an editorial line between steps stays', () => {
+    const post = recipe(line('Mixez les panais.'), line('Je les aime bien cuits.'), line('Servez chaud.'));
+
+    expect(steps(post)).toEqual(['Mixez les panais.', 'Je les aime bien cuits.', 'Servez chaud.']);
+    expect(post.outro).toEqual([]);
+  });
+
+  it('never empties the method: its first line stays, reported when it reads as editorial', () => {
+    const post = recipe(line('Je ne mesure jamais rien.'), line('Je goûte, voilà tout.'));
+
+    expect(steps(post)).toEqual(['Je ne mesure jamais rien.']);
+    expect(texts(post.outro)).toEqual(['Je goûte, voilà tout.']);
+    expect(post.trailingAmbiguous?.detail).toBe('method line 1 of 1');
+  });
+
+  it('reports nothing on a one-line method that reads as a step', () => {
+    const post = recipe(line('Mixez les panais.'));
+
+    expect(steps(post)).toEqual(['Mixez les panais.']);
+    expect(post.outro).toEqual([]);
+    expect(post.trailingAmbiguous).toBeNull();
+  });
+
+  it.each([
+    ['an editorial', 'Je goûte, voilà tout.'],
+    ['a neutral', 'Le flan se garde deux jours au frais.'],
+  ])('keeps %s one-line method in place and reports it', (_, text) => {
+    const post = recipe(line(text));
+
+    expect(steps(post)).toEqual([text]);
+    expect(post.outro).toEqual([]);
+    expect(post.trailingAmbiguous).toEqual({ line: line(text), detail: 'method line 1 of 1' });
+  });
+
+  it('carries an image between moved lines along with them', () => {
+    const image: Line = { ...line(''), images: [{ src: 'https://example.test/a.jpg', alt: 'Le flan', href: null }] };
+    const post = recipe(line('Mixez les panais.'), line('Je le sers froid.'), image, line('Je le sers aussi tiède.'));
+
+    expect(post.outro).toHaveLength(3);
+    expect(post.outro[1]).toBe(image);
+  });
+
+  it('reads only the last group: a group before it keeps its lines', () => {
+    const post = segmentPost(
+      [line('Pour la pâte :'), line('90 g de semoule', [], true), line('Je la fais la veille.'), ...head, line('Mixez les panais.')],
+      fr,
+    );
+
+    expect(texts(post.groups[0]?.body ?? [])).toEqual(['Je la fais la veille.']);
+    expect(post.outro).toEqual([]);
+  });
+
+  it('has no outro when the post has no ingredient group', () => {
+    const post = segmentPost([line('Je goûte, voilà tout.')], fr);
+
+    expect(post.outro).toEqual([]);
+    expect(post.trailingAmbiguous).toBeNull();
+  });
+});

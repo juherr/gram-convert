@@ -133,6 +133,26 @@ export interface LanguageVocabulary {
   servingsInHeading: RegExp;
   /** A text mentioning a duration. */
   durationMention: RegExp;
+
+  // Text after the last step: predicates on a whole line, read by the segmentation.
+  /** A sentence that asks for an action: an infinitive lead, or an imperative. */
+  instruction: RegExp;
+  /**
+   * A short run of adverbs or a negation opening a sentence, before the infinitive it modifies:
+   * the sentence is read as an instruction without it.
+   */
+  instructionModifier: RegExp;
+  /**
+   * A function word opening the object of an instruction, tested on the text after its first
+   * word: an article, a pronoun or a preposition that follows a verb ("la farine", "dans un
+   * moule") and not a noun at the start of an ingredient line. Together with `instruction`, it
+   * tells an ordered list of short steps after the ingredients from a list of ingredient names.
+   */
+  instructionObject: RegExp;
+  /** A first-person marker: the author telling, not the recipe asking. */
+  firstPerson: RegExp;
+  /** A lead announcing a variant, a serving suggestion or notes. */
+  editorialLead: RegExp;
 }
 
 export interface LanguagePack {

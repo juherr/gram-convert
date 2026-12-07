@@ -29,7 +29,14 @@ export interface Line {
   paragraph: number;
   /** Whether the line comes from an HTML list item (`<li>`), whatever its text. */
   listItem: boolean;
+  /**
+   * Kind of the nearest list enclosing a list item: `ordered` for `<ol>`, `unordered` for
+   * `<ul>`. Absent on a line that is not a list item, and on an item outside any list.
+   */
+  list?: ListKind;
 }
+
+export type ListKind = 'ordered' | 'unordered';
 
 interface P5Node {
   nodeName: string;
@@ -76,6 +83,8 @@ export function htmlToLines(html: string): Line[] {
   let paragraphHasContent = false;
   /** Number of `<li>` elements being walked: a line flushed inside one is a list item. */
   let listDepth = 0;
+  /** Kinds of the `<ul>`/`<ol>` elements being walked, the nearest last. */
+  const listKinds: ListKind[] = [];
   /** Anchor being walked, and where its text starts among the current line's segments. */
   let openLink: { href: string; start: number } | null = null;
 
@@ -94,7 +103,9 @@ export function htmlToLines(html: string): Line[] {
       const marks = (['em', 'strong', 'underline'] as Mark[]).filter(
         (m) => covering.length > 0 && covering.every((s) => s.marks.has(m)),
       );
-      lines.push({ text, marks, links, images, paragraph, listItem: listDepth > 0 });
+      const listItem = listDepth > 0;
+      const list = listItem ? listKinds.at(-1) : undefined;
+      lines.push({ text, marks, links, images, paragraph, listItem, ...(list ? { list } : {}) });
       paragraphHasContent = true;
     }
     segments = [];
@@ -138,6 +149,10 @@ export function htmlToLines(html: string): Line[] {
     if (isBlock) breakParagraph();
     const isItem = name === 'li';
     if (isItem) listDepth++;
+    // Pushed after the opening break and popped after the closing one, so the text of an outer
+    // item around a nested list keeps the outer kind.
+    const kind: ListKind | null = name === 'ol' ? 'ordered' : name === 'ul' ? 'unordered' : null;
+    if (kind) listKinds.push(kind);
     const childMarks = new Set([...marks, ...marksOf(node)]);
     const childHref = name === 'a' ? attr(node, 'href') : href;
     const anchor = name === 'a' && childHref ? { href: childHref, start: segments.length } : null;
@@ -151,6 +166,7 @@ export function htmlToLines(html: string): Line[] {
     }
     if (isBlock) breakParagraph();
     if (isItem) listDepth--;
+    if (kind) listKinds.pop();
   };
 
   const root = parseFragment(html) as unknown as P5Node;

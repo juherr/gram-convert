@@ -302,9 +302,13 @@ describe('generateDraft on a pastry post with editorial text around one preparat
     expect(report.images).toEqual([{ src: image, found: true }]);
   });
 
-  // The paragraph after the steps still lands in the Gram as a step: no rule tells a closing
-  // editorial paragraph from a last step yet. Only the editorial text before the recipe is
-  // asserted here.
+  // The closing paragraph tells a story in the third person: no action, and no editorial signal
+  // either, so it stays where it was, as the last step, and is reported.
+  it('leaves the closing narrative paragraph in the Gram and reports it as ambiguous', () => {
+    expect(result.gram).toContain('Depuis, la voisine réclame une part');
+    expect(result.diagnostics).toEqual([{ code: 'trailing-text-ambiguous', detail: 'method line 4 of 4' }]);
+  });
+
   it('keeps the editorial text before the recipe and its image in the article', () => {
     expect(result.article).toContain('né d\'un pari perdu contre une voisine');
     expect(result.article).toContain('la voisine ricane derrière sa haie de buis.');
@@ -316,6 +320,149 @@ describe('generateDraft on a pastry post with editorial text around one preparat
     expect(result.gram).toContain('@lait d\'amande{67 cl}');
     expect(result.gram).toContain('@miel de sarrasin{2 c. à soupe}');
     expect(valueOf(result.gram, 'makes')).toBe('\'7 parts\'');
+  });
+});
+
+describe('generateDraft on an ordered list of steps after an unordered ingredient list', () => {
+  const cases: [string, string[]][] = [
+    ['ol-steps-after-ul.html', ['lait-d-avoine', 'panais']],
+    ['ol-steps-after-method-heading.html', ['lait-d-avoine', 'panais']],
+    ['nested-lists.html', ['coings', 'jaunes-d-oeufs', 'lait-d-amande', 'sucre-roux', 'yuzu']],
+  ];
+
+  it.each(cases)('declares only the list ingredients of %s and passes the toolchain and the faithfulness check', (name, ids) => {
+    const html = fixture(name);
+    const result = draft(html, meta({ featuredImage: null }));
+    const toolchain = runToolchain(result.gram);
+    const report = checkFaithfulness(
+      { sourceHtml: html, gramSource: result.gram, articleMarkdown: result.article, review: result.review },
+      { pack: fr, resolveImage: noImage },
+    );
+
+    expect(toolchain.parseError).toBeNull();
+    expect(toolchain.formatted).toBe(true);
+    expect(ingredientNames(result.gram).sort()).toEqual(ids);
+    expect(report.errors).toEqual([]);
+  });
+});
+
+describe('generateDraft on text after the last step', () => {
+  const generated = (name: string) => {
+    const html = fixture(name);
+    const result = draft(html, meta({ featuredImage: null }));
+    const report = checkFaithfulness(
+      { sourceHtml: html, gramSource: result.gram, articleMarkdown: result.article, review: result.review },
+      { pack: fr, resolveImage: noImage },
+    );
+    return { result, report, toolchain: runToolchain(result.gram) };
+  };
+  const outro = [
+    'Je le prépare toujours la veille de mes randonnées : réchauffé, il est encore meilleur.',
+    'Pour une version plus douce, le cumin remplace très bien le sumac.',
+    'Chez moi, ce crumble accompagne très bien une volaille rôtie ou un simple bol de riz.',
+  ];
+
+  it('moves the editorial paragraphs to the end of the article, in order, and out of the Gram', () => {
+    const { result } = generated('trailing-editorial.html');
+
+    for (const text of outro) expect(result.gram).not.toContain(text);
+    expect(result.article).toContain(
+      `noté au dos d'une enveloppe un lundi de neige fondue.\n\n${outro[0]}\n\n${outro[1]}\n\n*${outro[2]}*\n`,
+    );
+    expect(result.gram).toContain('Servez aussitôt.');
+  });
+
+  it('declares each moved paragraph in the review and reports nothing ambiguous', () => {
+    const { result } = generated('trailing-editorial.html');
+
+    expect(result.review.movedToArticle).toEqual(outro.map((source) => ({ source, reason: 'editorial text after the last step' })));
+    expect(result.diagnostics).toEqual([]);
+  });
+
+  it.each(['trailing-editorial.html', 'trailing-step.html', 'trailing-ambiguous.html', 'ol-steps-trailing.html'])(
+    'passes the toolchain and the faithfulness check on %s',
+    (name) => {
+      const { report, toolchain } = generated(name);
+
+      expect(toolchain.parseError).toBeNull();
+      expect(toolchain.formatted).toBe(true);
+      expect(report.errors).toEqual([]);
+    },
+  );
+
+  it('keeps genuine closing steps in the Gram, with no article and no diagnostic', () => {
+    const { result } = generated('trailing-step.html');
+
+    expect(result.gram).toContain('Laisser refroidir avant de démouler.');
+    expect(result.gram).toContain('À déguster tiède !');
+    expect(result.review.movedToArticle).toEqual([]);
+    expect(result.diagnostics).toEqual([]);
+  });
+
+  it('keeps an ambiguous closing line in the Gram and reports its place, without its text', () => {
+    const { result } = generated('trailing-ambiguous.html');
+
+    expect(result.gram).toContain('Le flan est cuit lorsque la lame d\'un couteau ressort sèche.');
+    expect(result.diagnostics).toEqual([{ code: 'trailing-text-ambiguous', detail: 'method line 3 of 3' }]);
+  });
+
+  it('keeps a one-line method that is no step in the Gram and reports it, without its text', () => {
+    const html = ['<p><strong>Ingrédients :</strong></p>', '<ul><li>3 panais</li></ul>', '<p>Le velouté se garde deux jours au frais.</p>'].join('\n');
+    const result = draft(html, meta({ featuredImage: null }));
+
+    expect(result.gram).toContain('Le velouté se garde deux jours au frais.');
+    expect(result.diagnostics).toEqual([{ code: 'trailing-text-ambiguous', detail: 'method line 1 of 1' }]);
+  });
+
+  it('reports an ordered list after the ingredients that it keeps as ingredients, without its text', () => {
+    const html = [
+      '<p><strong>Ingrédients :</strong></p>',
+      '<ul><li>3 panais</li></ul>',
+      '<ol><li>Sucre.</li><li>Beurre.</li><li>Poivre.</li></ol>',
+      '<p>Faites cuire les panais 23 minutes avec le beurre.</p>',
+    ].join('\n');
+    const result = draft(html, meta({ featuredImage: null }));
+
+    expect(result.diagnostics).toEqual([{ code: 'list-kind-ambiguous', detail: 'ordered list of 3 lines after ingredient group 1' }]);
+  });
+
+  it('moves a first-person paragraph after an ordered list of steps to the article', () => {
+    const { result } = generated('ol-steps-trailing.html');
+
+    expect(result.gram).not.toContain('Je garde ce flan deux jours');
+    expect(result.article).toContain('Je garde ce flan deux jours au frais, sous un torchon.');
+  });
+
+  it('writes the outro after the ingredient lines kept for their links, as in the source order', () => {
+    const html = [
+      '<p><strong>Ingrédients :</strong></p>',
+      '<ul><li>3 <a href="https://example.test/panais/">panais</a></li></ul>',
+      '<p>Mixez les panais.</p>',
+      '<p>Je les choisis toujours biscornus.</p>',
+    ].join('\n');
+    const result = draft(html, meta({ featuredImage: null }));
+
+    expect(result.article).toMatch(/- 3 \[panais\]\(https:\/\/example\.test\/panais\/\)\n\nJe les choisis toujours biscornus\.\n$/);
+  });
+
+  it('writes the links of the outro through the link resolver, and the check finds them there', () => {
+    const html = [
+      '<p><strong>Ingrédients :</strong></p>',
+      '<ul><li>3 panais</li></ul>',
+      '<p>Mixez les panais.</p>',
+      '<p>Je les sers avec <a href="https://example.test/veloute-tahini/">ce velouté</a>.</p>',
+    ].join('\n');
+    const resolveLink: LinkResolver = (href) => (href === 'https://example.test/veloute-tahini/' ? '../articles/veloute-tahini.md' : null);
+    const result = generateDraft(html, meta({ featuredImage: null }), { conventions, resolveImage: noImage, resolveLink });
+
+    expect(result.gram).not.toContain('Je les sers');
+    expect(result.article).toMatch(/Je les sers avec \[ce velouté\]\(\.\.\/articles\/veloute-tahini\.md\)\.\n$/);
+    expect(result.review.movedToArticle).toContainEqual({ source: 'Je les sers avec ce velouté.', reason: 'editorial text after the last step' });
+    const report = checkFaithfulness(
+      { sourceHtml: html, gramSource: result.gram, articleMarkdown: result.article, review: result.review },
+      { pack: fr, resolveImage: noImage, resolveLink },
+    );
+    expect(report.errors).toEqual([]);
   });
 });
 

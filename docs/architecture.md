@@ -49,8 +49,9 @@ directory, and core messages (notes, reasons, error details) are in English.
   reordering and plural variants, and the content words and stemming used to match aliases.
 - **Vocabulary** (`LanguageVocabulary`): data the core composes into its own patterns, such as
   duration units, range and alternative words, passive-timer, back-reference and rate patterns,
-  and the words that link an ingredient mention to its quantity. Fields name what they mean in
-  the algorithm (`passiveTimer`, `ratePer`), not how they are written.
+  and the words that link an ingredient mention to its quantity, and the line predicates that
+  read the text after the last step (`instruction`, `firstPerson`, `editorialLead`). Fields
+  name what they mean in the algorithm (`passiveTimer`, `ratePer`), not how they are written.
 
 Typography is normalised in one place, `normalizeTypography` (`src/text/typography.ts`):
 no-break and narrow no-break spaces become spaces, `’` becomes `'`. Pack functions apply it to
@@ -79,6 +80,48 @@ keeps its remote URL.
 
 - `extract/segment` splits a post's lines into an intro and ingredient groups (heading,
   ingredient lines, instructions), with diagnostics for posts it cannot read as a recipe.
+  `html/lines` records the kind of the nearest list around each list item (`list`: `ordered`
+  or `unordered`). An ordered list right after an unordered ingredient list, with or without
+  an emphasised method heading between them, ends the ingredient list when no line of its run
+  starts with a quantity, at least one line is an instruction whose first word is followed by
+  its object (`instruction` and `instructionObject`: `Verser dans un moule`), and every line
+  reads as a sentence or every line is an instruction (`Enfourner` alone counts then). A
+  numbered ingredient list, or a run whose signals disagree, stays where it was; when one of its
+  lines still reads as a sentence or an instruction (`Sucre.`, `Beurre fondu`), the list is
+  returned in `listKindAmbiguous` and becomes a `list-kind-ambiguous` diagnostic of the draft,
+  once per list, with the number of its lines kept in the ingredients (nested sub-lists
+  included) and its group (`ordered list of 3 lines after ingredient group 1`). A list whose
+  step-like first item stays in the ingredients while a later part of its run reads as steps
+  is still reported.
+  The steps keep the `list-in-steps` diagnostic.
+- Text after the last step is split off the last group's body into an **outro** when it reads
+  as editorial: a note, a variant, a serving suggestion, an aside. Lines are read from the end,
+  and each one is:
+  - a **step** when it is an item of an ordered list, or asks for an action (an infinitive
+    lead, an imperative, a duration) without any editorial signal;
+  - **editorial** when it opens with an advice or variant lead (`advicePrefix`,
+    `editorialLead`) and the text after that lead neither asks for an action nor states a
+    number, or when, without asking for an action, it carries a first-person marker and no
+    number (a temperature, a duration, a quantity), follows
+    a notes, tips or variants heading (the lead alone, a colon at most after it), or is a
+    whole-line parenthesised aside without a number. In the text after a lead, an infinitive
+    preceded by a short run of adverbs or a negation (`instructionModifier`: `ne pas`, `bien`,
+    `toujours`…) asks for an action too;
+  - **ambiguous** otherwise: an editorial lead followed by an action or a number (a
+    temperature, a duration, a quantity), a first-person marker with an action or a number
+    (under a notes heading too), another editorial signal with an action, neither
+    signal nor action, or only a weak signal, with or without an action: an emphasis the steps
+    above do not carry, or a paragraph after an ordered list of steps. A weak signal alone never
+    moves a line.
+
+  A notes heading moves with the editorial lines after it, but a line after it that asks for an
+  action is ambiguous: a tip line between steps (`Astuce : …`, `Pour une version …`) moves
+  nothing after it. The reading stops at the first step or ambiguous line; an ambiguous one
+  stays in the method and is returned as `trailingAmbiguous`, with its place in the method
+  (`method line 9 of 9`). The first line of the body never moves, so the last group keeps a
+  step. When that line does not read as a step and it is left last, because every line after
+  it moved or because it is the only line of the method, it is reported the same way
+  (`trailing-text-ambiguous`, `method line 1 of 1`: the method is that line alone).
 - `extract/inventory` builds content-free statistics over a WXR document: counts, public slugs
   and public permalinks only.
 - `gram/annotate` marks durations, temperatures and ingredient mentions in the instruction text.
@@ -86,14 +129,16 @@ keeps its remote URL.
   frontmatter, the editorial article in Markdown, and the `ConversionReview` that declares every
   rewrite, interpretation and line moved to the article. Source text is written literally: the
   article escapes Markdown and HTML syntax, and lines holding Gram-reserved characters or links
-  move to the article.
+  move to the article. The outro closes the article, each of its lines declared moved
+  (`editorial text after the last step`); an ambiguous closing line stays a step and becomes a
+  `trailing-text-ambiguous` diagnostic of the draft.
 
 ## Faithfulness check
 
 `checkFaithfulness` (`src/check/faithfulness.ts`) compares a draft with its source post. A
 recipe the official toolchain accepts is not necessarily faithful: the toolchain status and the
 faithfulness errors are reported apart. Every difference the review does not declare is an
-error, under one of 21 codes, checked in this order:
+error, under one of 22 codes, checked in this order:
 
 - **toolchain**: `gram-parse-error`, `gram-not-formatted`, `gram-warning` (unless the review
   accepts its code);
@@ -108,7 +153,9 @@ error, under one of 21 codes, checked in this order:
   after the declared rewrites, in the article, in the frontmatter, or is declared interpreted or
   dropped (`line-missing`, `step-interpreted`, `step-moved-undeclared` for an instruction moved
   to the article without a declaration); Gram text no source line accounts for must be a
-  declared addition (`text-added`);
+  declared addition (`text-added`). Outro lines belong to the article: one kept as a Gram step
+  is `editorial-in-steps`, unless the review declares that reading as an interpretation, and one
+  in the article needs its move declared, like an instruction (`step-moved-undeclared`);
 - **yield**: a heading stating a yield leaves `portions` or `makes` in the frontmatter
   (`yield-missing`);
 - **images and links**: every image is in the article, under its URL or its resolved file
@@ -140,7 +187,9 @@ checked in that one file.
    `unsafeSlugs` and reported as an `unsafe-slug` diagnostic on its WordPress id (an item already
    excluded for an earlier reason keeps that reason). Per-item diagnostics (`ReportDiagnostic`,
    `src/corpus/report.ts`) reach `buildReport` through `Classification.diagnostics`, and through
-   `ReportInput.diagnostics` for those found while generating (step 3).
+   `ReportInput.diagnostics` for those found while generating (step 3), and through the
+   `diagnostics` of each `ReportItemInput` for what its generation found (a kept (manual)
+   item, rechecked from disk, carries none); `buildReport` sorts and counts them in one list.
 2. Plan the media once per kind and acquire them (corpus, then `--media`, then `--download`);
    image URLs resolve to the files actually present.
 3. Generate each item: the Gram draft, its editorial article and review for a recipe
