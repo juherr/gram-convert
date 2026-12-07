@@ -365,6 +365,18 @@ describe('segmentPost on text after the last step', () => {
     expect(post.trailingAmbiguous?.detail).toBe('method line 3 of 3');
   });
 
+  it('keeps the items of an ordered list of steps as steps, whatever they read like', () => {
+    const item = (text: string, list: 'ordered' | 'unordered'): Line => ({ ...line(text, [], true), list });
+    const post = segmentPost(
+      [line('Ingrédients :'), item('3 panais', 'unordered'), item('Mixez les panais.', 'ordered'), item('Je les aime tièdes.', 'ordered')],
+      fr,
+    );
+
+    expect(steps(post)).toEqual(['Mixez les panais.', 'Je les aime tièdes.']);
+    expect(post.outro).toEqual([]);
+    expect(post.trailingAmbiguous).toBeNull();
+  });
+
   it('moves every line from a tips heading on, actions included', () => {
     const post = recipe(line('Mixez les panais.'), line('Astuces :', ['strong']), line('Ajoutez une pincée de sumac au moment de servir.'));
 
