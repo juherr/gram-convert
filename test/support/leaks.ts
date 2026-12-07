@@ -4,6 +4,8 @@
  * input may come from a real export.
  */
 
+import { parseFragment } from 'parse5';
+
 const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.([a-z]{2,})\b/gi;
 /** Retina and size suffixes (`photo@2x.jpg`) look like e-mails. */
 const MEDIA_EXTENSIONS = new Set(['jpg', 'jpeg', 'png', 'gif', 'webp', 'avif', 'svg', 'bmp', 'tif', 'tiff', 'heic']);
@@ -12,6 +14,16 @@ const IPV4 = /(?<![\d.])(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2
 /** Either all eight groups, or a `::` compression: `11:00:00` in a date does not match. */
 const IPV6 =
   /(?<![\w:])(?:(?:[0-9a-f]{1,4}:){7}[0-9a-f]{1,4}|(?:[0-9a-f]{1,4}:){0,6}[0-9a-f]{0,4}::(?:[0-9a-f]{1,4}:){0,6}[0-9a-f]{0,4})(?![\w:])/gi;
+
+/**
+ * Every HTML5 character reference of a text decoded, as a browser would, markup left as text:
+ * the text is read as the content of a `textarea`, which decodes references and parses no tag.
+ */
+export function decodeHtml(text: string): string {
+  const textarea = parseFragment(`<textarea>${text.replace(/<\/textarea/gi, '')}</textarea>`).childNodes[0];
+  const content = textarea && 'childNodes' in textarea ? textarea.childNodes[0] : undefined;
+  return content && 'value' in content ? content.value : '';
+}
 
 export function countEmailLike(text: string): number {
   let count = 0;

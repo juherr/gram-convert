@@ -12,8 +12,7 @@ import { migrate } from '../../../src/cli/migrate.js';
 import type { MigrateOptions } from '../../../src/cli/migrate.js';
 import type { MediaFetcher } from '../../../src/media/acquire.js';
 import { siteConfigFrom } from '../../../src/site/config.js';
-import { decodeHtmlEntities } from '../../../src/wxr/entities.js';
-import { countEmailLike, countIpv4, countIpv6, countPresent } from '../../support/leaks.js';
+import { countEmailLike, countIpv4, countIpv6, countPresent, decodeHtml } from '../../support/leaks.js';
 
 const wxrPath = fileURLToPath(new URL('../../fixtures/wxr/corpus.xml', import.meta.url));
 
@@ -350,7 +349,7 @@ describe('migrate', () => {
     const alt = 'Neuf tuiles pourpres refroidissant sur une grille bancale';
     const xml = (await readFile(wxrPath, 'utf8')).replace(
       alt,
-      'Neuf tuiles par cook&#64;example.test et chef<span>@example.test</span>',
+      'Neuf tuiles par cook&#64;example.test, chef<span>@example.test</span> et sumac&commat;example&period;test',
     );
     expect(xml).not.toContain(alt);
     const leaky = join(root, 'alt-leak.xml');
@@ -360,14 +359,14 @@ describe('migrate', () => {
     const { report } = await migrate(options({ wxrPath: leaky }));
 
     const recipe = report.items.find((i) => i.wpId === 510);
-    expect(recipe?.losses).toContain('2 e-mail addresses redacted');
+    expect(recipe?.losses).toContain('3 e-mail addresses redacted');
     expect(report.items.filter((i) => i.losses.some((l) => l.includes('redacted')))).toHaveLength(1);
-    expect(report.totals['emails:redacted']).toBe((baseline.totals['emails:redacted'] ?? 0) + 2);
+    expect(report.totals['emails:redacted']).toBe((baseline.totals['emails:redacted'] ?? 0) + 3);
     const snap = await snapshot(out);
     const text = (await Promise.all(Object.keys(snap).map((p) => readFile(join(out, p), 'utf8')))).join('\n');
-    expect(text).toContain('Neuf tuiles par [e-mail redacted] et [e-mail redacted]<span></span>');
+    expect(text).toContain('Neuf tuiles par [e-mail redacted], [e-mail redacted]<span></span> et [e-mail redacted]');
     expect(countEmailLike(text)).toBe(0);
-    expect(countEmailLike(decodeHtmlEntities(text))).toBe(0);
+    expect(countEmailLike(decodeHtml(text))).toBe(0);
   });
 
   it('writes no e-mail address, IP address or post password of the export to the corpus', async () => {

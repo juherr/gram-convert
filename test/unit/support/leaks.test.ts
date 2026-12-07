@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { countEmailLike, countIpv4, countIpv6, countPresent } from '../../support/leaks.js';
+import { countEmailLike, countIpv4, countIpv6, countPresent, decodeHtml } from '../../support/leaks.js';
 
 describe('leak detectors', () => {
+  it('decodes every HTML5 reference once, leaving markup as text', () => {
+    expect(decodeHtml('a&commat;b&period;test &#64; &amp;#64; <b>x</b> </textarea>y')).toBe('a@b.test @ &#64; <b>x</b> >y');
+  });
+
   it('counts e-mail-like strings but not retina media names', () => {
     expect(countEmailLike('write to a@b.test or first.last+tag@mail.example.test')).toBe(2);
     expect(countEmailLike('2025/03/photo@2x.jpg and icon@3x.PNG')).toBe(0);
