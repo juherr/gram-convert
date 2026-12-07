@@ -95,9 +95,10 @@ rerun resumes by content hashes (#13).
 - Non-Celsius temperatures: the generator assumes Celsius for a bare degree sign (#19).
 - Typed access to Gram's compiled model instead of casts (`src/check/compiled.ts`), to revisit on
   a Gram upgrade (#20).
-- Faithfulness errors remain on 21 of the 229 recipes of the real export outside the pilots
-  (`group-without-steps` is the most frequent code); they are listed in the migration report.
-- Editorial text after the last step of a recipe lands in the Gram as a step; no rule tells it
-  from a final step, and the check does not flag it.
-- `classifyItems` stops the run on a published item whose slug `safeSlug` refuses (a
-  percent-encoded WordPress slug, for instance) instead of reporting it.
+- Faithfulness errors remain on 6 of the 229 recipes of the real export (2 `group-without-steps`,
+  3 `ingredient-mismatch`, 1 `quantity-contradicts-text`); the migration report lists them with
+  every other point to decide as review items (`reviewItems`). Some are source ambiguities, the
+  rest are tracked in #29, #54, #55, #57 and #58.
+- Editorial text after the last step of a recipe: closing variants, options, asides and link
+  lists now move to the article, and an undecidable closing line is reported
+  (`trailing-text-ambiguous`); detecting the remaining editorial lines is #45.
