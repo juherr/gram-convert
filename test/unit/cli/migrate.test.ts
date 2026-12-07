@@ -10,6 +10,7 @@ import { httpFetcher } from '../../../src/cli/fetch.js';
 import { readState } from '../../../src/cli/fs.js';
 import { migrate } from '../../../src/cli/migrate.js';
 import type { MigrateOptions } from '../../../src/cli/migrate.js';
+import { REVIEW_ITEM_CLARIFY } from '../../../src/corpus/report.js';
 import type { MediaFetcher } from '../../../src/media/acquire.js';
 import { siteConfigFrom } from '../../../src/site/config.js';
 import { countEmailLike, countIpv4, countIpv6, countPresent, decodeHtml } from '../../support/leaks.js';
@@ -378,6 +379,25 @@ describe('migrate', () => {
       const markdown = await readFile(join(out, 'reports/migration.md'), 'utf8');
       expect(markdown).toContain('| 510 | trailing-text-ambiguous | method line 2 of 2 |');
       expect(markdown).not.toContain(CLOSING);
+    });
+
+    it('writes the review items of the run to the JSON report, a manual step blocking first', async () => {
+      const opts = await withTrailingText();
+      await migrate(opts);
+      expect(JSON.parse(await readFile(join(out, 'reports/migration.json'), 'utf8')).reviewItems).toEqual([
+        { wpId: 510, code: 'trailing-text-ambiguous', location: 'method line 2 of 2', clarify: REVIEW_ITEM_CLARIFY['trailing-text-ambiguous'], blocking: false },
+      ]);
+      const gramPath = join(out, 'recipes/tuiles-sumac.gram');
+      await writeFile(gramPath, `${await readFile(gramPath, 'utf8')}\n${NOTE}\n`);
+
+      await migrate(opts);
+
+      const written = JSON.parse(await readFile(join(out, 'reports/migration.json'), 'utf8'));
+      expect(written.reviewItems.map((i: { code: string; blocking: boolean }) => [i.code, i.blocking])).toEqual([
+        ['editorial-in-steps', true],
+      ]);
+      expect(written.reviewItems[0]).toMatchObject({ wpId: 510, location: NOTE, clarify: REVIEW_ITEM_CLARIFY['editorial-in-steps'] });
+      expect(await readFile(join(out, 'reports/migration.md'), 'utf8')).toContain(`| 510 | tuiles-sumac | editorial-in-steps | yes | ${NOTE} |`);
     });
 
     // A corpus written before the outro existed held the note as a Gram step. Its recorded hash

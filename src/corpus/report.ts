@@ -1,8 +1,10 @@
-import type { FaithfulnessError, FaithfulnessReport } from '../check/faithfulness.js';
+import type { FaithfulnessError, FaithfulnessErrorCode, FaithfulnessReport } from '../check/faithfulness.js';
+import type { DraftDiagnostic } from '../gram/generate.js';
 import type { ToolchainResult } from '../gram/toolchain.js';
 import type { AcquiredMedia } from '../media/acquire.js';
 import { localImageRefs } from '../media/resolve.js';
 import type { Classification } from './classify.js';
+import type { AMBIGUOUS_INTERNAL_LINK, LINK_FRAGMENT_DROPPED, UNRESOLVED_INTERNAL_LINK } from './links.js';
 import type { CorpusPlan, ItemStatus, MediaStatus } from './plan.js';
 import type { ItemKind } from './provenance.js';
 
@@ -23,8 +25,65 @@ import type { ItemKind } from './provenance.js';
  */
 export interface ReportDiagnostic {
   wpId: number;
-  code: string;
+  code: ReportDiagnosticCode;
   detail?: string;
+}
+
+/** Every diagnostic code: of the classification, of the links, and of the draft generator. */
+export type ReportDiagnosticCode =
+  | 'unsafe-slug'
+  | typeof UNRESOLVED_INTERNAL_LINK
+  | typeof AMBIGUOUS_INTERNAL_LINK
+  | typeof LINK_FRAGMENT_DROPPED
+  | DraftDiagnostic['code'];
+
+/** What a review item can be about: a faithfulness error (blocking) or a diagnostic (not). */
+export type ReviewItemCode = FaithfulnessErrorCode | ReportDiagnosticCode;
+
+/** What a reviewer must decide, per code; fixed English sentences. */
+export const REVIEW_ITEM_CLARIFY: Readonly<Record<ReviewItemCode, string>> = {
+  'gram-parse-error': 'Fix the Gram syntax so that the official parser reads the recipe.',
+  'gram-not-formatted': 'Apply the official Gram formatting, or say why the layout must differ.',
+  'gram-warning': 'Fix what the Gram warning points at, or accept the warning in the review with a reason.',
+  'ingredient-missing': 'Decide where this source ingredient line goes in the Gram recipe, or declare it dropped.',
+  'ingredient-mismatch': 'Decide which quantity, unit or name is right for this ingredient: the source line or the Gram declaration.',
+  'ingredient-added': 'Decide whether the source names this Gram ingredient; otherwise remove it or declare it as an extra ingredient.',
+  'group-split': 'Decide whether this source ingredient group really spans several Gram sections.',
+  'groups-merged': 'Decide whether these source ingredient groups must stay in separate Gram sections.',
+  'step-moved-undeclared': 'Decide whether this step belongs in the article; if so, declare the move in the review.',
+  'line-missing': 'Decide where this source line goes (Gram recipe or article), or declare it dropped.',
+  'step-interpreted': 'Check that the interpretation the review declares for this source line is in the Gram recipe.',
+  'text-added': 'Decide whether this text, absent from the source, stays; if so, declare it as an addition.',
+  'image-missing': 'Decide whether this source image goes in the article, or declare it dropped.',
+  'yield-missing': 'State the yield of this heading in the Gram frontmatter, or declare the heading dropped.',
+  'link-missing': 'Decide whether this source link goes in the article, or declare it dropped.',
+  'note-not-in-source': 'Decide whether the source states this preparation note; otherwise remove it or declare it.',
+  'alias-unrelated': 'Decide whether this alias names the same ingredient; otherwise fix the mention.',
+  'quantity-contradicts-text': 'Decide which quantity is right: the one in the list or the one the step text states.',
+  'group-without-steps': 'Decide which steps use this ingredient group.',
+  'ingredient-cross-group': "Decide which group's ingredient this step uses: the quantity sits on a mention another group also lists.",
+  'timer-back-reference': 'Decide whether this duration repeats an earlier one and must not add to the total time.',
+  'timer-rate': 'Decide how to write this rate (per unit of mass or length) without timing it as a duration.',
+  'editorial-in-steps': 'Decide whether this editorial text belongs in the article rather than in the steps.',
+  'unsafe-slug': 'Give this excluded item a safe slug if it must be migrated.',
+  'unresolved-internal-link': 'Decide where this internal link must point in the corpus, or keep its URL.',
+  'ambiguous-internal-link': 'Decide which corpus item this internal link points to.',
+  'link-fragment-dropped': 'Decide whether the link may lose its fragment, or where in the recipe it must point.',
+  'trailing-text-ambiguous': 'Decide whether the text after the last step is a step or editorial text.',
+  'list-kind-ambiguous': 'Decide whether this list holds ingredients or steps.',
+};
+
+/**
+ * One thing a reviewer must look at: a faithfulness error (`blocking`) or a diagnostic (not
+ * blocking). `location` is the error's source and detail, or the diagnostic's detail, as the
+ * report already prints them; `clarify` is the code's sentence in `REVIEW_ITEM_CLARIFY`.
+ */
+export interface ReviewItem {
+  wpId: number;
+  code: ReviewItemCode;
+  location: string;
+  clarify: string;
+  blocking: boolean;
 }
 
 /** Per written item: its documents as written or kept on disk, and the checks run on them. */
@@ -85,6 +144,8 @@ export interface MigrationReport {
   /** Sorted by WP id, then code, then detail (none first); counted in `totals['diagnostic:<code>']`. */
   diagnostics: ReportDiagnostic[];
   items: ReportItem[];
+  /** Sorted by WP id, blocking first, then code; errors and diagnostics keep their order within. */
+  reviewItems: ReviewItem[];
   orphaned: { wpId: number; fileSlug: string }[];
   media: {
     copied: number;
@@ -137,7 +198,25 @@ const compareDetails = (a: string | undefined, b: string | undefined): number =>
 const sortDiagnostics = (diagnostics: readonly ReportDiagnostic[]): ReportDiagnostic[] =>
   [...diagnostics].sort((a, b) => a.wpId - b.wpId || compareStrings(a.code, b.code) || compareDetails(a.detail, b.detail));
 
-const redactionLoss =(n: number): string => `${n} e-mail address${n === 1 ? '' : 'es'} redacted`;
+const reviewItem = (wpId: number, code: ReviewItemCode, location: string, blocking: boolean): ReviewItem => ({
+  wpId,
+  code,
+  location,
+  clarify: REVIEW_ITEM_CLARIFY[code],
+  blocking,
+});
+
+/** `source (detail)`, either one alone, or empty. */
+const errorLocation = (e: FaithfulnessError): string =>
+  e.source !== undefined && e.detail !== undefined ? `${e.source} (${e.detail})` : (e.source ?? e.detail ?? '');
+
+const reviewItemsOf = (items: readonly ReportItem[], diagnostics: readonly ReportDiagnostic[]): ReviewItem[] =>
+  [
+    ...items.flatMap((i) => (i.faithfulness?.errors ?? []).map((e) => reviewItem(i.wpId, e.code, errorLocation(e), true))),
+    ...diagnostics.map((d) => reviewItem(d.wpId, d.code, d.detail ?? '', false)),
+  ].sort((a, b) => a.wpId - b.wpId || Number(b.blocking) - Number(a.blocking) || compareStrings(a.code, b.code));
+
+const redactionLoss = (n: number): string => `${n} e-mail address${n === 1 ? '' : 'es'} redacted`;
 
 export function buildReport(input: ReportInput): MigrationReport {
   const checks = new Map(input.items.map((i) => [i.wpId, i]));
@@ -199,6 +278,7 @@ export function buildReport(input: ReportInput): MigrationReport {
     renamed: input.classification.renamed,
     diagnostics,
     items,
+    reviewItems: reviewItemsOf(items, diagnostics),
     orphaned: input.plan.orphaned.map((o) => ({ wpId: o.wpId, fileSlug: o.fileSlug })),
     media: {
       copied: acquired.filter((m) => m.origin === 'local').length,
@@ -273,6 +353,8 @@ export function reportMarkdown(report: MigrationReport): string {
     mediaParts.push(table(['Missing URL', 'Error'], media.missing.map((m) => [m.url, m.error ?? ''])));
   }
   const inError = report.items.filter(isInError);
+  // An item outside the corpus (an unsafe slug) has no file slug: its row shows a dash.
+  const slugs = new Map(report.items.map((i) => [i.wpId, i.fileSlug]));
   const sections = [
     '# Migration report',
     '## Totals',
@@ -311,6 +393,11 @@ export function reportMarkdown(report: MigrationReport): string {
     `Approved comments on written items: ${report.comments}`,
     '## Items in error',
     inError.length === 0 ? 'None.' : inError.map(itemSection).join('\n\n'),
+    '## Review items',
+    tableOrNone(
+      ['WP id', 'File slug', 'Code', 'Blocking', 'Where', 'What to clarify'],
+      report.reviewItems.map((r) => [r.wpId, slugs.get(r.wpId) ?? '-', r.code, r.blocking ? 'yes' : 'no', r.location, r.clarify]),
+    ),
   ];
   return `${sections.join('\n\n')}\n`;
 }
