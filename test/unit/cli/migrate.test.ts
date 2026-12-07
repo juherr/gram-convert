@@ -560,6 +560,26 @@ describe('migrate', () => {
       expect(statusOf(report, 512)).toBe('kept (manual)');
       expect(await readFile(pagePath, 'utf8')).toBe(editedPage);
     });
+
+    it('migrates an export with an empty base site URL, taking the uploads of the channel link', async () => {
+      const wxr = await linkedExport('no-base.xml', [
+        ...LINKS,
+        ['<wp:base_site_url>https://example.test</wp:base_site_url>', '<wp:base_site_url></wp:base_site_url>'],
+      ]);
+      // A config host the uploads do not use: the media pipeline itself still needs a base site
+      // URL for an upload on one of its hosts.
+      const config = siteConfigFrom({ ...CONFIG, siteHosts: ['media.example.test'] });
+
+      const { report } = await migrate(options({ wxrPath: wxr, config }));
+
+      const article = await readFile(join(out, 'articles/marche-panais-givre.md'), 'utf8');
+      expect(article).toContain('[les tuiles](../recipes/tuiles-sumac.gram)');
+      expect(report.diagnostics.map((d) => d.detail)).toEqual([
+        'excluded https://example.test/?p=513',
+        'excluded https://example.test/tahini-fume-notes/',
+        'unknown https://example.test/inconnue/',
+      ]);
+    });
   });
 
   it('writes no e-mail address, IP address or post password of the export to the corpus', async () => {

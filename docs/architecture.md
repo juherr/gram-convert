@@ -152,7 +152,8 @@ checked in that one file.
    document's path relative to the linking `.md` (fragment kept toward a `.md`, dropped toward a
    `.gram`); a link to the blog with no corpus target, including any link with a query string,
    is kept and reported as `unresolved-internal-link` with the reason `excluded` or `unknown`;
-   uploads and other sites are left alone. Blog hosts are those the export names (channel link,
+   uploads (below the site URL, or the channel link when the site URL is invalid) and other
+   sites are left alone. Blog hosts are those the export names (channel link,
    site URL, items' own links), compared without scheme; `www.<host>` resolves only when the
    export names it, and is reported otherwise.
 4. Run the official toolchain and the faithfulness check on each recipe.

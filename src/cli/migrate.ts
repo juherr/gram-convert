@@ -101,7 +101,7 @@ function itemPaths(layout: OutputLayout, kind: ItemKind, fileSlug: string) {
 function linkIndexOf(doc: PublishableDocument, classification: Classification, layout: OutputLayout): LinkIndex {
   const inCorpus = new Set(classification.items.map((c) => c.item.id));
   return linkIndex({
-    siteUrls: [doc.site.link, doc.site.baseSiteUrl],
+    channelLink: doc.site.link,
     baseSiteUrl: doc.site.baseSiteUrl,
     itemUrls: doc.items.map((item) => item.link),
     targets: classification.items.map((c) => {

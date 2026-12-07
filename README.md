@@ -105,7 +105,9 @@ compared without their scheme, trailing slash or percent-encoding, on the hosts 
 names (its channel link, its site URL and the items' own links). A fragment is kept toward a
 `.md` and dropped toward a `.gram`. A link to the blog that matches no corpus item (a draft, an
 excluded item, an unknown path, a query string) is left as it is and reported; uploads are left
-to the media pipeline, and links to other sites are untouched.
+to the media pipeline, and links to other sites are untouched. Uploads are those below the
+export's site URL, or below its channel link when the site URL is empty or invalid; with
+neither, a link to an upload is reported as `unknown`.
 
 ### Migration report
 

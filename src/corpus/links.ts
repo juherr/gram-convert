@@ -25,9 +25,12 @@ export interface LinkTarget {
 }
 
 export interface LinkIndexInput {
-  /** The site URLs of the export: its channel link and its base site URL. */
-  siteUrls: readonly string[];
-  /** The base site URL, which locates `wp-content/uploads/`. */
+  /** The channel link of the export: the site's own URL. */
+  channelLink: string;
+  /**
+   * The base site URL, which locates `wp-content/uploads/`; the channel link stands for it when
+   * it is empty or invalid.
+   */
   baseSiteUrl: string;
   /** The own `<link>` of every item of the export, whatever its type or status. */
   itemUrls: readonly string[];
@@ -67,7 +70,7 @@ const parse = (raw: string): URL | null => {
 export function linkIndex(input: LinkIndexInput): LinkIndex {
   // `URL` already lowercases the host.
   const hosts = new Set<string>();
-  for (const raw of [...input.siteUrls, ...input.itemUrls, ...input.targets.map((t) => t.url), ...input.excludedUrls]) {
+  for (const raw of [input.channelLink, input.baseSiteUrl, ...input.itemUrls, ...input.targets.map((t) => t.url), ...input.excludedUrls]) {
     const url = parse(raw);
     if (url !== null) hosts.add(url.host);
   }
@@ -91,7 +94,10 @@ export function linkIndex(input: LinkIndexInput): LinkIndex {
       return null;
     }
   };
-  const uploads = uploadsPrefix(input.baseSiteUrl);
+  // The uploads sit below the base site URL, or below the channel link when the export gives no
+  // valid base; with neither, no link is taken for an upload (each is reported as unknown).
+  const site = parse(input.baseSiteUrl) ?? parse(input.channelLink);
+  const uploads = site === null ? null : uploadsPrefix(site.href);
 
   // Sorted by path first, so that two targets sharing a key (which the url map never holds)
   // still resolve the same way whatever their order.
@@ -114,7 +120,7 @@ export function linkIndex(input: LinkIndexInput): LinkIndex {
       // a target may be resolved on.
       const unnamedAlias = !hosts.has(url.host) && url.host.startsWith('www.') && hosts.has(url.host.slice(4));
       if (!hosts.has(url.host) && !unnamedAlias) return { kind: 'external' };
-      if (url.pathname.startsWith(uploads)) return { kind: 'media' };
+      if (uploads !== null && url.pathname.startsWith(uploads)) return { kind: 'media' };
       const key = keyOf(url);
       if (key === null || unnamedAlias) return { kind: 'unresolved', reason: 'unknown' };
       // A query string is never resolved: no link carries one, and resolving `?p=<id>` would

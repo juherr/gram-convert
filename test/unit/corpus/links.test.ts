@@ -14,7 +14,7 @@ const TARGETS = [
 ];
 
 const INPUT: LinkIndexInput = {
-  siteUrls: [SITE, SITE],
+  channelLink: SITE,
   baseSiteUrl: SITE,
   itemUrls: [...TARGETS.map((t) => t.url), `${SITE}/?p=20`, `${SITE}/tahini-prive/`, `${SITE}/tarte-sumac/photo-tarte/`],
   targets: TARGETS,
@@ -76,8 +76,22 @@ describe('linkIndex.resolve', () => {
   });
 
   it('follows the uploads of a WordPress installed in a subdirectory', () => {
-    const sub = linkIndex({ ...INPUT, baseSiteUrl: `${SITE}/site`, siteUrls: [`${SITE}/site`] });
+    const sub = linkIndex({ ...INPUT, baseSiteUrl: `${SITE}/site`, channelLink: `${SITE}/site` });
     expect(sub.resolve(`${SITE}/site/wp-content/uploads/2021/03/tarte.jpg`)).toEqual({ kind: 'media' });
+  });
+
+  it('takes the uploads of the channel link when the base site URL is empty or invalid', () => {
+    for (const baseSiteUrl of ['', 'pas une url']) {
+      const noBase = linkIndex({ ...INPUT, baseSiteUrl });
+      expect(noBase.resolve(`${SITE}/wp-content/uploads/2021/03/tarte.jpg`)).toEqual({ kind: 'media' });
+      expect(noBase.resolve(`${SITE}/tarte-sumac/`)).toMatchObject({ kind: 'resolved', path: 'recipes/tarte-sumac.gram' });
+    }
+  });
+
+  it('reports the uploads as unknown links when neither the base site URL nor the channel link is a URL', () => {
+    const noSite = linkIndex({ ...INPUT, baseSiteUrl: '', channelLink: '' });
+    expect(noSite.resolve(`${SITE}/wp-content/uploads/2021/03/tarte.jpg`)).toEqual({ kind: 'unresolved', reason: 'unknown' });
+    expect(noSite.resolve(`${SITE}/tarte-sumac/`)).toMatchObject({ kind: 'resolved', path: 'recipes/tarte-sumac.gram' });
   });
 
   it('leaves external links and other schemes alone', () => {
@@ -97,7 +111,7 @@ describe('linkIndex.resolve', () => {
   });
 
   it('takes the blog hosts from the channel link and the base site URL too', () => {
-    const channelOnly = linkIndex({ ...INPUT, siteUrls: ['https://canal.example.test', SITE], itemUrls: [] });
+    const channelOnly = linkIndex({ ...INPUT, channelLink: 'https://canal.example.test', itemUrls: [] });
     expect(channelOnly.resolve('https://canal.example.test/inconnue/')).toEqual({ kind: 'unresolved', reason: 'unknown' });
   });
 
