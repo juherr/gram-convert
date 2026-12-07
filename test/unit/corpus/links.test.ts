@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import { linkIndex, linkResolverFor, unresolvedLinkDiagnostics } from '../../../src/corpus/links.js';
 import type { LinkIndexInput } from '../../../src/corpus/links.js';
+import { markdownLine, relativeReference } from '../../../src/gram/generate.js';
+import type { Line } from '../../../src/html/lines.js';
 
 const SITE = 'https://blog.example.test';
 
@@ -237,5 +239,61 @@ describe('unresolvedLinkDiagnostics', () => {
       { wpId: 12, code: 'unresolved-internal-link', detail: 'unknown /inconnue/' },
       { wpId: 12, code: 'unresolved-internal-link', detail: 'unknown photo/' },
     ]);
+  });
+});
+
+describe('hostile link targets', () => {
+  const line = (href: string): Line => ({ text: 'lien', marks: [], links: [{ href, text: 'lien' }], images: [], paragraph: 0, listItem: false });
+  const post = `${SITE}/marche-hiver/`;
+  // The URL parser drops every ASCII tab and newline and trims C0 controls and spaces before
+  // reading the scheme: each of these is a `javascript:`, `data:` or `vbscript:` URL to it.
+  const SCHEME_CONFUSED = [
+    'java\tscript:alert(1)',
+    'jav\nascript:alert(1)',
+    'java\r\nscript:alert(1)',
+    '\njavascript:alert(1)',
+    ' javascript:alert(1)',
+    '\u0001javascript:alert(1)',
+    'javascript\t:alert(1)',
+    'da\tta:text/html,<b>x</b>',
+    'vb\nscript:msgbox(1)',
+  ];
+
+  it('never classifies a scheme the URL parser would read as a relative reference', () => {
+    for (const href of SCHEME_CONFUSED) expect(relativeReference(href), JSON.stringify(href)).toBeNull();
+  });
+
+  it('never resolves, reports or rewrites a scheme-confused href, and never throws', () => {
+    const resolve = linkResolverFor(index, 'articles/marche-hiver.md', post);
+    for (const href of SCHEME_CONFUSED) {
+      expect(index.absolute(href, post), JSON.stringify(href)).toBeNull();
+      expect(index.resolve(href, post), JSON.stringify(href)).toEqual({ kind: 'external' });
+      expect(resolve(href), JSON.stringify(href)).toBeNull();
+    }
+    expect(unresolvedLinkDiagnostics(13, SCHEME_CONFUSED, index, post)).toEqual([]);
+  });
+
+  it('writes no javascript:, data: or vbscript: target into Markdown', () => {
+    const resolve = linkResolverFor(index, 'articles/marche-hiver.md', post);
+    for (const href of SCHEME_CONFUSED) {
+      const md = markdownLine(line(href), () => null, resolve);
+      expect(md, JSON.stringify(href)).toBe('lien');
+    }
+  });
+
+  it('percent-encodes a fragment so it cannot end the Markdown link target', () => {
+    const resolve = linkResolverFor(index, 'recipes/tarte-sumac.md', `${SITE}/tarte-sumac/`);
+    expect(resolve(`${SITE}/marche-hiver/#x)(y`)).toBe('../articles/marche-hiver.md#x%29%28y');
+    expect(resolve('/marche-hiver/#a[b]<c>\'d"e f')).toBe('../articles/marche-hiver.md#a%5Bb%5D%3Cc%3E%27d%22e%20f');
+    expect(resolve('/marche-hiver/#etape-2:a/b?c=d&e')).toBe('../articles/marche-hiver.md#etape-2:a/b?c=d&e');
+    expect(resolve('/marche-hiver/#%C3%A9tal')).toBe('../articles/marche-hiver.md#%C3%A9tal');
+    expect(markdownLine(line('/marche-hiver/#x)(javascript:alert(1)'), () => null, resolve)).toBe(
+      '[lien](../articles/marche-hiver.md#x%29%28javascript:alert%281%29)',
+    );
+  });
+
+  it('percent-encodes a path segment a Markdown link target could not hold', () => {
+    const odd = linkIndex({ ...INPUT, targets: [{ url: `${SITE}/tarte-sumac/`, path: "mes (recettes)/[l'été]*!.md" }] });
+    expect(linkResolverFor(odd, 'articles/x.md')(`${SITE}/tarte-sumac/#a`)).toBe('../mes%20%28recettes%29/%5Bl%27%C3%A9t%C3%A9%5D%2A%21.md#a');
   });
 });

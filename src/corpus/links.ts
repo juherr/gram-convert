@@ -136,8 +136,8 @@ export function linkIndex(input: LinkIndexInput): LinkIndex {
     const base = (documentUrl === undefined ? null : parse(documentUrl)) ?? siteUrl;
     if (base === null) return null;
     try {
-      // The scheme comes from the base: always http(s).
-      return new URL(relative, base).href;
+      // The scheme comes from the base, unless the reference carries one the URL parser reads.
+      return parse(new URL(relative, base).href)?.href ?? null;
     } catch {
       return null;
     }
@@ -147,8 +147,8 @@ export function linkIndex(input: LinkIndexInput): LinkIndex {
     absolute,
     resolve(href, documentUrl) {
       const target = absolute(href, documentUrl);
-      if (target === null) return relativeReference(href) === null ? { kind: 'external' } : { kind: 'unresolved', reason: 'unknown' };
-      const url = parse(target)!;
+      const url = target === null ? null : parse(target);
+      if (url === null) return relativeReference(href) === null ? { kind: 'external' } : { kind: 'unresolved', reason: 'unknown' };
       // `www.<blog host>` when the source data never names it: surely the blog, but not a host
       // a target may be resolved on.
       const unnamedAlias = !hosts.has(url.host) && url.host.startsWith('www.') && hosts.has(url.host.slice(4));
@@ -188,11 +188,24 @@ export function linkResolverFor(index: LinkIndex, document: string, documentUrl?
     const relative = posix
       .relative(dir, resolution.path)
       .split('/')
-      .map((segment) => (segment === '..' ? segment : encodeURIComponent(segment)))
+      .map((segment) => (segment === '..' ? segment : encodeSegment(segment)))
       .join('/');
-    return resolution.path.endsWith('.md') ? `${relative}${resolution.fragment}` : relative;
+    return resolution.path.endsWith('.md') ? `${relative}${encodeFragment(resolution.fragment)}` : relative;
   };
 }
+
+const percent = (c: string): string => `%${c.charCodeAt(0).toString(16).toUpperCase()}`;
+/** A path segment percent-encoded, `!'()*` included, which `encodeURIComponent` leaves as is. */
+const encodeSegment = (segment: string): string => encodeURIComponent(segment).replace(/[!'()*]/g, percent);
+/**
+ * A fragment (`#` then its text) percent-encoded outside the RFC 3986 fragment characters, and
+ * always for `'`, `(` and `)`, so it cannot end a Markdown link target or start a title; a valid
+ * `%XX` is kept, any other `%` encoded.
+ */
+const encodeFragment = (fragment: string): string =>
+  fragment === ''
+    ? ''
+    : `#${fragment.slice(1).replace(/%(?![0-9A-Fa-f]{2})|[^A-Za-z0-9\-._~!$&*+,;=@:/?%]/gu, (c) => (c === '%' ? '%25' : /[\0-\x7f]/.test(c) ? percent(c) : encodeURIComponent(c)))}`;
 
 /**
  * One `unresolved-internal-link` diagnostic per distinct unresolved href of an item, in the

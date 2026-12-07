@@ -58,10 +58,14 @@ export type LinkResolver = (href: string) => string | null;
 /**
  * The target as written when it is a relative reference (`/x/`, `../x/`, `x/`, `//host/x`): no
  * scheme, neither empty nor a bare fragment; null otherwise.
+ *
+ * The scheme is looked for as the URL parser reads it, after dropping every ASCII tab and newline
+ * and trimming C0 controls and spaces: `java\tscript:` is a `javascript:` URL, never relative.
  */
 export function relativeReference(raw: string | null): string | null {
   const href = raw?.trim() ?? '';
-  return href !== '' && !href.startsWith('#') && !/^[a-z][a-z0-9+.-]*:/i.test(href) ? href : null;
+  const parsed = href.replace(/[\t\n\r]/g, '').replace(/^[\u0000-\u0020]+|[\u0000-\u0020]+$/g, '');
+  return parsed !== '' && !parsed.startsWith('#') && !/^[a-z][a-z0-9+.-]*:/i.test(parsed) ? href : null;
 }
 
 /** How a draft was produced, as recorded in its review. */
@@ -78,6 +82,16 @@ const escapeHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;')
 const literal = (s: string) => escapeHtml(s).replace(/[\\[\]()*_`!]/g, '\\$&');
 /** Only absolute http(s) URLs survive; `javascript:`, `data:` and the like are dropped. */
 const safeUrl = (u: string | null): string | null => (u && /^https?:\/\/[^\s()<>]+$/i.test(u.trim()) ? u.trim() : null);
+/**
+ * A corpus path as a link resolver writes it: relative, percent-encoded segments with no scheme,
+ * parenthesis, bracket, angle bracket, quote or whitespace, then an optional fragment of the same
+ * alphabet (`:`, `/` and `?` allowed there).
+ */
+const CORPUS_PATH =
+  /^(?:[A-Za-z0-9\-._~!$&*+,;=@]|%[0-9A-Fa-f]{2})+(?:\/(?:[A-Za-z0-9\-._~!$&*+,;=@]|%[0-9A-Fa-f]{2})+)*(?:#(?:[A-Za-z0-9\-._~!$&*+,;=@:/?]|%[0-9A-Fa-f]{2})*)?$/;
+/** What a link resolver returns, written only as an http(s) URL `safeUrl` accepts or a corpus path. */
+const safeTarget = (written: string | null): string | null =>
+  written === null ? null : /^https?:/i.test(written) ? safeUrl(written) : CORPUS_PATH.test(written) ? written : null;
 
 /**
  * The href written for a link target of the source, or null to write no link: an http(s) URL
@@ -88,12 +102,17 @@ function linkTarget(raw: string | null, resolveLink: LinkResolver, resolveImage:
   const relative = relativeReference(raw);
   if (relative !== null) {
     const written = resolveLink(relative);
-    if (written === null || !/^https?:/i.test(written)) return written;
+    if (written === null) return null;
+    if (!/^https?:/i.test(written)) return safeTarget(written);
     const remote = safeUrl(written);
     return remote === null ? null : (resolveImage(remote) ?? remote);
   }
   const remote = safeUrl(raw);
-  return remote === null ? null : (resolveImage(remote) ?? resolveLink(remote) ?? remote);
+  if (remote === null) return null;
+  const image = resolveImage(remote);
+  if (image !== null) return image;
+  const written = resolveLink(remote);
+  return written === null ? remote : safeTarget(written);
 }
 
 /**
