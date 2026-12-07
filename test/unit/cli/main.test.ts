@@ -156,6 +156,50 @@ describe('main: migrate', () => {
     expect(stderr).toBe('');
     expect(stdout).toContain('faithfulness:failed: 1\n');
   });
+
+  it('excludes items whose slug is unsafe as a file name, writes the others and nothing outside the output, with exit code 0', async () => {
+    const slugs: [string, string][] = [
+      ['tuiles-sumac', '../../evasion-sumac'],
+      ['marche-panais-givre', '/tmp/evasion-panais'],
+      ['atelier-yuzu', '..'],
+    ];
+    let xml = await readFile(wxrPath, 'utf8');
+    for (const [safe, unsafe] of slugs) {
+      const from = `<wp:post_name><![CDATA[${safe}]]></wp:post_name>`;
+      expect(xml).toContain(from);
+      xml = xml.replace(from, `<wp:post_name><![CDATA[${unsafe}]]></wp:post_name>`);
+    }
+    const unsafeWxr = join(root, 'evasion-sumac.xml');
+    await writeFile(unsafeWxr, xml);
+    const nestedOut = join(root, 'atelier', 'yuzu', 'corpus');
+
+    // An excluded item named by --regenerate is ignored like an unknown one.
+    expect(await run('migrate', unsafeWxr, '--out', nestedOut, '--regenerate', '510')).toBe(0);
+    expect(stderr).toBe('');
+    expect(stdout).toContain('diagnostic:unsafe-slug: 3\n');
+
+    const outside = Object.keys(await snapshot(root)).filter((p) => p !== 'evasion-sumac.xml' && !p.startsWith('atelier/yuzu/corpus/'));
+    expect(outside).toEqual([]);
+    const written = Object.keys(await snapshot(nestedOut));
+    expect(written).toContain('recipes/chutney-yuzu-fenugrec.gram');
+    expect(written).toContain('recipes/chutney-yuzu-fenugrec-518.gram');
+    expect(written.filter((p) => /evasion|tuiles-sumac\.|marche-panais|atelier-yuzu/.test(p))).toEqual([]);
+
+    const report = JSON.parse(await readFile(join(nestedOut, 'reports', 'migration.json'), 'utf8'));
+    expect(report.excluded.unsafeSlugs).toBe(3);
+    expect(report.diagnostics).toEqual([
+      { wpId: 510, code: 'unsafe-slug' },
+      { wpId: 511, code: 'unsafe-slug' },
+      { wpId: 512, code: 'unsafe-slug' },
+    ]);
+    expect(report.items.map((i: { wpId: number }) => i.wpId)).toEqual([516, 517, 518]);
+    const manifest = await readFile(join(nestedOut, 'manifest.json'), 'utf8');
+    const urlMap = await readFile(join(nestedOut, 'url-map.json'), 'utf8');
+    for (const text of [manifest, urlMap, await readFile(join(nestedOut, 'reports', 'migration.md'), 'utf8')]) {
+      expect(text).not.toContain('evasion');
+    }
+    expect(await readFile(join(nestedOut, 'reports', 'migration.md'), 'utf8')).toContain('| unsafe-slug | 3 |');
+  });
 });
 
 describe('main: usage errors exit with code 2', () => {
@@ -191,6 +235,20 @@ describe('main: input errors exit with code 1', () => {
     await expectFailure(await run('migrate', missing, '--out', out), missing);
     reset();
     await expectFailure(await run('inventory', missing), missing);
+  });
+
+  it('on an export that is not a WXR', async () => {
+    const notWxr = join(root, 'panais-sans-canal.xml');
+    await writeFile(notWxr, '<rss><channel></channel></rss>');
+    await expectFailure(await run('migrate', notWxr, '--out', out), 'not a WXR export');
+    await expect(stat(out)).rejects.toThrow();
+  });
+
+  it('on an export that declares a DOCTYPE', async () => {
+    const dtd = join(root, 'sumac-dtd.xml');
+    await writeFile(dtd, '<?xml version="1.0"?><!DOCTYPE rss [<!ENTITY yuzu "zeste">]><rss><channel></channel></rss>');
+    await expectFailure(await run('migrate', dtd, '--out', out), 'DOCTYPE');
+    await expect(stat(out)).rejects.toThrow();
   });
 
   it('on a config file that does not parse as JSON', async () => {

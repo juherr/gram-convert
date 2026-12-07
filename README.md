@@ -55,8 +55,8 @@ npm run wp2gram -- migrate <export.xml> --out <dir> [--config <file>] [--media <
   - `--dry-run`: print the status and path of each item and the totals; nothing is written.
   - `--regenerate <id|slug>` (repeatable): rewrite an item even if its files were edited by hand.
 
-Exit codes: `0` when the run completes, even with faithfulness errors (they are in the report);
-`1` on an unreadable export, an invalid config or manifest, or a failed write; `2` on invalid
+Exit codes: `0` when the run completes, even with faithfulness errors or excluded items (they are
+in the report); `1` on an unreadable export, an invalid config or manifest, or a failed write; `2` on invalid
 usage.
 
 ### Config file
@@ -92,8 +92,25 @@ export.
 ```
 
 Only published content reaches the corpus; drafts, private and password-protected posts are
-counted in the report, nothing more. A rerun keeps any item whose files were edited by hand
-(`kept (manual)`) and never overwrites a file it did not write (`kept (unrecorded)`).
+counted in the report, nothing more. A published item whose slug is not safe as a file name
+(anything but lowercase ASCII letters and digits separated by single hyphens) is left out too:
+it is counted under `unsafeSlugs` and gets an `unsafe-slug` diagnostic, and the run carries on.
+A rerun keeps any item whose files were edited by hand (`kept (manual)`) and never overwrites a
+file it did not write (`kept (unrecorded)`).
+
+### Migration report
+
+`reports/migration.json` holds the totals, the excluded counts by reason, the renamed and
+orphaned items, one entry per written item, the media and the dropped meta keys;
+`reports/migration.md` renders the same content. Facts about an item that are neither
+faithfulness errors nor losses are **diagnostics**: `{ "wpId": 123, "code": "unsafe-slug" }`,
+with an optional `detail` that never holds private data. They are listed in `diagnostics`,
+sorted by WordPress id, then code, then detail, counted in `totals` as `diagnostic:<code>`, and
+rendered in the Diagnostics section of the Markdown report.
+
+| Code | Meaning |
+|---|---|
+| `unsafe-slug` | a published item left out because its slug is not safe as a file name; the slug is not repeated |
 
 ## Documentation
 

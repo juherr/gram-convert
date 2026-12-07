@@ -35,7 +35,7 @@ describe('classifyItems', () => {
 
   it('counts what it leaves out, and nothing excluded reaches the items', () => {
     const result = classifyItems(doc, conventions);
-    expect(result.excluded).toEqual({ drafts: 1, private: 1, protected: 1, excludedSlugs: 1, other: 1 });
+    expect(result.excluded).toEqual({ drafts: 1, private: 1, protected: 1, excludedSlugs: 1, unsafeSlugs: 0, other: 1 });
     const ids = result.items.map((c) => c.item.id);
     for (const excludedId of [513, 514, 515, 516, 519]) expect(ids).not.toContain(excludedId);
   });
@@ -81,11 +81,27 @@ describe('classifyItems', () => {
     const draftPage = variant(512, { id: 533, status: 'draft' });
     const scheduled = variant(511, { id: 534, status: 'future' });
     const result = classifyItems({ ...doc, items: [...doc.items, draftPage, scheduled] }, conventions);
-    expect(result.excluded).toEqual({ drafts: 2, private: 1, protected: 1, excludedSlugs: 1, other: 2 });
+    expect(result.excluded).toEqual({ drafts: 2, private: 1, protected: 1, excludedSlugs: 1, unsafeSlugs: 0, other: 2 });
   });
 
-  it('refuses a published item whose slug is not safe as a file name', () => {
-    const unsafe = variant(511, { id: 535, slug: '../hors-champ' });
-    expect(() => classifyItems({ ...doc, items: [...doc.items, unsafe] }, conventions)).toThrow(/535/);
+  it('excludes a published item whose slug is not safe as a file name, with a diagnostic, and keeps the others', () => {
+    const traversal = variant(511, { id: 536, slug: '../hors-champ' });
+    const nested = variant(512, { id: 535, slug: 'atelier/yuzu' });
+    const result = classifyItems({ ...doc, items: [...doc.items, traversal, nested] }, conventions);
+    expect(result.excluded).toEqual({ drafts: 1, private: 1, protected: 1, excludedSlugs: 1, unsafeSlugs: 2, other: 1 });
+    expect(result.items.map((c) => c.item.id)).toEqual([510, 511, 512, 517, 518]);
+    // In export order; the report sorts them.
+    expect(result.diagnostics).toEqual([
+      { wpId: 536, code: 'unsafe-slug' },
+      { wpId: 535, code: 'unsafe-slug' },
+    ]);
+  });
+
+  it('keeps the earlier exclusion reason of an item whose slug is also unsafe', () => {
+    const draft = variant(511, { id: 537, status: 'draft', slug: '../brouillon' });
+    const scheduled = variant(511, { id: 538, status: 'future', slug: '/panais' });
+    const result = classifyItems({ ...doc, items: [...doc.items, draft, scheduled] }, conventions);
+    expect(result.excluded).toEqual({ drafts: 2, private: 1, protected: 1, excludedSlugs: 1, unsafeSlugs: 0, other: 2 });
+    expect(result.diagnostics).toEqual([]);
   });
 });

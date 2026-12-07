@@ -158,6 +158,36 @@ describe('buildReport', () => {
       ['orphaned', 0],
       ['emails:redacted', 0],
     ]);
+    expect(report.diagnostics).toEqual([]);
+  });
+
+  it('lists the diagnostics sorted by WP id, code and detail, and totals them per code after the other totals', () => {
+    const report = buildReport(
+      input({
+        classification: {
+          ...classification,
+          diagnostics: [
+            { wpId: 902, code: 'unsafe-slug' },
+            { wpId: 901, code: 'zeste-perdu', detail: 'b' },
+            { wpId: 901, code: 'zeste-perdu', detail: 'a' },
+            { wpId: 901, code: 'unsafe-slug' },
+            { wpId: 901, code: 'zeste-perdu' },
+          ],
+        },
+      }),
+    );
+    expect(report.diagnostics).toEqual([
+      { wpId: 901, code: 'unsafe-slug' },
+      { wpId: 901, code: 'zeste-perdu' },
+      { wpId: 901, code: 'zeste-perdu', detail: 'a' },
+      { wpId: 901, code: 'zeste-perdu', detail: 'b' },
+      { wpId: 902, code: 'unsafe-slug' },
+    ]);
+    expect(Object.entries(report.totals).slice(-3)).toEqual([
+      ['emails:redacted', 0],
+      ['diagnostic:unsafe-slug', 2],
+      ['diagnostic:zeste-perdu', 3],
+    ]);
   });
 
   it('reports e-mail redactions as a loss on the item and as a total, never the address', () => {
@@ -261,7 +291,7 @@ describe('buildReport', () => {
         }),
       }),
     );
-    expect(report.excluded).toEqual({ drafts: 1, private: 1, protected: 1, excludedSlugs: 1, other: 1 });
+    expect(report.excluded).toEqual({ drafts: 1, private: 1, protected: 1, excludedSlugs: 1, unsafeSlugs: 0, other: 1 });
     expect(report.renamed).toEqual([{ wpId: 518, fileSlug: 'chutney-yuzu-fenugrec-518' }]);
     expect(report.orphaned).toEqual([{ wpId: 777, fileSlug: 'panais-oublie' }]);
     expect(report.media.orphaned).toEqual(['articles/images/panais-oublie.jpg']);
@@ -344,7 +374,12 @@ describe('reportMarkdown', () => {
 | private | 1 |
 | protected | 1 |
 | excludedSlugs | 1 |
+| unsafeSlugs | 0 |
 | other | 1 |
+
+## Diagnostics
+
+None.
 
 ## Items
 
@@ -436,5 +471,29 @@ Approved comments on written items: 2
     expect(markdown).toContain('| text-added | sumac \\| yuzu tahini |  |');
     expect(markdown).toContain('## Orphaned\n\nNone.\n');
     expect(markdown).not.toContain('Missing URL');
+  });
+
+  it('counts the diagnostics per code, then lists them per item with their detail', () => {
+    const diagnostics = [
+      { wpId: 902, code: 'unsafe-slug' },
+      { wpId: 901, code: 'zeste-perdu', detail: 'sumac | yuzu' },
+      { wpId: 901, code: 'unsafe-slug' },
+    ];
+    const markdown = reportMarkdown(buildReport(input({ classification: { ...classification, diagnostics } })));
+    expect(markdown).toContain(`## Diagnostics
+
+| Code | Count |
+|---|---|
+| unsafe-slug | 2 |
+| zeste-perdu | 1 |
+
+| WP id | Code | Detail |
+|---|---|---|
+| 901 | unsafe-slug |  |
+| 901 | zeste-perdu | sumac \\| yuzu |
+| 902 | unsafe-slug |  |
+
+## Items
+`);
   });
 });

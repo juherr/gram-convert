@@ -147,7 +147,7 @@ describe('migrate', () => {
       expect(content).toBe(`${JSON.stringify(JSON.parse(content), null, 2)}\n`);
     }
     const reportJson = JSON.parse(await readFile(join(out, 'reports/migration.json'), 'utf8'));
-    expect(reportJson.excluded).toEqual({ drafts: 1, private: 1, protected: 1, excludedSlugs: 1, other: 1 });
+    expect(reportJson.excluded).toEqual({ drafts: 1, private: 1, protected: 1, excludedSlugs: 1, unsafeSlugs: 0, other: 1 });
   });
 
   it('leaves every file unchanged, byte for byte, on a second run', async () => {
@@ -332,7 +332,9 @@ describe('migrate', () => {
     expect(gram).toContain('https://example.test/wp-content/uploads/2024/02/tuiles-sumac-grille.jpg');
   });
 
-  it('lets an unsafe corpus slug error propagate before anything is written', async () => {
+  it('reports an item whose slug became unsafe as excluded and orphaned on a rerun, leaving its files', async () => {
+    await migrate(options());
+    const before = await snapshot(out);
     const xml = (await readFile(wxrPath, 'utf8')).replace(
       '<wp:post_name><![CDATA[tuiles-sumac]]></wp:post_name>',
       '<wp:post_name><![CDATA[tuiles-%c3%a9-sumac]]></wp:post_name>',
@@ -341,8 +343,15 @@ describe('migrate', () => {
     const unsafe = join(root, 'unsafe.xml');
     await writeFile(unsafe, xml);
 
-    await expect(migrate(options({ wxrPath: unsafe }))).rejects.toThrow(/510/);
-    await expect(stat(out)).rejects.toThrow();
+    const { report } = await migrate(options({ wxrPath: unsafe }));
+
+    expect(report.excluded.unsafeSlugs).toBe(1);
+    expect(report.diagnostics).toEqual([{ wpId: 510, code: 'unsafe-slug' }]);
+    expect(report.items.map((i) => i.wpId)).not.toContain(510);
+    expect(report.orphaned).toEqual([{ wpId: 510, fileSlug: 'tuiles-sumac' }]);
+    const after = await snapshot(out);
+    expect(after['recipes/tuiles-sumac.gram']).toBe(before['recipes/tuiles-sumac.gram']);
+    expect(Object.keys(after).filter((p) => p.includes('%'))).toEqual([]);
   });
 
   it("reports the addresses redacted from a featured image's alt text on the item, writing none", async () => {
