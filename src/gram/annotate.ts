@@ -8,6 +8,7 @@ import { cleanRegistryName } from '@gram-lang/kitchen';
 import type { LanguagePack, LanguageVocabulary } from '../language/types.js';
 import { withinOneEdit } from '../text/edit-distance.js';
 import { normalizeTypography } from '../text/typography.js';
+import { contradictingQuantity, listAmount } from './contradiction.js';
 
 export interface Rewrite {
   from: string;
@@ -235,10 +236,12 @@ export interface IngredientSpec {
   note: string | null;
   /** Declared with Gram's optional marker `@?`. */
   optional?: boolean;
+  /** Written as a reference `@&` to the ingredient defined by an earlier mention. */
+  reference?: boolean;
 }
 
-/** The start of an ingredient's markup: `@` or, when optional, `@?`. */
-export const ingredientSigil = (spec: IngredientSpec): '@' | '@?' => (spec.optional ? '@?' : '@');
+/** The start of an ingredient's markup: `@`, `@?` when optional, `@&` for a reference. */
+export const ingredientSigil = (spec: IngredientSpec): '@' | '@?' | '@&' => (spec.reference ? '@&' : spec.optional ? '@?' : '@');
 
 /**
  * Characters Gram 1.6.2 never keeps in an ingredient name or alias written `@name{...}`, read
@@ -439,14 +442,16 @@ type StatedQuantity = { amount: string | null; unit: string | null };
 
 /**
  * Annotates the first mention of an ingredient across `lines`. Returns the index of the
- * annotated line, or -1 when the text never names it (the ingredient then needs a human
- * decision). By default the longest phrase the text uses wins; with `readingOrder`, list lines
+ * annotated line and the offset of the markup in it, or -1 for both when the text never names
+ * it (the ingredient then needs a human decision). By default the longest phrase the text uses wins; with `readingOrder`, list lines
  * sharing an id take their mentions as the gate pairs them: the earliest mention of any phrase
  * whose text states the line's quantity (`stated`, by default the spec's), else the earliest
  * whose text states no quantity of `claims` (the later list lines sharing the id), else the
- * earliest. Either way a mention in parentheses is taken only when no phrase of the name is
- * written outside one. `others` holds the names of the recipe's other list lines, which keep a
- * shared head noun from anchoring this one.
+ * earliest; with `onlyStated` too, only a mention whose text states `stated` is taken. Either
+ * way a mention in parentheses is taken only when no phrase of the name is
+ * written outside one, and a mention whose text contradicts the spec's quantity (the gate's
+ * `contradictingQuantity`) only when every mention does. `others` holds the names of the
+ * recipe's other list lines, which keep a shared head noun from anchoring this one.
  *
  * The name and the lines are compared through `normalizeTypography`, which keeps every
  * character at its index: only the annotated span of the returned line is rewritten, the rest
@@ -461,77 +466,128 @@ export function linkIngredient(
     others = [],
     stated = spec,
     claims = [],
+    onlyStated = false,
   }: {
     readingOrder?: boolean;
     others?: string[];
     stated?: StatedQuantity;
     claims?: StatedQuantity[];
+    onlyStated?: boolean;
   } = {},
-): { lines: string[]; line: number; matched: string | null } {
+): { lines: string[]; line: number; at: number; matched: string | null } {
   type Mention = { i: number; at: number; written: string };
   const before = (a: Mention, b: Mention | null) =>
     !b || a.i < b.i || (a.i === b.i && (a.at < b.at || (a.at === b.at && a.written.length > b.written.length)));
   // Markup Gram would misread is never written: the ingredient stays unlinked.
-  if (!writableSpec(spec)) return { lines, line: -1, matched: null };
+  if (!writableSpec(spec)) return { lines, line: -1, at: -1, matched: null };
   const vocabulary = pack.vocabulary;
   const name = normalizeTypography(spec.name);
   const texts = lines.map(normalizeTypography);
-  const annotate = (m: Mention) => annotateAt(lines, spec, name, m);
-  let earliest: Mention | null = null;
-  let earliestStated: Mention | null = null;
-  let earliestUnclaimed: Mention | null = null;
-  let earliestFallback: Mention | null = null;
-  // A mention in an aside, used only when no phrase of the name is written elsewhere.
-  let aside: Mention | null = null;
-  for (const forms of candidates(name, others, pack)) {
-    const alternatives = [...forms, ...nearMentions(forms, texts)]
-      .sort((a, b) => b.length - a.length)
-      .map(escapeRe)
-      .join('|');
-    const re = new RegExp(String.raw`(?<![\p{L}\p{N}@&#])(?:${alternatives})(?![\p{L}\p{N}])`, 'giu');
-    let fallback: Mention | null = null;
-    for (let i = 0; i < texts.length; i++) {
-      const text = texts[i] ?? '';
-      for (const m of text.matchAll(re)) {
-        const at = m.index ?? 0;
-        if (!outsideMarkup(text, at, m[0].length)) continue;
-        // The written form becomes the markup's alias: one Gram would misread is never chosen.
-        if (!writableName(m[0])) continue;
-        const mention = { i, at, written: m[0] };
-        // A parenthetical is often an aside or an alternative: the last resort, after every
-        // phrase of the name.
-        if (enclosingParentheses(text, at) !== null) {
-          if (readingOrder ? before(mention, aside) : !aside) aside = mention;
-          continue;
-        }
-        // A conditional clause is a step done only sometimes, an exclusion names what the step
-        // does not use, a variant is one of several ways to do it, and a heading-like line
-        // heads the steps that use it: keep them as a fallback for this phrase.
-        if (
-          inClauseMatching(text, at, (clause) => vocabulary.conditional.test(clause)) ||
-          inClauseMatching(text, at, (clause, start) => vocabulary.exclusion.test(clause.slice(0, at - start))) ||
-          headingLike(text) ||
-          inVariant(texts, i)
-        ) {
-          fallback ??= mention;
-          continue;
-        }
-        if (!readingOrder) return annotate(mention);
-        if (before(mention, earliest)) earliest = mention;
-        const lead = text.slice(0, at);
-        if (pack.statesQuantity(lead, stated.amount, stated.unit)) {
-          if (before(mention, earliestStated)) earliestStated = mention;
-        } else if (!claims.some((c) => pack.statesQuantity(lead, c.amount, c.unit))) {
-          if (before(mention, earliestUnclaimed)) earliestUnclaimed = mention;
+  const levels = candidates(name, others, pack);
+  const amount = listAmount(spec.amount, pack);
+  // A mention whose text contradicts the quantity ranks after every other one; when all do, the
+  // choice stays as it was, and the gate reports the contradiction.
+  const chosen =
+    mentionOf(levels, (text, at) => contradictingQuantity(text.slice(0, at), amount, spec.unit, pack) !== null) ??
+    mentionOf(levels, () => false);
+  return chosen ? annotateAt(lines, spec, name, chosen) : { lines, line: -1, at: -1, matched: null };
+
+  /** The mention to annotate among those `skip` lets through, or null. */
+  function mentionOf(levels: string[][], skip: (text: string, at: number) => boolean): Mention | null {
+    let earliest: Mention | null = null;
+    let earliestStated: Mention | null = null;
+    let earliestUnclaimed: Mention | null = null;
+    let earliestFallback: Mention | null = null;
+    // A mention in an aside, used only when no phrase of the name is written elsewhere.
+    let aside: Mention | null = null;
+    for (const forms of levels) {
+      const alternatives = [...forms, ...nearMentions(forms, texts)]
+        .sort((a, b) => b.length - a.length)
+        .map(escapeRe)
+        .join('|');
+      const re = new RegExp(String.raw`(?<![\p{L}\p{N}@&#])(?:${alternatives})(?![\p{L}\p{N}])`, 'giu');
+      let fallback: Mention | null = null;
+      for (let i = 0; i < texts.length; i++) {
+        const text = texts[i] ?? '';
+        for (const m of text.matchAll(re)) {
+          const at = m.index ?? 0;
+          if (!outsideMarkup(text, at, m[0].length) || skip(text, at)) continue;
+          // The written form becomes the markup's alias: one Gram would misread is never chosen.
+          if (!writableName(m[0])) continue;
+          const mention = { i, at, written: m[0] };
+          // A parenthetical is often an aside or an alternative: the last resort, after every
+          // phrase of the name.
+          if (enclosingParentheses(text, at) !== null) {
+            if (readingOrder ? before(mention, aside) : !aside) aside = mention;
+            continue;
+          }
+          // A conditional clause is a step done only sometimes, an exclusion names what the step
+          // does not use, a variant is one of several ways to do it, and a heading-like line
+          // heads the steps that use it: keep them as a fallback for this phrase.
+          if (
+            inClauseMatching(text, at, (clause) => vocabulary.conditional.test(clause)) ||
+            inClauseMatching(text, at, (clause, start) => vocabulary.exclusion.test(clause.slice(0, at - start))) ||
+            headingLike(text) ||
+            inVariant(texts, i)
+          ) {
+            fallback ??= mention;
+            continue;
+          }
+          if (!readingOrder) return mention;
+          if (before(mention, earliest)) earliest = mention;
+          const lead = text.slice(0, at);
+          if (pack.statesQuantity(lead, stated.amount, stated.unit)) {
+            if (before(mention, earliestStated)) earliestStated = mention;
+          } else if (!claims.some((c) => pack.statesQuantity(lead, c.amount, c.unit))) {
+            if (before(mention, earliestUnclaimed)) earliestUnclaimed = mention;
+          }
         }
       }
+      if (fallback && !readingOrder) return fallback;
+      if (fallback && before(fallback, earliestFallback)) earliestFallback = fallback;
     }
-    if (fallback && !readingOrder) return annotate(fallback);
-    if (fallback && before(fallback, earliestFallback)) earliestFallback = fallback;
+    if (onlyStated) return earliestStated;
+    return earliestStated ?? earliestUnclaimed ?? earliest ?? earliestFallback ?? aside;
   }
-  const chosen = earliestStated ?? earliestUnclaimed ?? earliest ?? earliestFallback ?? aside;
-  if (chosen) return annotate(chosen);
-  return { lines, line: -1, matched: null };
+}
+
+/**
+ * Places each quantity of a list line written with "+" for one ingredient ("100 g + 1 spoon")
+ * on the mention whose text states it, never on another: which use takes which quantity is
+ * otherwise a guess. The first placed mention in reading order defines the ingredient, the
+ * others refer to it (`@&`). Returns the lines and, per quantity, whether it was placed.
+ */
+export function linkStatedQuantities(
+  lines: string[],
+  spec: IngredientSpec,
+  quantities: StatedQuantity[],
+  pack: LanguagePack,
+  { others = [] }: { others?: string[] } = {},
+): { lines: string[]; placed: boolean[] } {
+  const name = normalizeTypography(spec.name);
+  let next = lines;
+  // Every quantity is first written as a reference, without the note. Each markup keeps the
+  // offset it was written at, moved along when a later one is written before it on its line:
+  // identical markup may already sit elsewhere on the line.
+  const markups: { line: number; at: number; markup: string; definition: string }[] = [];
+  const placed = quantities.map((q) => {
+    const part = { ...spec, amount: q.amount, unit: q.unit };
+    const reference = { ...part, note: null, reference: true };
+    const r = linkIngredient(next, reference, pack, { readingOrder: true, others, stated: q, onlyStated: true });
+    if (r.line < 0 || r.matched === null) return false;
+    next = r.lines;
+    const markup = ingredientMarkup(reference, name, r.matched);
+    for (const m of markups) if (m.line === r.line && m.at > r.at) m.at += markup.length - r.matched.length;
+    markups.push({ line: r.line, at: r.at, markup, definition: ingredientMarkup(part, name, r.matched) });
+    return true;
+  });
+  // The earliest in reading order then becomes the definition, note included.
+  const [first] = markups.sort((a, b) => a.line - b.line || a.at - b.at);
+  if (first) {
+    const text = next[first.line] ?? '';
+    next = next.with(first.line, text.slice(0, first.at) + first.definition + text.slice(first.at + first.markup.length));
+  }
+  return { lines: next, placed };
 }
 
 /** A bullet opening with a short label and a colon ("- label : step text"). */
@@ -566,7 +622,7 @@ function annotateAt(lines: string[], spec: IngredientSpec, name: string, { i, at
   const markup = ingredientMarkup(spec, name, written);
   const next = [...lines];
   next[i] = text.slice(0, at) + markup + text.slice(at + written.length);
-  return { lines: next, line: i, matched: written };
+  return { lines: next, line: i, at, matched: written };
 }
 
 /**

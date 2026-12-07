@@ -314,3 +314,180 @@ describe('markdownToText', () => {
     );
   });
 });
+
+describe('checkFaithfulness on a mention whose text contradicts the list quantity', () => {
+  it('leaves the gate clean once the quantity sits on a later mention', () => {
+    const html = [
+      '<strong>Ingrédients :</strong>',
+      '- 200 g de farine',
+      '- 50 g de beurre',
+      'Farinez le plan avec une cuillère à soupe de farine.',
+      'Mélangez la farine et le beurre.',
+    ].join('\n');
+    const draft = draftOf(html);
+    expect(draft.gram).toContain('Farinez le plan avec une cuillère à soupe de farine.');
+    expect(draft.gram).toContain('Mélangez la @farine{200 g} et le @beurre{50 g}.');
+    expect(ingredientErrors(check(html, draft))).toEqual([]);
+  });
+
+  it('still reports quantity-contradicts-text when every mention contradicts', () => {
+    const html = ['<strong>Ingrédients :</strong>', '- 200 g de farine', 'Pesez 300 g de farine.', 'Ajoutez 250 g de farine.'].join('\n');
+    const draft = draftOf(html);
+    expect(draft.gram).toContain('Pesez 300 g de @farine{200 g}.');
+    const report = check(html, draft);
+    expect(ingredientErrors(report)).toEqual([
+      { code: 'quantity-contradicts-text', source: 'farine', detail: 'farine: text says "300 g de", got [200,"g"]' },
+    ]);
+  });
+});
+
+describe('checkFaithfulness on a "+" list line of one ingredient', () => {
+  const list = ['<strong>Ingrédients :</strong>', '- 100 g de sucre + 1 cuillère à soupe', '- 2 œufs'];
+
+  it('places a quantity only on the mention whose text states it', () => {
+    const html = [...list, 'Saupoudrez le moule avec 1 cuillère à soupe de sucre.', 'Fouettez les œufs et ajoutez le sucre.'].join('\n');
+    const draft = draftOf(html);
+    expect(draft.gram).toMatch(/avec 1 cuillère à soupe de @sucre\{1%?\s?cuillère à soupe\}\./);
+    expect(draft.gram).toContain('Fouettez les @œufs{2} et ajoutez le sucre.');
+    expect(draft.notes).toContain('quantity of a "+" line not linked (no step text states it; split it by hand): ["100","g"] in: 100 g de sucre + 1 cuillère à soupe');
+    // The unplaced quantity stays an error; nothing contradicts the text.
+    expect(codes(check(html, draft))).toEqual(['ingredient-mismatch']);
+  });
+
+  it('places every stated quantity, the first in reading order as the definition', () => {
+    const html = [...list, 'Saupoudrez le moule avec 1 cuillère à soupe de sucre.', 'Fouettez les œufs avec 100 g de sucre.'].join('\n');
+    const draft = draftOf(html);
+    expect(draft.gram).toMatch(/avec 1 cuillère à soupe de @sucre\{1%?\s?cuillère à soupe\}\./);
+    expect(draft.gram).toContain('Fouettez les @œufs{2} avec 100 g de @&sucre{100 g}.');
+    expect(draft.notes.some((n) => n.includes('"+"'))).toBe(false);
+    expect(ingredientErrors(check(html, draft))).toEqual([]);
+  });
+
+  it('keeps the first quantity on the first mention when no text states a quantity', () => {
+    const html = [...list, 'Fouettez les œufs et ajoutez le sucre.'].join('\n');
+    const draft = draftOf(html);
+    expect(draft.gram).toContain('Fouettez les @œufs{2} et ajoutez le @sucre{100 g}.');
+    expect(draft.notes).toContain(
+      'second quantity after "+" not linked (split it by hand, declare the ids): ["1","cuillère à soupe",""] in: 100 g de sucre + 1 cuillère à soupe',
+    );
+  });
+
+  describe('in one unit', () => {
+    const sameUnit = ['<strong>Ingrédients :</strong>', '- 100 g de sucre + 20 g', '- 2 œufs'];
+    const html = [...sameUnit, 'Saupoudrez le moule avec 20 g de sucre.', 'Fouettez les œufs avec 100 g de sucre.'].join('\n');
+
+    it('matches each quantity to the usage stating it, not to their total', () => {
+      const draft = draftOf(html);
+      expect(draft.gram).toContain('avec 20 g de @sucre{20 g}.');
+      expect(draft.gram).toContain('Fouettez les @œufs{2} avec 100 g de @&sucre{100 g}.');
+      expect(ingredientErrors(check(html, draft))).toEqual([]);
+    });
+
+    it('still reports a quantity no usage states', () => {
+      const draft = draftOf(html);
+      const gram = replaceOnce(draft.gram, '100 g de @&sucre{100 g}', '90 g de @&sucre{90 g}');
+      expect(codes(check(html, draft, { gram }))).toEqual(['ingredient-mismatch']);
+    });
+  });
+
+  describe('accounted for recipe-wide', () => {
+    const sameUnit = ['<strong>Ingrédients :</strong>', '- 100 g de sucre + 20 g', '- 2 œufs'];
+    const html = [...sameUnit, 'Saupoudrez le moule avec 20 g de sucre.', 'Fouettez les œufs avec 100 g de sucre.'].join('\n');
+    const placed = 'avec 100 g de @&sucre{100 g}.';
+
+    it('reports a surplus reference left after both quantities are matched', () => {
+      const draft = draftOf(html);
+      const gram = replaceOnce(draft.gram, placed, 'avec 100 g de @&sucre{100 g} puis le @&sucre{50 g}.');
+      expect(ingredientErrors(check(html, draft, { gram }))).toEqual([
+        { code: 'ingredient-added', detail: 'sucre: [50,"g"] accounted for by no source line' },
+      ]);
+    });
+
+    it('reports a surplus definition left after both quantities are matched', () => {
+      const draft = draftOf(html);
+      const gram = replaceOnce(draft.gram, placed, 'avec 100 g de @&sucre{100 g} puis le @sucre{50 g}.');
+      expect(codes(check(html, draft, { gram }))).toEqual(['ingredient-added']);
+    });
+
+    it('reports surplus definitions and references alike', () => {
+      const draft = draftOf(html);
+      const gram = replaceOnce(draft.gram, placed, 'avec 100 g de @&sucre{100 g} puis le @sucre{50 g} et le @&sucre{5 g}.');
+      expect(codes(check(html, draft, { gram }))).toEqual(['ingredient-added', 'ingredient-added']);
+    });
+
+    it('accepts a quantity split over a definition and references', () => {
+      const split = [...sameUnit, 'Saupoudrez le moule avec 20 g de sucre.', 'Fouettez les œufs avec 60 g de sucre puis 40 g de sucre.'].join('\n');
+      const draft = draftOf(split);
+      const gram = replaceOnce(draft.gram, 'avec 60 g de sucre puis 40 g de sucre.', 'avec 60 g de @&sucre{60 g} puis 40 g de @&sucre{40 g}.');
+      expect(ingredientErrors(check(split, draft, { gram }))).toEqual([]);
+    });
+
+    it('does not let two "+" lines sharing an id take the same usages', () => {
+      const twice = [
+        '<strong>Ingrédients :</strong>',
+        '- 100 g de sucre + 20 g',
+        '- 100 g de sucre + 20 g',
+        '- 2 œufs',
+        'Saupoudrez le moule avec 20 g de sucre.',
+        'Fouettez les œufs avec 100 g de sucre.',
+      ].join('\n');
+      const draft = draftOf(twice);
+      // The generator declares the second line's first quantity in a trailing step: 220 g of 240 g.
+      expect(codes(check(twice, draft))).toEqual(['ingredient-mismatch']);
+      // With the trailing definition bare, the usages cover only one of the two lines.
+      const gram = replaceOnce(draft.gram, '@sucre{100 g}', '@sucre');
+      expect(codes(check(twice, draft, { gram }))).toEqual(['ingredient-mismatch', 'ingredient-mismatch']);
+    });
+
+    it('accepts two "+" lines sharing an id when each is fully covered', () => {
+      const twoGroups = [
+        '<strong>Pâte :</strong>',
+        '- 100 g de sucre + 20 g',
+        '- 2 œufs',
+        'Fouettez les œufs avec 100 g de sucre puis 20 g de sucre.',
+        '<strong>Glaçage :</strong>',
+        '- 100 g de sucre + 20 g',
+        'Mélangez 20 g de sucre et 100 g de sucre.',
+      ].join('\n');
+      expect(ingredientErrors(check(twoGroups, draftOf(twoGroups)))).toEqual([]);
+    });
+
+    it('does not let a "+" line take the usages of another group sharing its id', () => {
+      const twoGroups = [
+        '<strong>Pâte :</strong>',
+        '- 100 g de sucre + 20 g',
+        '- 2 œufs',
+        'Fouettez les œufs avec 100 g de sucre puis 20 g de sucre.',
+        '<strong>Glaçage :</strong>',
+        '- 100 g de sucre + 20 g',
+        'Mélangez 20 g de sucre et 100 g de sucre.',
+      ].join('\n');
+      const draft = draftOf(twoGroups);
+      const gram = replaceOnce(draft.gram, 'Mélangez 20 g de @sucre{20 g} et 100 g de @&sucre{100 g}.', 'Mélangez le @sucre.');
+      expect(codes(check(twoGroups, draft, { gram }))).toContain('ingredient-mismatch');
+    });
+
+    it('does not let a "+" line reuse the usage an ordinary line took', () => {
+      const shared = [
+        '<strong>Ingrédients :</strong>',
+        '- 20 g de sucre',
+        '- 100 g de sucre + 20 g',
+        '- 2 œufs',
+        'Saupoudrez le moule avec 20 g de sucre.',
+        'Fouettez les œufs avec 100 g de sucre.',
+        'Ajoutez le sucre.',
+      ].join('\n');
+      const draft = draftOf(shared);
+      expect(ingredientErrors(check(shared, draft))).toEqual([
+        { code: 'ingredient-mismatch', source: '100 g de sucre + 20 g', detail: 'sucre: no usage or total of usages holds ["20","g"]' },
+      ]);
+    });
+  });
+
+  it('leaves a "+" quantity naming another ingredient to the reviewer', () => {
+    const html = ['<strong>Ingrédients :</strong>', '- 100 g de sucre + 1 pincée de sel', 'Ajoutez 1 pincée de sel puis le sucre.'].join('\n');
+    const draft = draftOf(html);
+    expect(draft.gram).toContain('Ajoutez 1 pincée de sel puis le @sucre{100 g}.');
+    expect(draft.notes.some((n) => n.startsWith('second quantity after "+" not linked'))).toBe(true);
+  });
+});
