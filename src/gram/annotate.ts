@@ -495,6 +495,8 @@ export function linkIngredient(
       for (const m of text.matchAll(re)) {
         const at = m.index ?? 0;
         if (!outsideMarkup(text, at, m[0].length)) continue;
+        // The written form becomes the markup's alias: one Gram would misread is never chosen.
+        if (!writableName(m[0])) continue;
         const mention = { i, at, written: m[0] };
         // A parenthetical is often an aside or an alternative: the last resort, after every
         // phrase of the name.

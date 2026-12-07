@@ -160,6 +160,26 @@ describe('linkIngredient and Gram-reserved characters', () => {
     const r = linkIngredient(['Ajoutez le piment au bouillon.'], spec('piment', '1', 'g', 'doux) ou fort'), fr);
     expect(r.line).toBe(-1);
   });
+
+  // A writable name only yields mentions of its own letters; a language pack's seasoning verb
+  // is the one form taken from elsewhere, so a pack writing it with a reserved character is the
+  // way a mention's written form, the alias of the markup, can hold one.
+  describe('with a mention whose written form holds a reserved character', () => {
+    const pack = { ...fr, vocabulary: { ...fr.vocabulary, seasoningVerb: { sel: 'sal:ez' } } };
+
+    it('skips the mention, leaving the ingredient unlinked when no other mention names it', () => {
+      const r = linkIngredient(['Sal:ez la soupe.'], spec('sel', '2', 'g'), pack);
+      expect(r.line).toBe(-1);
+      expect(r.lines).toStrictEqual(['Sal:ez la soupe.']);
+    });
+
+    // In reading order the earliest mention wins over the name's own phrase on a later line.
+    it('takes the next mention whose written form is writable', () => {
+      const r = linkIngredient(['Sal:ez la soupe.', 'Ajoutez le sel.'], spec('sel', '2', 'g'), pack, { readingOrder: true });
+      expect(r.line).toBe(1);
+      expect(r.lines).toStrictEqual(['Sal:ez la soupe.', 'Ajoutez le @sel{2 g}.']);
+    });
+  });
 });
 
 describe('linkIngredient and trailing punctuation', () => {
