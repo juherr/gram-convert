@@ -356,6 +356,53 @@ describe('segmentPost on an ordered list after an unordered ingredient list', ()
     expect(post.listKindAmbiguous).toEqual(ambiguousList(3));
   });
 
+  it.each([
+    [['Beurre sans sel', 'Sucre', 'Poivre']],
+    [['Farine.', 'Beurre sans sel.', 'Sucre.']],
+    [['Cidre sans alcool', 'Beurre']],
+  ])('keeps ingredient names whose noun is followed by a preposition %j as ingredients, and reports the list', (items) => {
+    const post = afterIngredients(...items);
+
+    expect(texts(post.groups[0]?.ingredients ?? [])).toEqual(['3 panais', '25 cl de lait d\'avoine', ...items]);
+    expect(post.groups[0]?.body).toEqual([]);
+    expect(post.listKindAmbiguous).toEqual(ambiguousList(items.length));
+  });
+
+  it('reports a list whose step-like first item stays in the ingredients when a later run reads as steps', () => {
+    const post = segmentPost(
+      [
+        line('Ingrédients :'),
+        unordered('3 panais'),
+        ordered('Mélanger la sauce'),
+        unordered('12 g de sumac'),
+        ordered('Verser dans un moule'),
+      ],
+      fr,
+    );
+
+    expect(texts(post.groups[0]?.ingredients ?? [])).toEqual(['3 panais', 'Mélanger la sauce', '12 g de sumac']);
+    expect(texts(post.groups[0]?.body ?? [])).toEqual(['Verser dans un moule']);
+    expect(post.listKindAmbiguous).toEqual(ambiguousList(2));
+  });
+
+  it('counts the lines of the list that carries the signal, not those of an earlier nested sub-list', () => {
+    const post = segmentPost(
+      [
+        line('Ingrédients :'),
+        unordered('3 panais'),
+        unordered('25 cl de lait'),
+        ordered('2 jaunes'),
+        unordered('1 yuzu'),
+        ordered('Sucre.'),
+        ordered('Beurre.'),
+        ordered('Poivre.'),
+      ],
+      fr,
+    );
+
+    expect(post.listKindAmbiguous).toEqual([{ detail: 'ordered list of 3 lines after ingredient group 1' }]);
+  });
+
   it('reports no list when the steps after a nested ordered ingredient sub-list are read as steps', () => {
     expect(segment('nested-lists.html').listKindAmbiguous).toEqual([]);
     expect(segment('ol-steps-after-ul.html').listKindAmbiguous).toEqual([]);

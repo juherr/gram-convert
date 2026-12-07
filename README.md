@@ -135,7 +135,7 @@ rendered in the Diagnostics section of the Markdown report.
 | `ambiguous-internal-link` | a link of the item to the blog matching several corpus items (their own links differ only by a trailing slash, the scheme or a `www.` alias), kept unchanged: none is picked; `detail` is the link as the post shows it |
 | `link-fragment-dropped` | a link of the item to a recipe whose `#fragment` was dropped, since a Gram recipe has no anchors (no anchor is invented); `detail` is the link as the post shows it |
 | `trailing-text-ambiguous` | a recipe's closing line reads neither as a step nor as editorial text, so it stays a step; the detail gives its place (`method line 9 of 9`), never its text |
-| `list-kind-ambiguous` | an ordered list right after a recipe's ingredient list has lines that read as steps, but not enough to be read as the method, so it stays in the ingredients; the detail gives its size and group (`ordered list of 3 lines after ingredient group 1`), never its text |
+| `list-kind-ambiguous` | an ordered list right after a recipe's ingredient list has lines that read as steps, but not enough to be read as the method, so it stays in the ingredients; the detail gives the number of its lines kept in the ingredients, nested sub-lists included, and its group (`ordered list of 3 lines after ingredient group 1`), never its text |
 
 ## Documentation
 

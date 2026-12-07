@@ -74,11 +74,11 @@ const asksToAct = (l: Line, pack: LanguagePack) => pack.vocabulary.instruction.t
 const confidentStep = (l: Line, pack: LanguagePack) =>
   asksToAct(l, pack) && pack.vocabulary.instructionObject.test(l.text.trim().replace(/^\S+/, ''));
 
-/** How an ordered list after an unordered ingredient list reads, and its number of lines. */
-interface ListAfterIngredients {
-  kind: 'steps' | 'ingredients' | 'ambiguous';
-  lines: number;
-}
+/** How an ordered list after an unordered ingredient list reads. */
+type ListAfterIngredients = 'steps' | 'ingredients' | 'ambiguous';
+
+/** Whether a line reads as a sentence or an instruction: the signal of an ambiguous list. */
+const signalsStep = (l: Line, pack: LanguagePack) => readsAsStep(l, pack) || asksToAct(l, pack);
 
 /**
  * How the ordered list starting at `i` reads when it follows an unordered list item at
@@ -97,9 +97,8 @@ function readListAfterUnorderedList(lines: Line[], before: number, i: number, pa
     items.some((l) => confidentStep(l, pack)) &&
     items.every((l) => unmeasured(l, pack)) &&
     (items.every((l) => readsAsStep(l, pack)) || items.every((l) => asksToAct(l, pack)));
-  if (steps) return { kind: 'steps', lines: items.length };
-  const signals = items.some((l) => readsAsStep(l, pack) || asksToAct(l, pack));
-  return { kind: signals ? 'ambiguous' : 'ingredients', lines: items.length };
+  if (steps) return 'steps';
+  return items.some((l) => signalsStep(l, pack)) ? 'ambiguous' : 'ingredients';
 }
 
 function isHeading(lines: Line[], i: number, pack: LanguagePack): boolean {
@@ -130,7 +129,7 @@ function continuesHeadingStyle(lines: Line[], i: number, groups: IngredientGroup
     return false;
   }
   // A method heading between an ingredient list and an ordered list of steps.
-  if (readListAfterUnorderedList(lines, i - 1, i + 1, pack)?.kind === 'steps') return false;
+  if (readListAfterUnorderedList(lines, i - 1, i + 1, pack) === 'steps') return false;
   return groups.some((g) => g.heading?.marks.some((m) => line.marks.includes(m)));
 }
 
@@ -166,10 +165,15 @@ export function segmentPost(source: Line[], pack: LanguagePack): SegmentedPost {
   let strayList: Line[] = [];
   const listKindAmbiguous: { detail: string }[] = [];
   /**
-   * The ambiguous ordered list being read, reported once its run of list lines ends: a step list
-   * found further in the same run (after a nested ingredient sub-list) clears it.
+   * The ambiguous ordered list being read: its group, numbered, and the index of its first line
+   * among that group's ingredients. It is reported once its run of list lines ends, with the
+   * number of its lines kept among the ingredients, nested sub-lists included. A later read in
+   * the same run (a steps list included) drops it when none of the lines kept so far reads as a
+   * sentence or an instruction: the signal lay further on, in the list that read is about. Left
+   * alone to the end of its run, every line of the run is kept, the signal among them.
    */
-  let ambiguousList: string | null = null;
+  let ambiguousList: { group: IngredientGroup; number: number; from: number } | null = null;
+  const keptLines = (list: NonNullable<typeof ambiguousList>) => list.group.ingredients.slice(list.from);
 
   const flushStray = () => {
     if (strayList.length > 0) {
@@ -177,7 +181,8 @@ export function segmentPost(source: Line[], pack: LanguagePack): SegmentedPost {
       strayList = [];
     }
     if (ambiguousList !== null) {
-      listKindAmbiguous.push({ detail: ambiguousList });
+      const { length } = keptLines(ambiguousList);
+      listKindAmbiguous.push({ detail: `ordered list of ${length} lines after ingredient group ${ambiguousList.number}` });
       ambiguousList = null;
     }
   };
@@ -206,11 +211,13 @@ export function segmentPost(source: Line[], pack: LanguagePack): SegmentedPost {
       // ingredients (its run disagreed), the rest of the list stays there too.
       if (current && inIngredientList && !current.ingredients.some((l) => l.list === 'ordered' && readsAsStep(l, pack))) {
         const list = readListAfterUnorderedList(lines, i - 1, i, pack);
-        if (list?.kind === 'steps') {
-          inIngredientList = false;
+        if (list !== null && ambiguousList !== null && !keptLines(ambiguousList).some((l) => signalsStep(l, pack))) {
           ambiguousList = null;
-        } else if (list?.kind === 'ambiguous') {
-          ambiguousList ??= `ordered list of ${list.lines} lines after ingredient group ${groups.length}`;
+        }
+        if (list === 'steps') {
+          inIngredientList = false;
+        } else if (list === 'ambiguous') {
+          ambiguousList ??= { group: current, number: groups.length, from: current.ingredients.length };
         }
       }
       if (current && inIngredientList) {

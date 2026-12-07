@@ -99,14 +99,18 @@ export const vocabulary: LanguageVocabulary = {
    */
   instructionModifier: /^\s*(?:(?:ne\s+(?:pas|jamais)|bien|toujours|surtout|doucement|délicatement)\s+)+/iu,
   /**
-   * "Mélanger la farine", "Verser dans un moule", "Versez l'eau", "Enfournez puis…": articles,
-   * object pronouns and prepositions that follow a verb. "de", "d'", "du", "en", "à", "au",
-   * "aux", "et", "pour" and "par" are left out: they also follow a noun at the start of an
-   * ingredient line ("Sucre de canne", "Poivre du moulin", "Sucre en poudre", "Poivre et sel",
-   * "Beurre pour le moule").
+   * "Mélanger la farine", "Verser dans un moule", "Versez l'eau", "Ajouter ce mélange": the
+   * articles, demonstratives and the one preposition that follow a verb but not a noun at the
+   * start of an ingredient line. Every word that also follows an ingredient noun is left out:
+   * "de", "d'", "du", "en", "à", "au", "aux", "et", "pour", "par" ("Sucre de canne", "Poivre du
+   * moulin", "Sucre en poudre", "Poivre et sel", "Beurre pour le moule"), "sans", "avec",
+   * "sur", "sous" ("Beurre sans sel", "Cidre sans alcool", "Saumon avec la peau", "Canard sous
+   * vide"), "tout", "tous", "toutes" ("Farine tout usage") and "puis", "ensuite" ("Sel puis
+   * poivre"). "des" stays although it contracts "de les" after a noun ("Herbes des
+   * montagnes"): such a line is rare at the start of a list item, and an instruction
+   * ("Ajouter des œufs") needs it more.
    */
-  instructionObject:
-    /^\s*(?:(?:le|la|les|un|une|des|ce|cet|cette|ces|tout|tous|toutes|dans|sur|sous|avec|sans|puis|ensuite)(?![\p{L}'’-])|l['’](?=\p{L}))/iu,
+  instructionObject: /^\s*(?:(?:le|la|les|un|une|des|ce|cet|cette|ces|dans)(?![\p{L}'’-])|l['’](?=\p{L}))/iu,
   /** "je", "j'ai", "mon four", "m'a"; "nous" and "vous" also address the reader in steps. */
   firstPerson: /(?<![\p{L}])(?:(?:je|moi|mon|ma|mes|me)(?![\p{L}])|[jm]['’](?=\p{L}))/iu,
   /** "Pour une version plus douce, …", "Variante :", "Suggestion de service :", "Notes". */

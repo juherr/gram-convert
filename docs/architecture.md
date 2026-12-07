@@ -89,7 +89,10 @@ keeps its remote URL.
   numbered ingredient list, or a run whose signals disagree, stays where it was; when one of its
   lines still reads as a sentence or an instruction (`Sucre.`, `Beurre fondu`), the list is
   returned in `listKindAmbiguous` and becomes a `list-kind-ambiguous` diagnostic of the draft,
-  once per list, with its size and group (`ordered list of 3 lines after ingredient group 1`).
+  once per list, with the number of its lines kept in the ingredients (nested sub-lists
+  included) and its group (`ordered list of 3 lines after ingredient group 1`). A list whose
+  step-like first item stays in the ingredients while a later part of its run reads as steps
+  is still reported.
   The steps keep the `list-in-steps` diagnostic.
 - Text after the last step is split off the last group's body into an **outro** when it reads
   as editorial: a note, a variant, a serving suggestion, an aside. Lines are read from the end,
