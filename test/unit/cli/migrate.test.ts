@@ -609,7 +609,15 @@ describe('migrate', () => {
   it('lists a list line the shared method names ambiguously as a non-blocking review item', async () => {
     const { report } = await migrate(await withSharedMethod());
 
+    // Two groups declare the flour and no method mention says which: both lines are recorded.
     expect(report.reviewItems.filter((i) => i.wpId === 510)).toEqual([
+      {
+        wpId: 510,
+        code: 'shared-method-ambiguous',
+        location: '200 g de farine',
+        clarify: REVIEW_ITEM_CLARIFY['shared-method-ambiguous'],
+        blocking: false,
+      },
       {
         wpId: 510,
         code: 'shared-method-ambiguous',
@@ -652,7 +660,7 @@ describe('migrate', () => {
     expect(report.items.find((i) => i.wpId === 510)?.error).toMatch(/faithfulness check failed/);
     expect(blockingOf(report, 510).map(([code]) => code)).toEqual(['check-failed']);
     const shared = report.reviewItems.filter((i) => i.wpId === 510 && i.code === 'shared-method-ambiguous');
-    expect(shared.map((i) => i.location)).toEqual(['50 g de farine']);
+    expect(shared.map((i) => i.location)).toEqual(['200 g de farine', '50 g de farine']);
   });
 
   describe('on a long rest the draft review accepts', () => {
