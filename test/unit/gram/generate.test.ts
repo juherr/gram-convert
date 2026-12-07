@@ -166,12 +166,27 @@ describe('generateDraft', () => {
   });
 
   it('moves a step holding a link to the article and the review (RF 4)', () => {
+    const html = [
+      '<strong>Ingrédients :</strong>',
+      '- 3 panais',
+      'Faites cuire les panais <a href="https://example.test/veloute-tahini/">comme dans ce billet</a>.',
+      'Mixez les panais.',
+    ].join('\n');
+    const { gram, article, review } = draft(html);
+    expect(gram).not.toContain('comme dans ce billet');
+    expect(article).toContain('[comme dans ce billet](https://example.test/veloute-tahini/)');
+    expect(review.movedToArticle).toEqual([
+      { source: 'Faites cuire les panais comme dans ce billet.', reason: 'links or Gram-reserved characters cannot live in Gram text' },
+    ]);
+  });
+
+  it('moves a closing line holding a link to the article as editorial text after the last step', () => {
     const { gram, article, review } = draft(fixture('recipe-simple.html'));
     expect(gram).not.toContain('variante au tahini');
     expect(article).toContain('[dans ce billet](https://example.test/veloute-tahini/)');
     expect(review.movedToArticle).toContainEqual({
       source: 'Une variante au tahini est décrite dans ce billet.',
-      reason: 'links or Gram-reserved characters cannot live in Gram text',
+      reason: 'editorial text after the last step',
     });
   });
 
@@ -414,6 +429,22 @@ describe('generateDraft on text after the last step', () => {
     expect(result.diagnostics).toEqual([{ code: 'trailing-text-ambiguous', detail: 'method line 1 of 1' }]);
   });
 
+  it('keeps an emphasised closing step in the Gram when an emphasised variant follows it', () => {
+    const html = [
+      '<p><strong>Ingrédients :</strong></p>',
+      '<ul><li>3 panais</li></ul>',
+      '<p>Mixez les panais.</p>',
+      '<p><em>Enfournez 30 minutes à 180 °C.</em></p>',
+      '<p><em>Variante : remplacez les panais par des carottes.</em></p>',
+    ].join('\n');
+    const result = draft(html, meta({ featuredImage: null }));
+
+    expect(result.gram).toContain('Enfournez');
+    expect(result.article).not.toContain('Enfournez');
+    expect(result.article).toContain('Variante : remplacez les panais par des carottes.');
+    expect(result.diagnostics).toEqual([{ code: 'trailing-text-ambiguous', detail: 'method line 2 of 2' }]);
+  });
+
   it('reports an ordered list after the ingredients that it keeps as ingredients, without its text', () => {
     const html = [
       '<p><strong>Ingrédients :</strong></p>',
@@ -443,6 +474,107 @@ describe('generateDraft on text after the last step', () => {
     const result = draft(html, meta({ featuredImage: null }));
 
     expect(result.article).toMatch(/- 3 \[panais\]\(https:\/\/example\.test\/panais\/\)\n\nJe les choisis toujours biscornus\.\n$/);
+  });
+
+  it('moves closing link lines and the editorial line above them to the article, keeps every step and reports nothing', () => {
+    const html = [
+      '<p><strong>Ingrédients :</strong></p>',
+      '<ul><li>3 panais</li></ul>',
+      '<p>Mixez les panais.</p>',
+      '<p>Servez chaud.</p>',
+      '<p>Je le sers souvent avec ces deux-là :</p>',
+      '<p><a href="https://example.test/pain-seigle/">Le pain de seigle aux noix</a></p>',
+      '<p><a href="https://example.test/salade-mache/">La salade de mâche grillée</a></p>',
+    ].join('\n');
+    const result = draft(html, meta({ featuredImage: null }));
+    const report = checkFaithfulness(
+      { sourceHtml: html, gramSource: result.gram, articleMarkdown: result.article, review: result.review },
+      { pack: fr, resolveImage: noImage },
+    );
+    const toolchain = runToolchain(result.gram);
+
+    expect(result.gram).toContain('Mixez les @');
+    expect(result.gram).toContain('Servez chaud.');
+    expect(result.gram).not.toContain('Je le sers');
+    expect(result.article).toMatch(
+      /Je le sers souvent avec ces deux-là :\n\n\[Le pain de seigle aux noix\]\(https:\/\/example\.test\/pain-seigle\/\)\n\n\[La salade de mâche grillée\]\(https:\/\/example\.test\/salade-mache\/\)\n$/,
+    );
+    expect(result.review.movedToArticle.map((m) => m.reason)).toEqual(Array(3).fill('editorial text after the last step'));
+    expect(result.diagnostics).toEqual([]);
+    expect(toolchain.parseError).toBeNull();
+    expect(report.errors).toEqual([]);
+  });
+
+  it.each([
+    ['a condition of the process', 'Vous pouvez poursuivre la cuisson si la sauce est trop liquide.'],
+    ['a listed ingredient and a condition', 'Vous pouvez ajouter un peu de miel si besoin.'],
+  ])('keeps a closing possibility phrasing with %s in the Gram', (_, text) => {
+    const html = [
+      '<p><strong>Ingrédients :</strong></p>',
+      '<ul><li>3 panais</li><li>2 cuillères à soupe de miel</li></ul>',
+      '<p>Mixez les panais.</p>',
+      '<p>Servez chaud.</p>',
+      `<p>${text}</p>`,
+    ].join('\n');
+    const result = draft(html, meta({ featuredImage: null }));
+
+    expect(result.gram).toContain(text.slice(0, 20));
+    expect(result.article).not.toContain(text.slice(0, 20));
+    expect(result.review.movedToArticle).toEqual([]);
+  });
+
+  it('moves a closing variant lead asking for an action to the article, keeps every step and reports nothing', () => {
+    const html = [
+      '<p><strong>Ingrédients :</strong></p>',
+      '<ul><li>3 panais</li><li>25 cl de lait d’avoine</li></ul>',
+      '<p>Faites cuire les panais 20 minutes dans le lait d’avoine.</p>',
+      '<p>Mixez les panais.</p>',
+      '<p>Servez chaud.</p>',
+      '<p>Pour une version plus relevée, ajoutez 1 cuillère de harissa en mixant.</p>',
+    ].join('\n');
+    const result = draft(html, meta({ featuredImage: null }));
+    const report = checkFaithfulness(
+      { sourceHtml: html, gramSource: result.gram, articleMarkdown: result.article, review: result.review },
+      { pack: fr, resolveImage: noImage },
+    );
+    const toolchain = runToolchain(result.gram);
+
+    expect(result.gram).toContain('Faites cuire les @panais');
+    expect(result.gram).toContain('Mixez les panais.');
+    expect(result.gram).toContain('Servez chaud.');
+    expect(result.gram).not.toContain('harissa');
+    expect(result.article).toMatch(/Pour une version plus relevée, ajoutez 1 cuillère de harissa en mixant\.\n$/);
+    expect(result.review.movedToArticle).toEqual([
+      { source: 'Pour une version plus relevée, ajoutez 1 cuillère de harissa en mixant.', reason: 'editorial text after the last step' },
+    ]);
+    expect(result.diagnostics).toEqual([]);
+    expect(toolchain.parseError).toBeNull();
+    expect(report.errors).toEqual([]);
+  });
+
+  it('reports no ambiguity on a one-line method it moves to the article for its link', () => {
+    const html = [
+      '<p><strong>Ingrédients :</strong></p>',
+      '<ul><li>3 panais</li></ul>',
+      '<p>Faites cuire les panais <a href="https://example.test/veloute-tahini/">comme dans ce billet</a>.</p>',
+    ].join('\n');
+    const result = draft(html, meta({ featuredImage: null }));
+    const report = checkFaithfulness(
+      { sourceHtml: html, gramSource: result.gram, articleMarkdown: result.article, review: result.review },
+      { pack: fr, resolveImage: noImage },
+    );
+
+    expect(result.gram).not.toContain('comme dans ce billet');
+    expect(result.article).toContain('[comme dans ce billet](https://example.test/veloute-tahini/)');
+    expect(result.diagnostics).toEqual([]);
+    expect(runToolchain(result.gram).parseError).toBeNull();
+    expect(report.errors).toEqual([]);
+  });
+
+  it('notes no list in the steps for an ordered list it read as steps', () => {
+    const result = draft(fixture('ol-steps-after-ul.html'), meta({ featuredImage: null }));
+
+    expect(result.notes.filter((n) => n.includes('list-in-steps'))).toEqual([]);
   });
 
   it('writes the links of the outro through the link resolver, and the check finds them there', () => {

@@ -70,7 +70,7 @@ describe('checkFaithfulness on the faithful recipe-simple draft', () => {
       ['step', 'gram'],
       ['step', 'gram'],
       ['step', 'gram'],
-      ['step', 'article'],
+      ['outro', 'article'],
     ]);
   });
 

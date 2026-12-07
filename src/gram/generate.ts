@@ -27,6 +27,7 @@ import {
 import type { DeclaredQuantity } from './attribution.js';
 import { statedDeclaration } from './attribution.js';
 import { documentFrontmatter, oneLine } from './frontmatter.js';
+import { leavesGram } from './leaves-gram.js';
 
 /** Public post metadata a draft is generated from; `postMetaOf` reads it from the publishable view. */
 export interface PostMeta {
@@ -183,13 +184,6 @@ export function markdownLine(line: Line, resolveImage: ImageResolver = () => nul
   return parts.join('\n\n');
 }
 
-/**
- * Text the Gram grammar would read as markup or comments, or that holds links. A "^" opens a
- * temperature only before "{" (caught by `\{`): Gram reads "^^" and "^_^" as plain text, so
- * those emoticons stay in the recipe.
- */
-const UNSAFE_IN_GRAM = /\/\/|https?:|(^|\s)[@#~&]\S|^\[|\{|\}/;
-
 /** Builds a deterministic first draft; every guess is recorded in the review. */
 export function generateDraft(
   sourceHtml: string,
@@ -330,7 +324,7 @@ export function generateDraft(
         if (line.images.length) article.push(md(line));
         continue;
       }
-      if (line.links.length || UNSAFE_IN_GRAM.test(line.text)) {
+      if (leavesGram(line)) {
         article.push(md(line));
         notes.push(`moved to article (links or Gram-reserved characters): ${line.text}`);
         review.movedToArticle.push({ source: line.text, reason: 'links or Gram-reserved characters cannot live in Gram text' });

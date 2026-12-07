@@ -1,3 +1,4 @@
+import { leavesGram } from '../gram/leaves-gram.js';
 import type { Line } from '../html/lines.js';
 import type { LanguagePack } from '../language/types.js';
 
@@ -86,25 +87,38 @@ type ListAfterIngredients = 'steps' | 'ingredients' | 'ambiguous';
 /** Whether a line reads as a sentence or an instruction: the signal of an ambiguous list. */
 const signalsStep = (l: Line, pack: LanguagePack) => readsAsStep(l, pack) || asksToAct(l, pack);
 
+/** The list lines from `i` to the next line outside a list, nested sub-lists included. */
+function listRun(lines: Line[], i: number): Line[] {
+  const items: Line[] = [];
+  for (let j = i; lines[j]?.listItem; j++) items.push(lines[j] as Line);
+  return items;
+}
+
+/**
+ * Whether the list run starting at `i` reads as steps: none of its lines starts with a
+ * quantity, at least one is an instruction followed by its object, and every line reads as a
+ * sentence or every line is an instruction. Nested sub-lists count, so a measured sub-list
+ * keeps the whole run where it was.
+ */
+function readsAsStepList(lines: Line[], i: number, pack: LanguagePack): boolean {
+  const items = listRun(lines, i);
+  return (
+    items.some((l) => confidentStep(l, pack)) &&
+    items.every((l) => unmeasured(l, pack)) &&
+    (items.every((l) => readsAsStep(l, pack)) || items.every((l) => asksToAct(l, pack)))
+  );
+}
+
 /**
  * How the ordered list starting at `i` reads when it follows an unordered list item at
- * `before`; null for any other list. It reads as steps when no list line from `i` to the next
- * line outside a list starts with a quantity, at least one line is an instruction followed by
- * its object, and every line reads as a sentence or every line is an instruction. Nested
- * sub-lists count, so a measured sub-list keeps the whole run where it was. A run that does
- * not read as steps is ambiguous when one of its lines still reads as a sentence or an
- * instruction: a list of ingredient names ending with periods, say.
+ * `before`; null for any other list. It reads as steps when `readsAsStepList` says so. A run
+ * that does not read as steps is ambiguous when one of its lines still reads as a sentence or
+ * an instruction: a list of ingredient names ending with periods, say.
  */
 function readListAfterUnorderedList(lines: Line[], before: number, i: number, pack: LanguagePack): ListAfterIngredients | null {
   if (lines[before]?.list !== 'unordered' || lines[i]?.list !== 'ordered') return null;
-  const items: Line[] = [];
-  for (let j = i; lines[j]?.listItem; j++) items.push(lines[j] as Line);
-  const steps =
-    items.some((l) => confidentStep(l, pack)) &&
-    items.every((l) => unmeasured(l, pack)) &&
-    (items.every((l) => readsAsStep(l, pack)) || items.every((l) => asksToAct(l, pack)));
-  if (steps) return 'steps';
-  return items.some((l) => signalsStep(l, pack)) ? 'ambiguous' : 'ingredients';
+  if (readsAsStepList(lines, i, pack)) return 'steps';
+  return listRun(lines, i).some((l) => signalsStep(l, pack)) ? 'ambiguous' : 'ingredients';
 }
 
 function isHeading(lines: Line[], i: number, pack: LanguagePack): boolean {
@@ -169,6 +183,11 @@ export function segmentPost(source: Line[], pack: LanguagePack): SegmentedPost {
   let current: IngredientGroup | null = null;
   let inIngredientList = false;
   let strayList: Line[] = [];
+  /**
+   * The end of the last ordered list read as steps, after an ingredient list or after a line of
+   * the steps: its lines are steps already, so they are no list left in the steps.
+   */
+  let stepsReadUntil = -1;
   const listKindAmbiguous: { detail: string }[] = [];
   /**
    * The ambiguous ordered list being read: its group, numbered, and the index of its first line
@@ -181,9 +200,14 @@ export function segmentPost(source: Line[], pack: LanguagePack): SegmentedPost {
   let ambiguousList: { group: IngredientGroup; number: number; from: number } | null = null;
   const keptLines = (list: NonNullable<typeof ambiguousList>) => list.group.ingredients.slice(list.from);
 
+  /** Each `list-in-steps` diagnostic with its lines, so the lines moved to the outro leave it. */
+  const strayDiagnostics: { diagnostic: SegmentDiagnostic; lines: Line[] }[] = [];
+
   const flushStray = () => {
     if (strayList.length > 0) {
-      diagnostics.push({ code: 'list-in-steps', lines: strayList.map((l) => l.text) });
+      const diagnostic: SegmentDiagnostic = { code: 'list-in-steps', lines: strayList.map((l) => l.text) };
+      diagnostics.push(diagnostic);
+      strayDiagnostics.push({ diagnostic, lines: strayList });
       strayList = [];
     }
     if (ambiguousList !== null) {
@@ -222,6 +246,8 @@ export function segmentPost(source: Line[], pack: LanguagePack): SegmentedPost {
         }
         if (list === 'steps') {
           inIngredientList = false;
+          stepsReadUntil = i;
+          while (lines[stepsReadUntil]?.listItem) stepsReadUntil++;
         } else if (list === 'ambiguous') {
           ambiguousList ??= { group: current, number: groups.length, from: current.ingredients.length };
         }
@@ -238,7 +264,13 @@ export function segmentPost(source: Line[], pack: LanguagePack): SegmentedPost {
         diagnostics.push({ code: 'list-without-heading', lines: [line.text] });
         return;
       }
-      strayList.push(line);
+      // An ordered list in the steps that opens after a line outside a list (a method heading)
+      // and reads as steps is steps already, not a list left in them.
+      if (line.list === 'ordered' && i >= stepsReadUntil && !isListItem(lines[i - 1] as Line) && readsAsStepList(lines, i, pack)) {
+        stepsReadUntil = i;
+        while (lines[stepsReadUntil]?.listItem) stepsReadUntil++;
+      }
+      if (i >= stepsReadUntil) strayList.push(line);
       current.body.push(line);
       return;
     }
@@ -254,6 +286,12 @@ export function segmentPost(source: Line[], pack: LanguagePack): SegmentedPost {
 
   if (groups.length === 0) diagnostics.push({ code: 'no-ingredient-group', lines: [] });
   const { outro, ambiguous } = splitOutro(groups, pack);
+  // A line moved to the outro is no longer in the steps: it leaves its `list-in-steps`, and a
+  // diagnostic left without lines is dropped.
+  for (const { diagnostic, lines: stray } of strayDiagnostics) {
+    diagnostic.lines = stray.filter((l) => !outro.includes(l)).map((l) => l.text);
+    if (diagnostic.lines.length === 0) diagnostics.splice(diagnostics.indexOf(diagnostic), 1);
+  }
   const method = groups.flatMap((g) => g.body).filter((l) => l.text);
   const trailingAmbiguous = ambiguous && { line: ambiguous, detail: `method line ${method.indexOf(ambiguous) + 1} of ${method.length}` };
   return { intro, groups, outro, trailingAmbiguous, listKindAmbiguous, sharedMethod: sharesOneMethod(groups), diagnostics };
@@ -276,10 +314,10 @@ function sharesOneMethod(groups: IngredientGroup[]): boolean {
 type TrailingVerdict = 'step' | 'editorial' | 'ambiguous';
 
 const EMPHASIS = (l: Line) => l.marks.includes('em') || l.marks.includes('strong');
-/** A line wholly inside parentheses, closing punctuation aside. */
-const PARENTHESISED = /^\s*\(.*\)\s*[.!…]*\s*$/;
+/** A line wholly inside parentheses or square brackets, closing punctuation aside. */
+const PARENTHESISED = /^\s*(?:\(.*\)|\[.*\])\s*[.!…]*\s*$/;
 
-const EDITORIAL_LEADS = (pack: LanguagePack) => [pack.vocabulary.advicePrefix, pack.vocabulary.editorialLead];
+const EDITORIAL_LEADS = (pack: LanguagePack) => [pack.vocabulary.advicePrefix, pack.vocabulary.editorialLead, pack.vocabulary.variantLead];
 
 /** A lead that labels the line as editorial whatever it asks for: a note, a tip, a variant. */
 const opensEditorially = (l: Line, pack: LanguagePack) => EDITORIAL_LEADS(pack).some((lead) => lead.test(l.text));
@@ -311,22 +349,48 @@ const asksForAction = (l: Line, pack: LanguagePack) =>
   pack.vocabulary.instruction.test(l.text) || pack.vocabulary.durationMention.test(l.text);
 
 /**
+ * A modal offering an option, unless the clause before it opens with an instruction, or the line
+ * sets a condition of the process ("if the sauce is too thin"): an optional step of this recipe.
+ */
+const offersOption = (l: Line, pack: LanguagePack) => {
+  const m = pack.vocabulary.optionalModal.exec(l.text);
+  return m !== null && !pack.vocabulary.instruction.test(m[1] ?? '') && !pack.vocabulary.processCondition.test(l.text);
+};
+
+/** Unit conversions and nothing else: "1 cup = 25 cl", several joined by "," or ";". */
+const onlyConverts = (l: Line, pack: LanguagePack) => {
+  const side = String.raw`(?:${pack.vocabulary.decimalNumber}|${pack.vocabulary.fractionCharacter})\s*(?:\p{L}+\.?\s*){0,3}`;
+  const equation = String.raw`${side}=\s*${side}`;
+  return new RegExp(String.raw`^\s*${equation}(?:[,;]\s*${equation})*[.!]?\s*$`, 'u').test(l.text);
+};
+
+/**
  * How a line after the steps reads, against the lines of its body before it. An ordered list item
- * is a step. A note, tip or variant lead makes it editorial, unless the text after the lead asks
- * for an action or states a fact (a number): such a line is ambiguous. A first-person marker makes
+ * is a step. A line that cannot live in Gram text (links, Gram-reserved characters) is editorial.
+ * A variant lead makes it editorial whatever follows: a variant is not a step of this recipe. So
+ * does a modal offering an option, after a note or tip lead too, unless the clause before the
+ * modal opens with an instruction. A note or tip lead makes it editorial, unless the text after
+ * the lead asks for an action or states a fact (a number): such a line is ambiguous; unit
+ * conversions alone after the lead are no fact of the recipe. A first-person marker makes
  * it editorial, unless it asks for an action or states a fact: such a line is ambiguous, under a
  * notes heading too. A notes heading above it makes it editorial, and so does a whole-line aside
- * without a number; with an action, such a line is ambiguous. An emphasis the steps above do not carry, or a paragraph after
- * an ordered list of steps, is too weak alone: such a line is ambiguous. Without any of these, an
- * action (an instruction or a duration) is a step, and anything else is ambiguous.
+ * without a number; with an action, such a line is ambiguous. An emphasis the steps above do not
+ * carry, or a paragraph after an ordered list of steps, is too weak alone: such a line is
+ * ambiguous. Without any of these, an action (an instruction or a duration) is a step, and
+ * anything else is ambiguous.
  */
 function trailingVerdict(body: Line[], k: number, pack: LanguagePack): TrailingVerdict {
   const l = body[k] as Line;
   if (l.list === 'ordered') return 'step';
+  // The generator moves it to the article whatever it says: it never stops the reading.
+  if (leavesGram(l)) return 'editorial';
+  if (pack.vocabulary.variantLead.test(l.text)) return 'editorial';
   if (opensEditorially(l, pack)) {
     const rest = afterLead(l, pack);
+    if (offersOption(rest, pack) || onlyConverts(rest, pack)) return 'editorial';
     return asksForAction(rest, pack) || statesFact(rest, pack) ? 'ambiguous' : 'editorial';
   }
+  if (offersOption(l, pack)) return 'editorial';
   const before = body.slice(0, k).filter((b) => b.text);
   const action = asksForAction(l, pack);
   const firstPerson = pack.vocabulary.firstPerson.test(l.text);
@@ -343,7 +407,7 @@ function trailingVerdict(body: Line[], k: number, pack: LanguagePack): TrailingV
  * an ambiguous line, which stays and is reported. A notes heading is read like any line, and so
  * are the lines after it: a step after it stops the reading. The first line of the body is never
  * taken: the method keeps a step, and that line is reported when it reads otherwise, whether the
- * lines after it moved or it is the only line of the body.
+ * lines after it moved or it is the only line of the body, unless it leaves the Gram anyway.
  */
 function splitOutro(groups: IngredientGroup[], pack: LanguagePack): { outro: Line[]; ambiguous: Line | null } {
   const last = groups.at(-1);
@@ -364,9 +428,10 @@ function splitOutro(groups: IngredientGroup[], pack: LanguagePack): { outro: Lin
     start = k;
   }
   // Every line after the first one moves, or the first one is the only one: it stays, reported
-  // unless it is a step.
+  // unless it is a step or the generator moves it to the article anyway.
   const firstIsLast = !stopped && (start < body.length || texts.length === 1);
-  if (firstIsLast && trailingVerdict(body, first, pack) !== 'step') ambiguous = body[first] as Line;
+  const firstLine = body[first] as Line;
+  if (firstIsLast && !leavesGram(firstLine) && trailingVerdict(body, first, pack) !== 'step') ambiguous = firstLine;
   last.body = body.slice(0, start);
   return { outro: body.slice(start), ambiguous };
 }
