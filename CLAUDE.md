@@ -61,8 +61,9 @@ and parameterised on the way in, and the corpus and CLI of M3 are in place:
   options), `resolve` (the image resolver and local image references) and `acquire` (corpus,
   local copy and download as media sources);
 - `src/corpus/`: `classify` (published items to recipes, articles and pages), `markdown`,
-  `provenance`, `manifest` (hashes), `plan` (the pure `planCorpus`: resume statuses, writes, URL
-  map) and `report` (JSON and Markdown migration reports);
+  `provenance`, `links` (body links to corpus-relative paths), `manifest` (hashes), `plan`
+  (the pure `planCorpus`: resume statuses, writes, URL map) and `report` (JSON and Markdown
+  migration reports);
 - `src/paths.ts`: safe slugs;
 - `src/cli/`: `main` (the `wp2gram` entry point and exit codes), `inventory`, `migrate` (the
   orchestration), and the `fs` and `fetch` adapters. Only `src/cli/` imports `node:fs`.

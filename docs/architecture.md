@@ -112,8 +112,8 @@ error, under one of 21 codes, checked in this order:
 - **yield**: a heading stating a yield leaves `portions` or `makes` in the frontmatter
   (`yield-missing`);
 - **images and links**: every image is in the article, under its URL or its resolved file
-  (`image-missing`), and every http(s) link target survives or is declared dropped
-  (`link-missing`).
+  (`image-missing`), and every http(s) link target survives, under its URL or the corpus path
+  the link resolver rewrote it to, or is declared dropped (`link-missing`).
 
 The report also lists where each source line was found, the images, and how many times each
 rewrite applied.
@@ -138,13 +138,23 @@ checked in that one file.
    whose slug `safeSlug` refuses is never normalised into a path: it is left out, counted as
    `unsafeSlugs` and reported as an `unsafe-slug` diagnostic on its WordPress id (an item already
    excluded for an earlier reason keeps that reason). Per-item diagnostics (`ReportDiagnostic`,
-   `src/corpus/report.ts`) reach `buildReport` through `Classification.diagnostics`.
+   `src/corpus/report.ts`) reach `buildReport` through `Classification.diagnostics`, and through
+   `ReportInput.diagnostics` for those found while generating (step 3).
 2. Plan the media once per kind and acquire them (corpus, then `--media`, then `--download`);
    image URLs resolve to the files actually present.
 3. Generate each item: the Gram draft, its editorial article and review for a recipe
    (`generateDraft`), a Markdown document for an article or a page (`markdownDocument`), and the
    WordPress provenance in the review file (`provenanceOf`). Documents carry astro-gram's
-   frontmatter keys, each written only when the source has the value.
+   frontmatter keys, each written only when the source has the value. Body links go through the
+   link index (`linkIndex`, `src/corpus/links.ts`, pure), built before any item is generated from
+   every corpus item's URL and main document (the entries `url-map.json` is written from) and
+   from the links of the posts and pages left out. A link to a corpus item becomes that
+   document's path relative to the linking `.md` (fragment kept toward a `.md`, dropped toward a
+   `.gram`); a link to the blog with no corpus target, including any link with a query string,
+   is kept and reported as `unresolved-internal-link` with the reason `excluded` or `unknown`;
+   uploads and other sites are left alone. Blog hosts are those the export names (channel link,
+   site URL, items' own links), compared without scheme; `www.<host>` resolves only when the
+   export names it, and is reported otherwise.
 4. Run the official toolchain and the faithfulness check on each recipe.
 5. Plan the corpus (`planCorpus`, `src/corpus/plan.ts`, pure) against the previous manifest and
    the hashes of the files on disk, then write it (`writeCorpus`, `src/cli/fs.ts`), followed by

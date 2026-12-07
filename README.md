@@ -98,6 +98,15 @@ it is counted under `unsafeSlugs` and gets an `unsafe-slug` diagnostic, and the 
 A rerun keeps any item whose files were edited by hand (`kept (manual)`) and never overwrites a
 file it did not write (`kept (unrecorded)`).
 
+A body link to another published post or page of the blog is written as the relative path of
+that item's main document, as `url-map.json` records it (`../recipes/<slug>.gram` from an
+article, for instance), so the corpus links to itself without any site routing. Links are
+compared without their scheme, trailing slash or percent-encoding, on the hosts the export
+names (its channel link, its site URL and the items' own links). A fragment is kept toward a
+`.md` and dropped toward a `.gram`. A link to the blog that matches no corpus item (a draft, an
+excluded item, an unknown path, a query string) is left as it is and reported; uploads are left
+to the media pipeline, and links to other sites are untouched.
+
 ### Migration report
 
 `reports/migration.json` holds the totals, the excluded counts by reason, the renamed and
@@ -111,6 +120,7 @@ rendered in the Diagnostics section of the Markdown report.
 | Code | Meaning |
 |---|---|
 | `unsafe-slug` | a published item left out because its slug is not safe as a file name; the slug is not repeated |
+| `unresolved-internal-link` | a link of the item to the blog with no corpus target, kept unchanged; `detail` is the reason (`excluded` when it matches an item left out of the corpus, `unknown` otherwise), a space, then the link as the post shows it |
 
 ## Documentation
 
