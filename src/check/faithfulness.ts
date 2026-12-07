@@ -15,6 +15,7 @@ import { segmentPost } from '../extract/segment.js';
 import type { Amount } from '../gram/contradiction.js';
 import { contradictingQuantity, sourceAmount } from '../gram/contradiction.js';
 import type { ImageResolver, LinkResolver } from '../gram/generate.js';
+import { mentionsOf, sharesMentionPhrase } from '../gram/annotate.js';
 import { relativeReference } from '../gram/generate.js';
 import { readingOrder } from '../gram/step-text.js';
 import type { Compiled } from '../gram/toolchain.js';
@@ -47,6 +48,7 @@ export type FaithfulnessErrorCode =
   | 'alias-unrelated'
   | 'quantity-contradicts-text'
   | 'group-without-steps'
+  | 'ingredient-cross-group'
   | 'timer-back-reference'
   | 'timer-rate'
   | 'editorial-in-steps';
@@ -137,11 +139,20 @@ interface CompiledUsage {
   name: string;
   /** A reference (`@&`) to an ingredient defined earlier. */
   reference: boolean;
+  /** The index of its step in `method`, null on a declaration line. */
+  step: number | null;
+  /** Its offset in that step's text as `method` shows it. */
+  at: number;
 }
 
-/** Raw ingredient usages in reading order, definitions and references (`@&`) alike. */
-function ingredientUsages(compiled: Compiled, pack: LanguagePack): CompiledUsage[] {
+/**
+ * Raw ingredient usages in reading order, definitions and references (`@&`) alike, and the
+ * method: the text of every step but the declaration lines, each mention shown as its alias or
+ * name and a space, any other token left out.
+ */
+function ingredientUsages(compiled: Compiled, pack: LanguagePack): { usages: CompiledUsage[]; method: string[] } {
   const usages: CompiledUsage[] = [];
+  const method: string[] = [];
   compiled.sections.forEach((section, sectionIndex) => {
     const steps = stepsOf(section);
     steps.forEach((step, stepIndex) => {
@@ -152,15 +163,20 @@ function ingredientUsages(compiled: Compiled, pack: LanguagePack): CompiledUsage
       const declaration =
         !listedForNext && step.content.every((t) => (typeof t === 'string' ? /^[\s,]*$/.test(t) : ingredientToken(t) !== null));
       let before = '';
+      let shown = '';
       for (const t of step.content) {
         if (typeof t === 'string') {
           before = t;
+          shown += t;
           continue;
         }
         const previous = before;
         before = '';
         const u = ingredientToken(t);
         if (!u) continue;
+        const at = shown.length;
+        // The compiled text after a mention starts without its space.
+        shown += `${u.alias ?? ingredientName(compiled, u.id) ?? ''} `;
         const name = rawIngredientName(compiled, u.id);
         if (name === null) continue;
         usages.push({
@@ -173,11 +189,37 @@ function ingredientUsages(compiled: Compiled, pack: LanguagePack): CompiledUsage
           declaration,
           name: u.alias ?? name,
           reference: u.reference,
+          step: declaration ? null : method.length,
+          at,
         });
       }
+      if (!declaration) method.push(shown);
     });
   });
-  return usages;
+  return { usages, method };
+}
+
+/**
+ * In a method every list shares, whether the quantity a list line expects of `id`, placed on
+ * the method mention `usage`, may belong to another group: the id, or a phrase a text may use to
+ * mention it (`sharesMentionPhrase`), is listed by another group, and the mention is not the only
+ * one of the method whose text states that quantity (`statesQuantity`, as `pick` reads it).
+ */
+function crossGroup(
+  usage: CompiledUsage,
+  id: string,
+  expected: Quantity,
+  elsewhere: { ids: Set<string>; names: string[] },
+  method: string[],
+  compiled: Compiled,
+  pack: LanguagePack,
+): boolean {
+  const name = rawIngredientName(compiled, id);
+  if (usage.step === null || expected.amount === null || name === null) return false;
+  if (!elsewhere.ids.has(id) && !sharesMentionPhrase(name, elsewhere.names, pack)) return false;
+  const stating = mentionsOf(method, name, pack).filter((m) => pack.statesQuantity(m.lead, expected.amount, expected.unit));
+  const [only] = stating;
+  return !(stating.length === 1 && only?.line === usage.step && only.at === usage.at);
 }
 
 type Quantity = { amount: string | null; unit: string | null };
@@ -299,7 +341,7 @@ function checkIngredients(ctx: CheckContext): FaithfulnessReport['ingredients'] 
   /** Groups with at least one ingredient named in a step rather than on a declaration line. */
   const groupsInSteps = new Set<number>();
 
-  const allUsages = compiled ? ingredientUsages(compiled, pack) : [];
+  const { usages: allUsages, method } = compiled ? ingredientUsages(compiled, pack) : { usages: [], method: [] };
   // The definitions no list line has paired with yet.
   const remaining = allUsages.filter((u) => !u.reference);
   // The recipe-wide ledger: usages a source line accounts for. An ordinary line consumes the
@@ -361,6 +403,12 @@ function checkIngredients(ctx: CheckContext): FaithfulnessReport['ingredients'] 
     return -1;
   };
 
+  /** The ids and list names of the groups other than `group`, read as the generator reads them. */
+  const elsewhereOf = (group: number) => ({
+    ids: new Set(listLines.filter((l) => l.group !== group).flatMap((l) => l.ids)),
+    names: listLines.filter((l) => l.group !== group).flatMap((l) => listItems(l.parsed, pack).map((item) => item.name)),
+  });
+
   let matched = 0;
   let reinterpreted = 0;
   const failed = new Set<number>();
@@ -396,6 +444,10 @@ function checkIngredients(ctx: CheckContext): FaithfulnessReport['ingredients'] 
       }
       // A "+" line is checked as a whole below, unless the review declared its quantity.
       if (plusLine) continue;
+      // In a method every list shares, a quantity on a mention another group may own is a guess.
+      if (usage && seg.sharedMethod && compiled && crossGroup(usage, id, expected, elsewhereOf(group), method, compiled, pack)) {
+        errors.push({ code: 'ingredient-cross-group', source: raw, detail: `${id}: method step ${(usage.step ?? 0) + 1} of ${method.length}` });
+      }
       // A line listing several bare ingredients has no quantity.
       if (usage && !(sameAmount(expectedAmount, compiledAmount(usage.qty)) && sameUnit(expectedUnit, usage.unit))) {
         errors.push({
