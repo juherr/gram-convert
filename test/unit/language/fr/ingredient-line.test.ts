@@ -80,6 +80,8 @@ describe('parseIngredientLine', () => {
     // A comma item without a quantity is a note or a detail: the line is no list.
     ['200 g de farine, tamisée', { amount: '200', unit: 'g', name: 'farine, tamisée' }],
     ['1 oignon, émincé', { amount: '1', unit: null, name: 'oignon, émincé' }],
+    // A decimal comma separates no items: the line is no list.
+    ['1 brique de lait de 0,5 L', { amount: '1', unit: null, name: 'brique de lait de 0,5 L' }],
   ])('reads %j', (raw, expected) => {
     const line = parseIngredientLine(raw);
     expect(line).toEqual({
