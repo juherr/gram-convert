@@ -136,7 +136,7 @@ keeps its remote URL.
   it moved or because it is the only line of the method, it is reported the same way
   (`trailing-text-ambiguous`, `method line 1 of 1`: the method is that line alone).
 - `extract/inventory` builds content-free statistics over a WXR document: counts, public slugs
-  and public permalinks only.
+  and public permalinks only, plus category names with their e-mail addresses redacted.
 - `gram/annotate` marks durations, temperatures and ingredient mentions in the instruction text.
   A list line offering alternatives (`200 g de beurre ou margarine`) stays one ingredient, and a
   step may name it by either alternative: the first mention of any of them in reading order
@@ -377,11 +377,18 @@ reaches it by accident.
   read as HTML: an address written with entities (`cook&#64;example.test`) or split across
   inline markup (`cook<span>@example.test</span>`, joined where `htmlToLines` joins text) is
   replaced in the source, the markup and every other character left as written, and entities
-  decoded once (`&amp;#64;` stays). Titles and term names are plain text: `parseWxr` decodes
+  decoded once. Titles and term names are plain text: `parseWxr` decodes
   every HTML5 character reference in them once, as parse5 decodes body text (`entities`,
   `DecodingMode.Legacy`), so `cook&commat;example.test` reaches the redaction as an address,
-  `&amp;#64;` becomes the literal text `&#64;`, and no markup is parsed. The frontmatter writes
-  that plain value; a term's redactions count on every item carrying the term. Each item
+  `&amp;#64;` becomes the literal text `&#64;`, and no markup is parsed. Since a renderer would
+  show that `&#64;` as `@`, the address pattern also accepts an `@` (`&#64;`, `&#x40;`,
+  `&commat;`), a dot (`&#46;`, `&#x2e;`, `&period;`), and in the local part or domain a `+`
+  (`&#43;`, `&#x2b;`, `&plus;`) or `-` (`&#45;`, `&#x2d;`) written as a reference, the numeric
+  ones with or without their `;` but never run on into a longer number (`&#460;`, `&#x2e5`),
+  the named ones with their `;`, each encoded once or more through `&amp;`, without decoding
+  anything. A media name stays one whatever form its dot takes (`photo@2x&#46;jpg`); a letter
+  or any other character written as a reference is not recognised there. The
+  frontmatter writes that plain value; a term's redactions count on every item carrying the term. Each item
   counts its `redactedEmails` (occurrences, `mailto:` targets included); the migration report
   adds a loss on the item
   (`<n> e-mail address(es) redacted`) and the `emails:redacted` total, never the address. The

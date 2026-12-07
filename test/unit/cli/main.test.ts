@@ -8,6 +8,8 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { main } from '../../../src/cli/main.js';
+import { REDACTED_EMAIL } from '../../../src/wxr/privacy.js';
+import { countEmailLike, countPresent, decodeHtml } from '../../support/leaks.js';
 
 const wxrPath = fileURLToPath(new URL('../../fixtures/wxr/corpus.xml', import.meta.url));
 const repoRoot = fileURLToPath(new URL('../../../', import.meta.url));
@@ -76,6 +78,26 @@ describe('main: inventory', () => {
     expect(JSON.parse(stdout).publishedPosts.count).toBe(6);
   });
 
+  it('prints category names without their e-mail addresses, plain or entity-encoded', async () => {
+    const fixture = fileURLToPath(new URL('../../fixtures/wxr/inventory-categories.xml', import.meta.url));
+    const addresses = ['plain', 'decimal', 'hex', 'named'].map((label) => `basil.${label}@example.test`);
+
+    expect(await run('inventory', fixture)).toBe(0);
+
+    expect(stderr).toBe('');
+    expect(countPresent(stdout, addresses), 'category addresses').toBe(0);
+    expect(countEmailLike(stdout), 'e-mail-like strings').toBe(0);
+    const names = JSON.parse(stdout).categories.map((c: { name: string }) => c.name);
+    expect(names).toEqual([
+      `Write to ${REDACTED_EMAIL} today`,
+      `Ask ${REDACTED_EMAIL}`,
+      `Ask ${REDACTED_EMAIL}`,
+      `Ask ${REDACTED_EMAIL}`,
+      'Soups &amp; stews &#64; home',
+      'Soups & stews',
+    ]);
+  });
+
   it('refuses a migrate-only option with exit code 2 and a usage line', async () => {
     expect(await run('inventory', wxrPath, '--out', out)).toBe(2);
     expect(stdout).toBe('');
@@ -129,6 +151,55 @@ describe('main: migrate', () => {
     expect(stdout).not.toContain('\trecipes/');
     await stat(join(out, 'recipes', 'tuiles-sumac.gram'));
     await stat(join(out, 'reports', 'migration.json'));
+  });
+
+  it('writes no double-encoded address of a title or a term name to the corpus or the reports', async () => {
+    const xml = (await readFile(wxrPath, 'utf8'))
+      .replace('Tuiles pourpres au sumac du mardi', 'Tuiles someone&amp;#64;example.invalid')
+      .replace('"tuiles-biscuits"><![CDATA[Tuiles et biscuits]]>', '"tuiles-biscuits"><![CDATA[Ask someone&amp;#x40;example.invalid]]>')
+      .replace('"sumac"><![CDATA[sumac]]>', '"sumac"><![CDATA[someone&amp;commat;example.invalid]]>');
+    const encoded = join(root, 'encoded.xml');
+    await writeFile(encoded, xml);
+
+    expect(await run('migrate', encoded, '--out', out)).toBe(0);
+
+    const written: string[] = [];
+    for (const entry of await readdir(out, { recursive: true, withFileTypes: true })) {
+      if (entry.isFile()) written.push(await readFile(join(entry.parentPath, entry.name), 'utf8'));
+    }
+    expect(written.some((text) => text.includes(REDACTED_EMAIL)), 'a redacted address').toBe(true);
+    for (const text of written) {
+      expect(countPresent(text, ['someone']), 'address local part').toBe(0);
+      expect(countEmailLike(decodeHtml(decodeHtml(text))), 'e-mail-like strings').toBe(0);
+    }
+    expect(stdout).toContain('emails:redacted: 3\n');
+  });
+
+  it('writes no address whose dot is entity-encoded to the corpus, the reports or the inventory', async () => {
+    const xml = (await readFile(wxrPath, 'utf8'))
+      .replace('Tuiles pourpres au sumac du mardi', 'Tuiles someone&amp;#64;example&amp;period;invalid')
+      .replace('"tuiles-biscuits"><![CDATA[Tuiles et biscuits]]>', '"tuiles-biscuits"><![CDATA[Ask someone@example&period;invalid]]>')
+      .replace('"sumac"><![CDATA[sumac]]>', '"sumac"><![CDATA[first&amp;#46;last&amp;commat;example&amp;#x2e;invalid]]>')
+      .replace('<wp:cat_name><![CDATA[Chutneys aigres]]>', '<wp:cat_name><![CDATA[Ask someone&#64;example&#x2E;invalid]]>');
+    const encoded = join(root, 'encoded.xml');
+    await writeFile(encoded, xml);
+
+    expect(await run('migrate', encoded, '--out', out)).toBe(0);
+    const migrated = stdout;
+    reset();
+    expect(await run('inventory', encoded)).toBe(0);
+
+    const written: string[] = [stdout];
+    for (const entry of await readdir(out, { recursive: true, withFileTypes: true })) {
+      if (entry.isFile()) written.push(await readFile(join(entry.parentPath, entry.name), 'utf8'));
+    }
+    expect(written.some((text) => text.includes(REDACTED_EMAIL)), 'a redacted address').toBe(true);
+    expect(stdout, 'inventory category redacted').toContain(`Ask ${REDACTED_EMAIL}`);
+    for (const text of written) {
+      expect(countPresent(text, ['someone', 'first', 'last&']), 'address parts').toBe(0);
+      expect(countEmailLike(decodeHtml(decodeHtml(decodeHtml(text)))), 'e-mail-like strings').toBe(0);
+    }
+    expect(migrated).toContain('emails:redacted: 3\n');
   });
 
   it('applies every repeated --regenerate', async () => {

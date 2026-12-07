@@ -20,7 +20,7 @@ import type { MediaFetcher } from '../../../src/media/acquire.js';
 import { RECOMPUTED_SUFFIX } from '../../../src/review/review.js';
 import { siteConfigFrom } from '../../../src/site/config.js';
 import { parseWxr } from '../../../src/wxr/parse.js';
-import { toPublishable } from '../../../src/wxr/privacy.js';
+import { REDACTED_EMAIL, toPublishable } from '../../../src/wxr/privacy.js';
 import { countEmailLike, countIpv4, countIpv6, countPresent, decodeHtml } from '../../support/leaks.js';
 
 const wxrPath = fileURLToPath(new URL('../../fixtures/wxr/corpus.xml', import.meta.url));
@@ -686,7 +686,7 @@ describe('migrate', () => {
     expect(countEmailLike(decodeHtml(text))).toBe(0);
   });
 
-  it('writes a double-encoded reference of a title as its literal text, which is no address', async () => {
+  it('redacts the double-encoded addresses of a title, whose literal `&#64;` would render as @', async () => {
     const xml = (await readFile(wxrPath, 'utf8')).replace(
       '<![CDATA[Tuiles pourpres au sumac du mardi]]>',
       '<![CDATA[Tuiles de cook&amp;#64;example.test et chef&amp;commat;example.test]]>',
@@ -696,17 +696,13 @@ describe('migrate', () => {
 
     const { report } = await migrate(options({ wxrPath: leaky }));
 
-    expect(report.items.find((i) => i.wpId === 510)?.losses.some((l) => l.includes('redacted'))).toBe(false);
+    expect(report.items.find((i) => i.wpId === 510)?.losses).toContain('2 e-mail addresses redacted');
     const gram = await readFile(join(out, 'recipes/tuiles-sumac.gram'), 'utf8');
-    expect(gram).toContain("title: 'Tuiles de cook&#64;example.test et chef&commat;example.test'");
+    expect(gram).toContain(`title: 'Tuiles de ${REDACTED_EMAIL} et ${REDACTED_EMAIL}'`);
     const snap = await snapshot(out);
     const files = await Promise.all(Object.keys(snap).map((p) => readFile(join(out, p), 'utf8')));
-    expect(countEmailLike(files.join('\n'))).toBe(0);
-    // A frontmatter value is plain text, not HTML: its `&#64;` is literal and reads as no address.
-    // Every other part of the corpus is Markdown or Gram, where a reference would render, so it is
-    // scanned once decoded.
-    const withoutFrontmatter = files.map((f) => f.replace(/^---\n[\s\S]*?\n---\n/, '')).join('\n');
-    expect(countEmailLike(decodeHtml(withoutFrontmatter))).toBe(0);
+    // Every part of the corpus, frontmatter included, is scanned once decoded, as a renderer shows it.
+    expect(countEmailLike(decodeHtml(files.join('\n')))).toBe(0);
   });
 
   it('writes no address that the line reader joins across a skipped element', async () => {

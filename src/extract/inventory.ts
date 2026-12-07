@@ -1,18 +1,20 @@
 import { htmlToLines } from '../html/lines.js';
 import type { IngredientIssue, LanguagePack } from '../language/types.js';
 import type { SiteConventions } from '../site/conventions.js';
+import { redactEmails } from '../wxr/privacy.js';
 import type { WxrDocument } from '../wxr/types.js';
 import { segmentPost } from './segment.js';
 
 /**
  * Aggregated, content-free statistics over a WXR export: counts, public slugs and public
  * permalinks only, so the result can be committed without exposing private drafts, authors or
- * comments. It reads the raw document in memory.
+ * comments. It reads the raw document in memory; category names, the one free text it copies,
+ * have their e-mail addresses redacted as `toPublishable` redacts the term names of items.
  */
 export interface Inventory {
   site: WxrDocument['site'];
   itemsByTypeAndStatus: Record<string, number>;
-  categories: { slug: string; name: string; parentSlug: string | null; publishedPosts: number }[];
+  categories: { id: number; slug: string; name: string; parentSlug: string | null; publishedPosts: number }[];
   tagCount: number;
   publishedPosts: PostStats;
   draftPosts: PostStats;
@@ -114,8 +116,12 @@ export function buildInventory(doc: WxrDocument, conventions: SiteConventions): 
   return {
     site: doc.site,
     itemsByTypeAndStatus,
+    // Copied field by field, so a field added to the raw category never reaches the output.
     categories: doc.categories.map((c) => ({
-      ...c,
+      id: c.id,
+      slug: c.slug,
+      name: redactEmails(c.name).text,
+      parentSlug: c.parentSlug,
       publishedPosts: published.filter((p) => p.categories.some((pc) => pc.slug === c.slug)).length,
     })),
     tagCount: doc.tags.length,
