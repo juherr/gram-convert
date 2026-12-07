@@ -20,6 +20,13 @@ describe('listItems with the fr pack', () => {
     expect(itemsOf('sel, poivre')).toEqual([item('sel'), item('poivre')]);
   });
 
+  it('gives a later item stating no quantity none, not the first item quantity', () => {
+    const [first, ...later] = itemsOf('un peu de sel, poivre, muscade');
+    expect(first).toEqual(item('sel', null, fr.parseIngredientLine('un peu de sel, poivre, muscade').unit));
+    expect(first?.unit).not.toBeNull();
+    expect(later).toEqual([item('poivre'), item('muscade')]);
+  });
+
   it('gives every item of a distributive line the line quantity', () => {
     expect(itemsOf('5 g de chacune des épices suivantes : cumin, paprika')).toEqual([item('cumin', '5', 'g'), item('paprika', '5', 'g')]);
   });

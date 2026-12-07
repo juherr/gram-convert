@@ -18,8 +18,8 @@ export interface ListItem {
  *   alternative mandatory;
  * - each item of a distributive line takes the line's quantity, as the source says;
  * - the first item of a possible list keeps the line's quantity, and every later item is
- *   parsed on its own: one stating a quantity takes it, one stating none keeps the line's
- *   (empty) quantity, as before. A later item whose quantity leaves no name, or holds a "+",
+ *   parsed on its own: one stating a quantity takes it, one stating none gets none (the
+ *   first item's quantity, "un peu de" included, is never copied to it). A later item whose quantity leaves no name, or holds a "+",
  *   keeps the line whole, as does a measured line whose later items do not all state their
  *   own quantity: splitting either would need a guess;
  * - any other line is one item.
@@ -38,6 +38,6 @@ export function listItems(parsed: IngredientLine, pack: LanguagePack): ListItem[
   if (parsed.amount !== null && stated.length < later.length) return whole;
   return [
     lineQuantity(first),
-    ...later.map(({ text, own }) => (own.amount === null ? lineQuantity(text) : { name: own.name, amount: own.amount, unit: own.unit })),
+    ...later.map(({ text, own }) => (own.amount === null ? { name: text, amount: null, unit: null } : { name: own.name, amount: own.amount, unit: own.unit })),
   ];
 }
