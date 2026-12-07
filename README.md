@@ -44,8 +44,9 @@ npm run wp2gram -- migrate <export.xml> --out <dir> [--config <file>] [--media <
                            [--dry-run] [--regenerate <id|slug>]...
 ```
 
-- `inventory` prints a JSON inventory of the export: items per type and status, categories,
-  published and draft posts, comments, media and permalinks.
+- `inventory` prints a JSON inventory of the export: items per type and status, categories
+  (e-mail addresses in their names redacted), published and draft posts, comments, media and
+  permalinks.
 - `migrate` writes the corpus to `--out` and prints the report totals.
   - `--media <dir>`: a local copy of `wp-content/uploads`; images are copied from it.
   - `--download`: fetch the images not found locally from the site, one at a time, with the

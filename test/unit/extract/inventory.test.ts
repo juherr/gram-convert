@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { buildInventory } from '../../../src/extract/inventory.js';
 import { fr } from '../../../src/language/fr/index.js';
 import { siteConventions } from '../../../src/site/conventions.js';
+import { REDACTED_EMAIL } from '../../../src/wxr/privacy.js';
 import type { WxrComment, WxrDocument, WxrItem } from '../../../src/wxr/types.js';
 import { countEmailLike, countIpv4, countPresent } from '../../support/leaks.js';
 
@@ -164,5 +165,33 @@ describe('buildInventory', () => {
     expect(countEmailLike(serialized), 'e-mail-like strings').toBe(0);
     expect(countIpv4(serialized), 'IPv4 addresses').toBe(0);
     expect(countPresent(serialized, [login, authorEmail, commenterName, commenterEmail, commentBody])).toBe(0);
+  });
+
+  describe('category names', () => {
+    const categoryAddress = 'thym.citron@example.test';
+    const withCategories = (names: string[]): WxrDocument => ({
+      ...doc,
+      categories: names.map((name, i) => ({ id: 100 + i, slug: `categorie-${i}`, name, parentSlug: null })),
+    });
+    const namesOf = (names: string[]) =>
+      buildInventory(withCategories(names), siteConventions(fr)).categories.map((c) => c.name);
+
+    it('redacts an e-mail address and keeps the rest of the name', () => {
+      const names = namesOf([`Écrire à ${categoryAddress} svp`]);
+
+      expect(countPresent(JSON.stringify(names), [categoryAddress]), 'category address').toBe(0);
+      expect(names).toEqual([`Écrire à ${REDACTED_EMAIL} svp`]);
+    });
+
+    it('keeps a name without an address, and its id, slug and parent, unchanged', () => {
+      expect(inventory.categories).toEqual([
+        { id: 2, slug: 'legumes-racines', name: 'Légumes racines', parentSlug: null, publishedPosts: 1 },
+        { id: 3, slug: 'uncategorized', name: 'Non classé', parentSlug: null, publishedPosts: 0 },
+      ]);
+    });
+
+    it('does not decode a second time a name the parser already decoded', () => {
+      expect(namesOf(['Soupes &amp; potages &#64; maison'])).toEqual(['Soupes &amp; potages &#64; maison']);
+    });
   });
 });

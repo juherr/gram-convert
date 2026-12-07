@@ -136,7 +136,7 @@ keeps its remote URL.
   it moved or because it is the only line of the method, it is reported the same way
   (`trailing-text-ambiguous`, `method line 1 of 1`: the method is that line alone).
 - `extract/inventory` builds content-free statistics over a WXR document: counts, public slugs
-  and public permalinks only.
+  and public permalinks only, plus category names with their e-mail addresses redacted.
 - `gram/annotate` marks durations, temperatures and ingredient mentions in the instruction text.
   A list line offering alternatives (`200 g de beurre ou margarine`) stays one ingredient, and a
   step may name it by either alternative: the first mention of any of them in reading order

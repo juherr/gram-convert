@@ -8,6 +8,8 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { main } from '../../../src/cli/main.js';
+import { REDACTED_EMAIL } from '../../../src/wxr/privacy.js';
+import { countEmailLike, countPresent } from '../../support/leaks.js';
 
 const wxrPath = fileURLToPath(new URL('../../fixtures/wxr/corpus.xml', import.meta.url));
 const repoRoot = fileURLToPath(new URL('../../../', import.meta.url));
@@ -74,6 +76,26 @@ describe('main: inventory', () => {
 
     expect(await run('inventory', wxrPath, '--config', config)).toBe(0);
     expect(JSON.parse(stdout).publishedPosts.count).toBe(6);
+  });
+
+  it('prints category names without their e-mail addresses, plain or entity-encoded', async () => {
+    const fixture = fileURLToPath(new URL('../../fixtures/wxr/inventory-categories.xml', import.meta.url));
+    const addresses = ['plain', 'decimal', 'hex', 'named'].map((label) => `basil.${label}@example.test`);
+
+    expect(await run('inventory', fixture)).toBe(0);
+
+    expect(stderr).toBe('');
+    expect(countPresent(stdout, addresses), 'category addresses').toBe(0);
+    expect(countEmailLike(stdout), 'e-mail-like strings').toBe(0);
+    const names = JSON.parse(stdout).categories.map((c: { name: string }) => c.name);
+    expect(names).toEqual([
+      `Write to ${REDACTED_EMAIL} today`,
+      `Ask ${REDACTED_EMAIL}`,
+      `Ask ${REDACTED_EMAIL}`,
+      `Ask ${REDACTED_EMAIL}`,
+      'Soups &amp; stews &#64; home',
+      'Soups & stews',
+    ]);
   });
 
   it('refuses a migrate-only option with exit code 2 and a usage line', async () => {

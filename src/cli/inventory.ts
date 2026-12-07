@@ -1,6 +1,7 @@
 /**
  * `inventory`: the content-free statistics of a WXR export. It reads the raw document, since its
- * output is counts, public slugs and public permalinks only.
+ * output is counts, public slugs and public permalinks only, plus category names whose e-mail
+ * addresses `buildInventory` redacts.
  */
 import { readFile } from 'node:fs/promises';
 
