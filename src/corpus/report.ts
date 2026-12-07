@@ -8,9 +8,22 @@ import type { ItemKind } from './provenance.js';
 
 /**
  * Migration report: what was written, kept or left out, and what the checks found. Built from
- * the corpus items only: an excluded item (draft, private, protected, excluded slug) reaches it
- * as a count, never by title, slug or URL.
+ * the corpus items only: an excluded item (draft, private, protected, excluded or unsafe slug)
+ * reaches it as a count, never by title, slug or URL; an unsafe slug also as a diagnostic on its
+ * WordPress id.
  */
+
+/**
+ * A fact about one item that is neither a faithfulness error nor a loss: an item left out of
+ * the corpus for a reason worth naming, or a degraded step of its migration. `code` is a stable
+ * kebab-case identifier (e.g. `unsafe-slug`); `detail`, when present, never carries private data
+ * (no e-mail address, no person) nor a refused path or slug.
+ */
+export interface ReportDiagnostic {
+  wpId: number;
+  code: string;
+  detail?: string;
+}
 
 /** Per written item: its documents as written or kept on disk, and the checks run on them. */
 export interface ReportItemInput {
@@ -60,6 +73,8 @@ export interface MigrationReport {
   totals: Record<string, number>;
   excluded: Classification['excluded'];
   renamed: Classification['renamed'];
+  /** Sorted by WP id, then code, then detail (none first); counted in `totals['diagnostic:<code>']`. */
+  diagnostics: ReportDiagnostic[];
   items: ReportItem[];
   orphaned: { wpId: number; fileSlug: string }[];
   media: {
@@ -105,7 +120,15 @@ const missingImagesOf = (documents: ReportItemInput['documents'], available: Rea
 const isInError = (item: ReportItem): boolean =>
   item.toolchain === 'failed' || (item.faithfulness?.errors.length ?? 0) > 0 || item.error !== undefined;
 
-const redactionLoss = (n: number): string => `${n} e-mail address${n === 1 ? '' : 'es'} redacted`;
+const compareStrings = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+const compareDetails = (a: string | undefined, b: string | undefined): number =>
+  a === undefined ? (b === undefined ? 0 : -1) : b === undefined ? 1 : compareStrings(a, b);
+
+const sortDiagnostics = (diagnostics: readonly ReportDiagnostic[]): ReportDiagnostic[] =>
+  [...diagnostics].sort((a, b) => a.wpId - b.wpId || compareStrings(a.code, b.code) || compareDetails(a.detail, b.detail));
+
+const redactionLoss =(n: number): string => `${n} e-mail address${n === 1 ? '' : 'es'} redacted`;
 
 export function buildReport(input: ReportInput): MigrationReport {
   const checks = new Map(input.items.map((i) => [i.wpId, i]));
@@ -148,6 +171,8 @@ export function buildReport(input: ReportInput): MigrationReport {
 
   const written = input.classification.items.filter((c) => planned.has(c.item.id)).map((c) => c.item);
   totals['emails:redacted'] = written.reduce((n, i) => n + i.redactedEmails, 0);
+  const diagnostics = sortDiagnostics(input.classification.diagnostics);
+  for (const [code, n] of Object.entries(sortedCounts(diagnostics.map((d) => d.code)))) totals[`diagnostic:${code}`] = n;
 
   const byPath = new Map<string, AcquiredMedia>();
   for (const m of input.media) if (!byPath.has(m.path)) byPath.set(m.path, m);
@@ -159,6 +184,7 @@ export function buildReport(input: ReportInput): MigrationReport {
     totals,
     excluded: input.classification.excluded,
     renamed: input.classification.renamed,
+    diagnostics,
     items,
     orphaned: input.plan.orphaned.map((o) => ({ wpId: o.wpId, fileSlug: o.fileSlug })),
     media: {
@@ -240,6 +266,13 @@ export function reportMarkdown(report: MigrationReport): string {
     table(['Total', 'Count'], Object.entries(report.totals)),
     '## Excluded',
     table(['Reason', 'Count'], Object.entries(report.excluded)),
+    '## Diagnostics',
+    report.diagnostics.length === 0
+      ? 'None.'
+      : [
+          table(['Code', 'Count'], Object.entries(sortedCounts(report.diagnostics.map((d) => d.code)))),
+          table(['WP id', 'Code', 'Detail'], report.diagnostics.map((d) => [d.wpId, d.code, d.detail ?? ''])),
+        ].join('\n\n'),
     '## Items',
     tableOrNone(
       ['WP id', 'Kind', 'File slug', 'Status', 'Toolchain', 'Faithfulness errors', 'Missing images'],

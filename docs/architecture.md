@@ -134,7 +134,11 @@ checked in that one file.
    ingredient group is a recipe; any other published post is an article; a page is a page. A
    draft the toolchain rejects is still written as a recipe, with its toolchain status reported
    as failed. File names are `safeSlug` of the WordPress slug, one namespace per kind; a second
-   item with the same file slug gets `-<wp id>` and is listed in the report.
+   item with the same file slug gets `-<wp id>` and is listed in the report. A published item
+   whose slug `safeSlug` refuses is never normalised into a path: it is left out, counted as
+   `unsafeSlugs` and reported as an `unsafe-slug` diagnostic on its WordPress id (an item already
+   excluded for an earlier reason keeps that reason). Per-item diagnostics (`ReportDiagnostic`,
+   `src/corpus/report.ts`) reach `buildReport` through `Classification.diagnostics`.
 2. Plan the media once per kind and acquire them (corpus, then `--media`, then `--download`);
    image URLs resolve to the files actually present.
 3. Generate each item: the Gram draft, its editorial article and review for a recipe

@@ -9,6 +9,7 @@ import { safeSlug } from '../paths.js';
 import type { SiteConventions } from '../site/conventions.js';
 import type { PublishableDocument, PublishableItem } from '../wxr/privacy.js';
 import type { ItemKind } from './provenance.js';
+import type { ReportDiagnostic } from './report.js';
 
 export interface CorpusItem {
   item: PublishableItem;
@@ -22,13 +23,23 @@ export interface Classification {
   items: CorpusItem[];
   /**
    * Posts and pages left out: drafts (`draft`, `auto-draft`), private posts, published
-   * password-protected ones, published ones whose slug the site excludes, and any other status
-   * (`pending`, `future`, `trash`, …). Attachments, menu items and other post types are not
-   * content and are not counted.
+   * password-protected ones, published ones whose slug the site excludes, published ones whose
+   * slug is not safe as a file name, and any other status (`pending`, `future`, `trash`, …).
+   * An item counts once, under the first of these reasons in that order. Attachments, menu
+   * items and other post types are not content and are not counted.
    */
-  excluded: { drafts: number; private: number; protected: number; excludedSlugs: number; other: number };
+  excluded: {
+    drafts: number;
+    private: number;
+    protected: number;
+    excludedSlugs: number;
+    unsafeSlugs: number;
+    other: number;
+  };
   /** Items whose file slug was suffixed with their WordPress id to avoid a collision. */
   renamed: { wpId: number; fileSlug: string }[];
+  /** One `unsafe-slug` diagnostic per item counted in `excluded.unsafeSlugs`, in export order. */
+  diagnostics: ReportDiagnostic[];
 }
 
 const CONTENT_TYPES = new Set(['post', 'page']);
@@ -40,22 +51,25 @@ function kindOf(item: PublishableItem, conventions: SiteConventions): ItemKind {
   return segmentPost(htmlToLines(item.contentHtml), conventions.language).groups.length > 0 ? 'recipe' : 'article';
 }
 
-function fileSlugOf(item: PublishableItem): string {
+/** The item's slug when it is safe as a file name, null otherwise. */
+function fileSlugOf(item: PublishableItem): string | null {
   try {
     return safeSlug(item.slug);
-  } catch (error) {
-    throw new Error(`Item ${item.id}: ${(error as Error).message}`);
+  } catch {
+    return null;
   }
 }
 
 /**
  * Classifies the items of the publishable view. Two items of one kind with the same file slug:
  * the later one in export order takes `<slug>-<wp id>` (extended again by its id should that
- * name belong to another item of the kind) and is listed in `renamed`. Throws on a corpus item
- * whose slug is not safe as a file name.
+ * name belong to another item of the kind) and is listed in `renamed`. A published item whose
+ * slug is not safe as a file name is left out with an `unsafe-slug` diagnostic, its slug never
+ * repeated.
  */
 export function classifyItems(doc: PublishableDocument, conventions: SiteConventions): Classification {
-  const excluded = { drafts: 0, private: 0, protected: 0, excludedSlugs: 0, other: 0 };
+  const excluded = { drafts: 0, private: 0, protected: 0, excludedSlugs: 0, unsafeSlugs: 0, other: 0 };
+  const diagnostics: ReportDiagnostic[] = [];
   const kept: { item: PublishableItem; kind: ItemKind; base: string }[] = [];
   for (const item of doc.items) {
     if (!CONTENT_TYPES.has(item.type)) continue;
@@ -64,7 +78,13 @@ export function classifyItems(doc: PublishableDocument, conventions: SiteConvent
     else if (item.status !== 'publish') excluded.other += 1;
     else if (item.passwordProtected) excluded.protected += 1;
     else if (conventions.excludedSlugs.includes(item.slug)) excluded.excludedSlugs += 1;
-    else kept.push({ item, kind: kindOf(item, conventions), base: fileSlugOf(item) });
+    else {
+      const base = fileSlugOf(item);
+      if (base === null) {
+        excluded.unsafeSlugs += 1;
+        diagnostics.push({ wpId: item.id, code: 'unsafe-slug' });
+      } else kept.push({ item, kind: kindOf(item, conventions), base });
+    }
   }
 
   // Every base slug is reserved for its first holder before any suffix is handed out, so a
@@ -88,5 +108,5 @@ export function classifyItems(doc: PublishableDocument, conventions: SiteConvent
     return { item, kind, fileSlug };
   });
 
-  return { items, excluded, renamed };
+  return { items, excluded, renamed, diagnostics };
 }
