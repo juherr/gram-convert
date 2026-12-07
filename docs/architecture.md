@@ -93,7 +93,10 @@ keeps its remote URL.
   included) and its group (`ordered list of 3 lines after ingredient group 1`). A list whose
   step-like first item stays in the ingredients while a later part of its run reads as steps
   is still reported.
-  The steps keep the `list-in-steps` diagnostic.
+  A list left among the steps raises the `list-in-steps` diagnostic, except an ordered list
+  that opens after a line outside a list (a method heading) and reads as steps by the same
+  test: it is steps already. A listed line that moves to the outro (below) leaves the
+  diagnostic, which is dropped once it has no line left.
 - Text after the last step is split off the last group's body into an **outro** when it reads
   as editorial: a note, a variant, a serving suggestion, an aside. Lines are read from the end,
   and each one is:

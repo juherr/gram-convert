@@ -87,25 +87,38 @@ type ListAfterIngredients = 'steps' | 'ingredients' | 'ambiguous';
 /** Whether a line reads as a sentence or an instruction: the signal of an ambiguous list. */
 const signalsStep = (l: Line, pack: LanguagePack) => readsAsStep(l, pack) || asksToAct(l, pack);
 
+/** The list lines from `i` to the next line outside a list, nested sub-lists included. */
+function listRun(lines: Line[], i: number): Line[] {
+  const items: Line[] = [];
+  for (let j = i; lines[j]?.listItem; j++) items.push(lines[j] as Line);
+  return items;
+}
+
+/**
+ * Whether the list run starting at `i` reads as steps: none of its lines starts with a
+ * quantity, at least one is an instruction followed by its object, and every line reads as a
+ * sentence or every line is an instruction. Nested sub-lists count, so a measured sub-list
+ * keeps the whole run where it was.
+ */
+function readsAsStepList(lines: Line[], i: number, pack: LanguagePack): boolean {
+  const items = listRun(lines, i);
+  return (
+    items.some((l) => confidentStep(l, pack)) &&
+    items.every((l) => unmeasured(l, pack)) &&
+    (items.every((l) => readsAsStep(l, pack)) || items.every((l) => asksToAct(l, pack)))
+  );
+}
+
 /**
  * How the ordered list starting at `i` reads when it follows an unordered list item at
- * `before`; null for any other list. It reads as steps when no list line from `i` to the next
- * line outside a list starts with a quantity, at least one line is an instruction followed by
- * its object, and every line reads as a sentence or every line is an instruction. Nested
- * sub-lists count, so a measured sub-list keeps the whole run where it was. A run that does
- * not read as steps is ambiguous when one of its lines still reads as a sentence or an
- * instruction: a list of ingredient names ending with periods, say.
+ * `before`; null for any other list. It reads as steps when `readsAsStepList` says so. A run
+ * that does not read as steps is ambiguous when one of its lines still reads as a sentence or
+ * an instruction: a list of ingredient names ending with periods, say.
  */
 function readListAfterUnorderedList(lines: Line[], before: number, i: number, pack: LanguagePack): ListAfterIngredients | null {
   if (lines[before]?.list !== 'unordered' || lines[i]?.list !== 'ordered') return null;
-  const items: Line[] = [];
-  for (let j = i; lines[j]?.listItem; j++) items.push(lines[j] as Line);
-  const steps =
-    items.some((l) => confidentStep(l, pack)) &&
-    items.every((l) => unmeasured(l, pack)) &&
-    (items.every((l) => readsAsStep(l, pack)) || items.every((l) => asksToAct(l, pack)));
-  if (steps) return 'steps';
-  return items.some((l) => signalsStep(l, pack)) ? 'ambiguous' : 'ingredients';
+  if (readsAsStepList(lines, i, pack)) return 'steps';
+  return listRun(lines, i).some((l) => signalsStep(l, pack)) ? 'ambiguous' : 'ingredients';
 }
 
 function isHeading(lines: Line[], i: number, pack: LanguagePack): boolean {
@@ -171,8 +184,8 @@ export function segmentPost(source: Line[], pack: LanguagePack): SegmentedPost {
   let inIngredientList = false;
   let strayList: Line[] = [];
   /**
-   * The end of the last ordered list read as steps after an ingredient list: its lines are steps
-   * already, so they are no list left in the steps.
+   * The end of the last ordered list read as steps, after an ingredient list or after a line of
+   * the steps: its lines are steps already, so they are no list left in the steps.
    */
   let stepsReadUntil = -1;
   const listKindAmbiguous: { detail: string }[] = [];
@@ -187,9 +200,14 @@ export function segmentPost(source: Line[], pack: LanguagePack): SegmentedPost {
   let ambiguousList: { group: IngredientGroup; number: number; from: number } | null = null;
   const keptLines = (list: NonNullable<typeof ambiguousList>) => list.group.ingredients.slice(list.from);
 
+  /** Each `list-in-steps` diagnostic with its lines, so the lines moved to the outro leave it. */
+  const strayDiagnostics: { diagnostic: SegmentDiagnostic; lines: Line[] }[] = [];
+
   const flushStray = () => {
     if (strayList.length > 0) {
-      diagnostics.push({ code: 'list-in-steps', lines: strayList.map((l) => l.text) });
+      const diagnostic: SegmentDiagnostic = { code: 'list-in-steps', lines: strayList.map((l) => l.text) };
+      diagnostics.push(diagnostic);
+      strayDiagnostics.push({ diagnostic, lines: strayList });
       strayList = [];
     }
     if (ambiguousList !== null) {
@@ -246,6 +264,12 @@ export function segmentPost(source: Line[], pack: LanguagePack): SegmentedPost {
         diagnostics.push({ code: 'list-without-heading', lines: [line.text] });
         return;
       }
+      // An ordered list in the steps that opens after a line outside a list (a method heading)
+      // and reads as steps is steps already, not a list left in them.
+      if (line.list === 'ordered' && i >= stepsReadUntil && !isListItem(lines[i - 1] as Line) && readsAsStepList(lines, i, pack)) {
+        stepsReadUntil = i;
+        while (lines[stepsReadUntil]?.listItem) stepsReadUntil++;
+      }
       if (i >= stepsReadUntil) strayList.push(line);
       current.body.push(line);
       return;
@@ -262,6 +286,12 @@ export function segmentPost(source: Line[], pack: LanguagePack): SegmentedPost {
 
   if (groups.length === 0) diagnostics.push({ code: 'no-ingredient-group', lines: [] });
   const { outro, ambiguous } = splitOutro(groups, pack);
+  // A line moved to the outro is no longer in the steps: it leaves its `list-in-steps`, and a
+  // diagnostic left without lines is dropped.
+  for (const { diagnostic, lines: stray } of strayDiagnostics) {
+    diagnostic.lines = stray.filter((l) => !outro.includes(l)).map((l) => l.text);
+    if (diagnostic.lines.length === 0) diagnostics.splice(diagnostics.indexOf(diagnostic), 1);
+  }
   const method = groups.flatMap((g) => g.body).filter((l) => l.text);
   const trailingAmbiguous = ambiguous && { line: ambiguous, detail: `method line ${method.indexOf(ambiguous) + 1} of ${method.length}` };
   return { intro, groups, outro, trailingAmbiguous, listKindAmbiguous, sharedMethod: sharesOneMethod(groups), diagnostics };

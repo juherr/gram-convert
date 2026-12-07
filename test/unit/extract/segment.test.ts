@@ -182,7 +182,18 @@ describe('segmentPost on an ordered list after an unordered ingredient list', ()
     expect(post.groups[0]?.heading?.text).toBe('Ingrédients :');
     expect(texts(post.groups[0]?.ingredients ?? [])).toEqual(['3 panais', '25 cl de lait d\'avoine']);
     expect(texts(post.groups[0]?.body ?? [])).toEqual(['Préparation :', ...steps]);
-    expect(post.diagnostics).toEqual([{ code: 'list-in-steps', lines: steps }]);
+    expect(post.diagnostics).toEqual([]);
+  });
+
+  it('still reports an ordered list after a method heading that does not read as steps', () => {
+    const mixed = [steps[0] as string, '150 g de crème fraîche', steps[1] as string];
+    const post = segmentPost(
+      [line('Ingrédients :'), unordered('3 panais'), line('Préparation :'), ...mixed.map(ordered), line('Servez tiède.')],
+      fr,
+    );
+
+    expect(texts(post.groups[0]?.body ?? [])).toEqual(['Préparation :', ...mixed, 'Servez tiède.']);
+    expect(post.diagnostics).toEqual([{ code: 'list-in-steps', lines: mixed }]);
   });
 
   it('keeps steps written in an unordered list after a method heading in the body, as before', () => {
@@ -709,6 +720,26 @@ describe('segmentPost on text after the last step', () => {
 
       expect(steps(post)).toEqual(['Mixez les panais.', 'Idées pour la garniture :']);
       expect(post.trailingAmbiguous?.line.text).toBe('Idées pour la garniture :');
+    });
+
+    it('drops typed-bullet link lines it moves from the list left in the steps', () => {
+      const post = recipe(line('Mixez les panais.'), linked('- La salade de mâche grillée'), linked('- Le pain de seigle aux noix'));
+
+      expect(steps(post)).toEqual(['Mixez les panais.']);
+      expect(texts(post.outro)).toEqual(['- La salade de mâche grillée', '- Le pain de seigle aux noix']);
+      expect(post.diagnostics).toEqual([]);
+    });
+
+    it('still reports a typed-bullet list above a step', () => {
+      const post = recipe(
+        line('Mixez les panais.'),
+        line('- 1 c. à café de fenugrec'),
+        line('- 15 g de beurre noisette'),
+        line('Servez chaud.'),
+      );
+
+      expect(steps(post)).toEqual(['Mixez les panais.', '- 1 c. à café de fenugrec', '- 15 g de beurre noisette', 'Servez chaud.']);
+      expect(post.diagnostics).toEqual([{ code: 'list-in-steps', lines: ['- 1 c. à café de fenugrec', '- 15 g de beurre noisette'] }]);
     });
 
     it('keeps a closing step above it in the method, with nothing to report', () => {
