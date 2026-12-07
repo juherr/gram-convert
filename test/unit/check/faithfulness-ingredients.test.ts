@@ -226,6 +226,40 @@ describe('checkFaithfulness on a distributive list line holding an alternative',
   });
 });
 
+describe('checkFaithfulness on an unmeasured list line holding an alternative', () => {
+  const compiledIds = (gram: string) => Object.keys(runToolchain(gram).compiled?.registry.ingredients ?? {});
+  const htmlOf = (line: string) =>
+    ['<strong>Ingrédients :</strong>', `- ${line}`, '- 200 g de riz', 'Faites revenir le riz avec les épices.'].join('\n');
+
+  // Splitting would make the items before the alternative mandatory: the line stays one name,
+  // with its empty quantity, and its note leaves the choice to the reviewer.
+  it.each([
+    ['cumin, paprika ou curry', 'cumin-paprika-ou-curry', ['cumin', 'paprika', 'curry', 'paprika-ou-curry']],
+    ['sel ou poivre, piment', 'sel-ou-poivre-piment', ['sel', 'piment', 'sel-ou-poivre']],
+  ])('keeps %s as one ingredient, flagged for review, with a clean check', (line, id, splitIds) => {
+    const html = htmlOf(line);
+    const draft = draftOf(html);
+    const ids = compiledIds(draft.gram);
+    expect(ids).toContain(id);
+    for (const split of splitIds) expect(ids).not.toContain(split);
+    expect(draft.gram).toContain(`@${line}{}`);
+    expect(draft.review.ingredientIds[line]).toBeUndefined();
+    expect(draft.notes).toContain(`ingredient needs review (no-quantity, possible-list, alternative): ${line}`);
+    expect(ingredientErrors(check(html, draft))).toEqual([]);
+  });
+
+  it('still splits an unmeasured list line with no alternative, one id per item', () => {
+    const line = 'sel, poivre';
+    const html = htmlOf(line);
+    const draft = draftOf(html);
+    expect(compiledIds(draft.gram)).toEqual(expect.arrayContaining(['sel', 'poivre']));
+    expect(draft.gram).toContain('@sel{}');
+    expect(draft.gram).toContain('@poivre{}');
+    expect(draft.review.ingredientIds[line]).toEqual(['sel', 'poivre']);
+    expect(ingredientErrors(check(html, draft))).toEqual([]);
+  });
+});
+
 describe('checkFaithfulness on a "name : details" list line', () => {
   const html = [
     '<strong>Ingrédients :</strong>',
