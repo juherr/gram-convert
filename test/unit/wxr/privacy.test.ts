@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
+import { htmlToLines } from '../../../src/html/lines.js';
 import { parseWxr } from '../../../src/wxr/parse.js';
 import { decodeHtmlEntities } from '../../../src/wxr/entities.js';
 import {
@@ -294,6 +295,80 @@ describe('toPublishable', () => {
     expect(item.redactedEmails).toBe(3);
   });
 
+  it('redacts encoded and split addresses from allow-listed meta, keeping the rest of each value', () => {
+    const doc = parseWxr(minimal);
+    const [first, ...rest] = doc.items;
+    if (!first) throw new Error('fixture has no item');
+    const raw: WxrDocument = {
+      ...doc,
+      items: [
+        {
+          ...first,
+          meta: {
+            ...first.meta,
+            _wp_attachment_image_alt: ['Tarte & thé : cook&#64;example.test'],
+            _yoast_wpseo_metadesc: ['Write to cook<span>@example&#46;test</span> today'],
+            rank_math_description: ['Mail help&commat;example.test & seo@example.test'],
+            rank_math_title: ['Literal cook&amp;#64;example.test, R&D team'],
+          },
+        },
+        ...rest,
+      ],
+    };
+    const item = itemOf(toPublishable(raw, { metaAllowList: [...DEFAULT_META_ALLOW_LIST] }), first.id);
+
+    expect(item.meta['_wp_attachment_image_alt']).toEqual([`Tarte & thé : ${REDACTED_EMAIL}`]);
+    expect(item.meta['_yoast_wpseo_metadesc']).toEqual([`Write to ${REDACTED_EMAIL}<span></span> today`]);
+    expect(item.meta['rank_math_description']).toEqual([`Mail ${REDACTED_EMAIL} & ${REDACTED_EMAIL}`]);
+    expect(item.meta['rank_math_title']).toEqual(['Literal cook&amp;#64;example.test, R&D team']);
+    expect(item.redactedEmails).toBe(4);
+  });
+
+  describe('featured image alt text', () => {
+    /** The fixture with its attachment 110's meta and extra items. */
+    const withAttachmentMeta = (meta: Record<string, string[]>, extra: (doc: WxrDocument) => WxrDocument['items'] = () => []) => {
+      const doc = parseWxr(minimal);
+      return {
+        ...doc,
+        items: [...doc.items.map((i) => (i.id === 110 ? { ...i, meta: { ...i.meta, ...meta } } : i)), ...extra(doc)],
+      };
+    };
+    const ALT = { _wp_attachment_image_alt: ['Tart by cook&#64;example.test'] };
+
+    it('counts a redaction of the alt text on the item using the attachment as its featured image', () => {
+      const view = toPublishable(withAttachmentMeta(ALT));
+      expect(itemOf(view, 110).meta['_wp_attachment_image_alt']).toEqual([`Tart by ${REDACTED_EMAIL}`]);
+      expect(itemOf(view, 101).redactedEmails).toBe(1);
+      expect(itemOf(view, 102).redactedEmails).toBe(0);
+    });
+
+    it('counts it once on each item sharing the attachment', () => {
+      const second = (doc: WxrDocument) => {
+        const first = doc.items.find((i) => i.id === 101);
+        if (!first) throw new Error('fixture has no item 101');
+        return [{ ...first, id: 130, slug: 'second', title: 'Second', meta: { _thumbnail_id: ['110'] } }];
+      };
+      const view = toPublishable(withAttachmentMeta({ _wp_attachment_image_alt: ['a@example.test, b&#64;example.test'] }, second));
+      expect(itemOf(view, 101).redactedEmails).toBe(2);
+      expect(itemOf(view, 130).redactedEmails).toBe(2);
+    });
+
+    it('counts only the first alt value, the one the frontmatter writes', () => {
+      const view = toPublishable(withAttachmentMeta({ _wp_attachment_image_alt: ['A tart', 'cook@example.test'] }));
+      expect(itemOf(view, 101).redactedEmails).toBe(0);
+    });
+
+    it('counts nothing when the featured image does not reach the item', () => {
+      const withoutThumbnail = DEFAULT_META_ALLOW_LIST.filter((k) => k !== '_thumbnail_id');
+      expect(itemOf(toPublishable(withAttachmentMeta(ALT), { metaAllowList: withoutThumbnail }), 101).redactedEmails).toBe(0);
+      const withoutAlt = DEFAULT_META_ALLOW_LIST.filter((k) => k !== '_wp_attachment_image_alt');
+      expect(itemOf(toPublishable(withAttachmentMeta(ALT), { metaAllowList: withoutAlt }), 101).redactedEmails).toBe(0);
+      const doc = withAttachmentMeta(ALT);
+      const noUrl = { ...doc, items: doc.items.map((i) => (i.id === 110 ? { ...i, attachmentUrl: null } : i)) };
+      expect(itemOf(toPublishable(noUrl), 101).redactedEmails).toBe(0);
+    });
+  });
+
   it('counts no redaction on an item without an address', () => {
     const view = toPublishable(parseWxr(minimal));
     expect(view.items.map((i) => i.redactedEmails)).toEqual(view.items.map(() => 0));
@@ -415,6 +490,78 @@ describe('redactHtmlEmails', () => {
     expect(redactHtmlEmails('<img src="cake.jpg" alt="by cook&#64;example.test">')).toEqual({
       text: `<img src="cake.jpg" alt="by ${REDACTED_EMAIL}">`,
       count: 1,
+    });
+  });
+
+  it('redacts an address split across inline markup, keeping the markup', () => {
+    expect(redactHtmlEmails('<p>Write to cook<span>@example.test</span>.</p>')).toEqual({
+      text: `<p>Write to ${REDACTED_EMAIL}<span></span>.</p>`,
+      count: 1,
+    });
+    expect(redactHtmlEmails('<p>Mail <em>cook</em>&#64;example&#46;<b>test</b> today</p>')).toEqual({
+      text: `<p>Mail <em>${REDACTED_EMAIL}</em><b></b> today</p>`,
+      count: 1,
+    });
+    expect(redactHtmlEmails('cook<!-- x -->@example.test')).toEqual({
+      text: `${REDACTED_EMAIL}<!-- x -->`,
+      count: 1,
+    });
+    expect(redactHtmlEmails('cook<b></b>@example.test')).toEqual({ text: `${REDACTED_EMAIL}<b></b>`, count: 1 });
+  });
+
+  it('does not join text across a line break or a block', () => {
+    for (const html of [
+      '<p>cook</p><p>@example.test</p>',
+      'cook<br>@example.test',
+      '<li>cook</li><li>@example.test</li>',
+    ]) {
+      expect(redactHtmlEmails(html)).toEqual({ text: html, count: 0 });
+    }
+  });
+
+  it('joins text across a skipped element, as htmlToLines drops it without ending the line', () => {
+    expect(htmlToLines('cook<script>x</script>@example.test').map((l) => l.text)).toEqual(['cook@example.test']);
+    expect(redactHtmlEmails('cook<script>x</script>@example.test')).toEqual({
+      text: `${REDACTED_EMAIL}<script>x</script>`,
+      count: 1,
+    });
+    expect(redactHtmlEmails('<p>cook<style>p{}</style><iframe></iframe>&#64;example.test</p>')).toEqual({
+      text: `<p>${REDACTED_EMAIL}<style>p{}</style><iframe></iframe></p>`,
+      count: 1,
+    });
+  });
+
+  it('keeps the text of a skipped element out of the run around it', () => {
+    const html = 'cook<script>@example.test</script>';
+    expect(redactHtmlEmails(html)).toEqual({ text: html, count: 0 });
+  });
+
+  it('decodes entities once, and only where an address is found', () => {
+    for (const html of ['<p>cook&amp;#64;example.test</p>', 'cook&amp;commat;example.test', 'a&lt;b&gt;c']) {
+      expect(redactHtmlEmails(html)).toEqual({ text: html, count: 0 });
+    }
+    expect(redactHtmlEmails('<p>Caf&eacute; &amp; cook&#64;example.test&nbsp;!</p>')).toEqual({
+      text: `<p>Caf&eacute; &amp; ${REDACTED_EMAIL}&nbsp;!</p>`,
+      count: 1,
+    });
+  });
+
+  it('keeps CRLF line ends around an encoded address', () => {
+    expect(redactHtmlEmails('a\r\ncook&#64;example.test\r\nb')).toEqual({ text: `a\r\n${REDACTED_EMAIL}\r\nb`, count: 1 });
+  });
+
+  it('rewrites a text node from its decoded value when its source cannot be mapped', () => {
+    // parse5 drops the NUL character, so the source no longer decodes token by token to the node.
+    expect(redactHtmlEmails('<p>Caf&eacute;\u0000 &amp; cook&#64;example.test</p>')).toEqual({
+      text: `<p>Café &amp; ${REDACTED_EMAIL}</p>`,
+      count: 1,
+    });
+  });
+
+  it('counts two addresses of one run, and one address once', () => {
+    expect(redactHtmlEmails('<p>a&#64;example.test, <i>b</i>@example.test</p>')).toEqual({
+      text: `<p>${REDACTED_EMAIL}, <i>${REDACTED_EMAIL}</i></p>`,
+      count: 2,
     });
   });
 

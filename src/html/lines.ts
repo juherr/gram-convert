@@ -38,8 +38,10 @@ interface P5Node {
   childNodes?: P5Node[];
 }
 
-const BLOCKS = new Set(['p', 'div', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'li', 'ul', 'ol', 'blockquote', 'table', 'tr']);
-const SKIP = new Set(['script', 'style', 'noscript', 'iframe', 'template', 'object', 'embed']);
+/** Elements that end a line and a paragraph; with `br`, all that splits a text. */
+export const BLOCKS: ReadonlySet<string> = new Set(['p', 'div', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'li', 'ul', 'ol', 'blockquote', 'table', 'tr']);
+/** Elements whose content never reaches a line. */
+export const SKIP: ReadonlySet<string> = new Set(['script', 'style', 'noscript', 'iframe', 'template', 'object', 'embed']);
 
 const attr = (n: P5Node, name: string) => n.attrs?.find((a) => a.name === name)?.value ?? null;
 

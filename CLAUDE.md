@@ -39,7 +39,8 @@ reports. The modules of milestones M1 and M2, ported from an earlier, blog-speci
 and parameterised on the way in, and the corpus and CLI of M3 are in place:
 
 - `src/wxr/`: `parse` (WXR to the raw `WxrDocument`, refusing any DTD), `entities` (HTML entity
-  decoding), `media` (media references of a post), `privacy` (`toPublishable`), `types`;
+  decoding), `media` (media references of a post), `featured-image` (an item's featured
+  attachment and its alt text), `privacy` (`toPublishable`), `types`;
 - `src/html/lines.ts`: post HTML to `Line[]`;
 - `src/language/`: `types` (the `LanguagePack` port and its `LanguageVocabulary`), `index`
   (`languagePack(code)`) and `fr/`, the

@@ -12,7 +12,7 @@ import { migrate } from '../../../src/cli/migrate.js';
 import type { MigrateOptions } from '../../../src/cli/migrate.js';
 import type { MediaFetcher } from '../../../src/media/acquire.js';
 import { siteConfigFrom } from '../../../src/site/config.js';
-import { countEmailLike, countIpv4, countIpv6, countPresent } from '../../support/leaks.js';
+import { countEmailLike, countIpv4, countIpv6, countPresent, decodeHtml } from '../../support/leaks.js';
 
 const wxrPath = fileURLToPath(new URL('../../fixtures/wxr/corpus.xml', import.meta.url));
 
@@ -343,6 +343,50 @@ describe('migrate', () => {
 
     await expect(migrate(options({ wxrPath: unsafe }))).rejects.toThrow(/510/);
     await expect(stat(out)).rejects.toThrow();
+  });
+
+  it("reports the addresses redacted from a featured image's alt text on the item, writing none", async () => {
+    const alt = 'Neuf tuiles pourpres refroidissant sur une grille bancale';
+    const xml = (await readFile(wxrPath, 'utf8')).replace(
+      alt,
+      'Neuf tuiles par cook&#64;example.test, chef<span>@example.test</span> et sumac&commat;example&period;test',
+    );
+    expect(xml).not.toContain(alt);
+    const leaky = join(root, 'alt-leak.xml');
+    await writeFile(leaky, xml);
+    const baseline = (await migrate(options({ outDir: join(root, 'baseline'), dryRun: true }))).report;
+
+    const { report } = await migrate(options({ wxrPath: leaky }));
+
+    const recipe = report.items.find((i) => i.wpId === 510);
+    expect(recipe?.losses).toContain('3 e-mail addresses redacted');
+    expect(report.items.filter((i) => i.losses.some((l) => l.includes('redacted')))).toHaveLength(1);
+    expect(report.totals['emails:redacted']).toBe((baseline.totals['emails:redacted'] ?? 0) + 3);
+    const snap = await snapshot(out);
+    const text = (await Promise.all(Object.keys(snap).map((p) => readFile(join(out, p), 'utf8')))).join('\n');
+    expect(text).toContain('Neuf tuiles par [e-mail redacted], [e-mail redacted]<span></span> et [e-mail redacted]');
+    expect(countEmailLike(text)).toBe(0);
+    expect(countEmailLike(decodeHtml(text))).toBe(0);
+  });
+
+  it('writes no address that the line reader joins across a skipped element', async () => {
+    const paragraph = '<p>Aucune recette ici, seulement une liste de vœux pour l\'hiver prochain.</p>';
+    const xml = (await readFile(wxrPath, 'utf8')).replace(
+      paragraph,
+      '<p>Écrire à marchand<script>x</script>@example.test pour le givre.</p>',
+    );
+    expect(xml).not.toContain(paragraph);
+    const leaky = join(root, 'skip-leak.xml');
+    await writeFile(leaky, xml);
+
+    const { report } = await migrate(options({ wxrPath: leaky }));
+
+    expect(report.items.find((i) => i.wpId === 511)?.losses).toContain('1 e-mail address redacted');
+    const snap = await snapshot(out);
+    const text = (await Promise.all(Object.keys(snap).map((p) => readFile(join(out, p), 'utf8')))).join('\n');
+    expect(text).toContain('Écrire à \\[e-mail redacted\\] pour le givre.');
+    expect(countEmailLike(text)).toBe(0);
+    expect(countEmailLike(decodeHtml(text))).toBe(0);
   });
 
   it('writes no e-mail address, IP address or post password of the export to the corpus', async () => {
