@@ -133,6 +133,20 @@ keeps its remote URL.
   (`editorial text after the last step`); an ambiguous closing line stays a step and becomes a
   `trailing-text-ambiguous` diagnostic of the draft.
 
+  Each ingredient group of a recipe with several becomes a section titled after its heading,
+  its quantities placed on the mentions of its own steps. When every list comes first and one
+  method serves them all (`sharedMethod`), that method is the last group's, and each group
+  still keeps its section: an earlier group holds a single declaration line with its
+  quantities. In the method, a mention of an ingredient declared before it becomes an
+  unquantified reference, `@&<declared name>:<written word>{}` (the alias dropped when it is
+  the name), which Gram counts in no total. The last group links its own ingredients as usual,
+  except one another group lists too, or by a phrase a mention may use: its quantity goes on
+  the one method mention whose text states it, or else on a declaration line opening its
+  section, before the method. A mention naming list lines of different ids stays text. The
+  review records the reading (`interpretations`: the group headings read as groups kept as
+  sections), and each list line declared or left as text this way, as
+  `SHARED_METHOD_AMBIGUOUS`. Every other layout is generated as before.
+
 ## Faithfulness check
 
 `checkFaithfulness` (`src/check/faithfulness.ts`) compares a draft with its source post. A
@@ -149,7 +163,10 @@ error, under one of 23 codes, checked in this order:
   first and one method serves them all (the segmentation's `sharedMethod`), a list line's
   quantity placed on a method mention another group may own, its id or a phrase naming it being
   listed by another group, is `ingredient-cross-group`, unless that mention is the only one of
-  the method whose text states the quantity;
+  the method whose text states the quantity. In such a method, a group whose ingredients all
+  sit on a declaration line is not `group-without-steps` when each of its list lines is
+  referenced (`@&`) by a later method step or recorded in the review's `interpretations` as
+  `SHARED_METHOD_AMBIGUOUS`;
 - **timers**: a duration pointing back to one already timed is not timed again
   (`timer-back-reference`), and a duration per unit of mass or length is a rate, never timed,
   so it never counts in the total time (`timer-rate`);
