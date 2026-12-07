@@ -134,10 +134,12 @@ interface CompiledUsage {
   declaration: boolean;
   /** The text shown for the mention: its alias, or the ingredient name. */
   name: string;
+  /** A reference (`@&`) to an ingredient defined earlier. */
+  reference: boolean;
 }
 
-/** Raw ingredient usages in reading order; references (`@&`) only when asked for. */
-function ingredientUsages(compiled: Compiled, pack: LanguagePack, withReferences = false): CompiledUsage[] {
+/** Raw ingredient usages in reading order, definitions and references (`@&`) alike. */
+function ingredientUsages(compiled: Compiled, pack: LanguagePack): CompiledUsage[] {
   const usages: CompiledUsage[] = [];
   compiled.sections.forEach((section, sectionIndex) => {
     const steps = stepsOf(section);
@@ -160,7 +162,6 @@ function ingredientUsages(compiled: Compiled, pack: LanguagePack, withReferences
         if (!u) continue;
         const name = rawIngredientName(compiled, u.id);
         if (name === null) continue;
-        if (!withReferences && u.reference) continue;
         usages.push({
           id: u.id,
           qty: u.qty,
@@ -170,6 +171,7 @@ function ingredientUsages(compiled: Compiled, pack: LanguagePack, withReferences
           before: previous,
           declaration,
           name: u.alias ?? name,
+          reference: u.reference,
         });
       }
     });
@@ -185,44 +187,63 @@ const sameAmount = (a: Amount, b: CompiledAmount) =>
 const unitKey = (u: string | null) => normalizeTypography(u ?? '').trim().toLowerCase();
 const sameUnit = (a: string | null, b: string | null) => unitKey(a) === unitKey(b);
 
-/**
- * For a source line holding a second quantity after "+", the quantities the line's ids do not
- * account for. Each source quantity is first matched to a distinct usage of the same amount and
- * unit ("100 g + 20 g" placed as 20 g, then 100 g by reference). The usages left, definitions
- * and references alike, are then totalled per id and unit, and each quantity left must equal a
- * different total: one usage never accounts for two quantities, and a quantity may be split over
- * several usages (one in a dough, one by reference for a glaze). Usages of an id shared with
- * another source line count too.
- */
-function uncoveredPlusQuantities(quantities: Quantity[], ids: string[], usages: CompiledUsage[], pack: LanguagePack): Quantity[] {
-  const remaining = usages.filter((u) => ids.includes(u.id));
-  const unmatched = quantities.filter((q) => {
-    const expected = sourceAmount(q.amount, pack);
-    const i = remaining.findIndex((u) => sameUnit(q.unit, u.unit) && sameAmount(expected, compiledAmount(u.qty)));
-    if (i < 0) return true;
-    remaining.splice(i, 1);
-    return false;
-  });
-  const byIdAndUnit = new Map<string, { unit: string | null; amount: CompiledAmount }>();
-  for (const u of remaining) {
-    const key = JSON.stringify([u.id, unitKey(u.unit)]);
+/** The sum of usages' amounts: a usage without an amount adds nothing, a text amount cannot be totalled. */
+function totalAmount(usages: CompiledUsage[]): CompiledAmount {
+  let total: CompiledAmount = null;
+  usages.forEach((u, i) => {
     const amount = compiledAmount(u.qty);
-    const total = byIdAndUnit.get(key);
-    if (total === undefined) byIdAndUnit.set(key, { unit: u.unit, amount });
-    else if (total.amount !== 'text' && amount !== 'text') {
-      // A usage without an amount adds nothing; a text amount cannot be totalled.
-      const [a, b] = [total.amount ?? { min: 0, max: 0 }, amount ?? { min: 0, max: 0 }];
-      total.amount = { min: a.min + b.min, max: a.max + b.max };
-    } else total.amount = 'text';
-  }
-  const totals = [...byIdAndUnit.values()];
-  return unmatched.filter((q) => {
-    const expected = sourceAmount(q.amount, pack);
-    const i = totals.findIndex((t) => sameUnit(q.unit, t.unit) && sameAmount(expected, t.amount));
-    if (i < 0) return true;
-    totals.splice(i, 1);
-    return false;
+    if (i === 0) total = amount;
+    else if (total !== 'text' && amount !== 'text') {
+      const [a, b] = [total ?? { min: 0, max: 0 }, amount ?? { min: 0, max: 0 }];
+      total = { min: a.min + b.min, max: a.max + b.max };
+    } else total = 'text';
   });
+  return total;
+}
+
+/** A source line holding a second quantity after "+": its quantities and the ids it names. */
+type PlusLine = { quantities: Quantity[]; ids: string[] };
+
+/**
+ * For each "+" line, the quantities the recipe's usages do not account for, consuming in the
+ * recipe-wide `consumed` ledger the usages that do. Every quantity of every line is first matched
+ * to a distinct free usage of its ids with the same amount and unit ("100 g + 20 g" placed as
+ * 20 g, then 100 g by reference), before any line falls back to totals, so the outcome does not
+ * depend on the order of the lines. A quantity left must then equal the total of the free usages
+ * of one of its ids in its unit, definitions and references alike, which it consumes: a quantity
+ * may be split over several usages (one in a dough, one by reference for a glaze), and one usage
+ * never accounts for two quantities, of one line or of two.
+ */
+function uncoveredPlusQuantities(
+  lines: PlusLine[],
+  usages: CompiledUsage[],
+  consumed: Set<CompiledUsage>,
+  pack: LanguagePack,
+): Quantity[][] {
+  const free = (u: CompiledUsage, id: string) => u.id === id && !consumed.has(u);
+  const unmatched = lines.map(({ quantities, ids }) =>
+    quantities.filter((q) => {
+      const expected = sourceAmount(q.amount, pack);
+      const usage = usages.find(
+        (u) => ids.some((id) => free(u, id)) && sameUnit(q.unit, u.unit) && sameAmount(expected, compiledAmount(u.qty)),
+      );
+      if (!usage) return true;
+      consumed.add(usage);
+      return false;
+    }),
+  );
+  return unmatched.map((quantities, n) =>
+    quantities.filter((q) => {
+      const expected = sourceAmount(q.amount, pack);
+      for (const id of lines[n]?.ids ?? []) {
+        const split = usages.filter((u) => free(u, id) && sameUnit(q.unit, u.unit));
+        if (!split.length || !sameAmount(expected, totalAmount(split))) continue;
+        for (const u of split) consumed.add(u);
+        return false;
+      }
+      return true;
+    }),
+  );
 }
 
 /**
@@ -277,8 +298,13 @@ function checkIngredients(ctx: CheckContext): FaithfulnessReport['ingredients'] 
   /** Groups with at least one ingredient named in a step rather than on a declaration line. */
   const groupsInSteps = new Set<number>();
 
-  const remaining = compiled ? ingredientUsages(compiled, pack) : [];
-  const allUsages = compiled ? ingredientUsages(compiled, pack, true) : [];
+  const allUsages = compiled ? ingredientUsages(compiled, pack) : [];
+  // The definitions no list line has paired with yet.
+  const remaining = allUsages.filter((u) => !u.reference);
+  // The recipe-wide ledger: usages a source line accounts for. An ordinary line consumes the
+  // usage it pairs with, a "+" line the usages holding its quantities, so no usage serves two.
+  const consumed = new Set<CompiledUsage>();
+  const plusLines: (PlusLine & { line: number; raw: string })[] = [];
   // Two groups may list the same ingredient (the flour of a cake and of its crumble), and the
   // source may cook the second listed group first: a list line takes its usage from the
   // section titled after its group (the pack's `sectionTitle` of its heading), then from a
@@ -327,12 +353,14 @@ function checkIngredients(ctx: CheckContext): FaithfulnessReport['ingredients'] 
 
   let matched = 0;
   let reinterpreted = 0;
+  const failed = new Set<number>();
   for (const [line, { raw, group, parsed, override, ids }] of listLines.entries()) {
     if (override) reinterpreted++;
     const expectedAmount = sourceAmount(override ? override.amount : parsed.amount, pack);
     const expectedUnit = override ? override.unit : parsed.unit;
     let ok = true;
-    const plusLine = parsed.plus.length > 0;
+    // A "+" line the review declared a quantity for is an ordinary one.
+    const plusLine = parsed.plus.length > 0 && !override;
     for (const id of ids) {
       const idx = pick(id, line);
       if (idx < 0) {
@@ -344,6 +372,7 @@ function checkIngredients(ctx: CheckContext): FaithfulnessReport['ingredients'] 
       if (usage) {
         sectionsByGroup[group]?.add(usage.section);
         if (!usage.declaration) groupsInSteps.add(group);
+        if (!plusLine) consumed.add(usage);
       }
       // A preparation note repeats words of its source line, or is declared.
       const declaredNote = review.ingredientNotes[raw]?.note;
@@ -355,7 +384,7 @@ function checkIngredients(ctx: CheckContext): FaithfulnessReport['ingredients'] 
         errors.push({ code: 'note-not-in-source', source: raw, detail: usage.note });
       }
       // A "+" line is checked as a whole below, unless the review declared its quantity.
-      if (plusLine && !override) continue;
+      if (plusLine) continue;
       // A line listing several bare ingredients has no quantity.
       if (usage && !(sameAmount(expectedAmount, compiledAmount(usage.qty)) && sameUnit(expectedUnit, usage.unit))) {
         errors.push({
@@ -367,18 +396,30 @@ function checkIngredients(ctx: CheckContext): FaithfulnessReport['ingredients'] 
       }
     }
     if (plusLine && ids.every((id) => allUsages.some((u) => u.id === id))) {
-      const quantities = [{ amount: parsed.amount, unit: parsed.unit }, ...parsed.plus];
-      for (const q of uncoveredPlusQuantities(quantities, ids, allUsages, pack)) {
-        errors.push({
-          code: 'ingredient-mismatch',
-          source: raw,
-          detail: `${ids.join(', ')}: no usage or total of usages holds ${JSON.stringify([q.amount, q.unit])}`,
-        });
-        ok = false;
-      }
+      plusLines.push({ line, raw, ids, quantities: [{ amount: parsed.amount, unit: parsed.unit }, ...parsed.plus] });
     }
     if (ok) matched++;
+    else failed.add(line);
   }
+  // "+" lines are matched once every ordinary line has taken its usage.
+  const failedIds = new Set<string>();
+  uncoveredPlusQuantities(plusLines, allUsages, consumed, pack).forEach((uncovered, n) => {
+    const { raw, ids, line } = plusLines[n] as (typeof plusLines)[number];
+    for (const q of uncovered) {
+      errors.push({
+        code: 'ingredient-mismatch',
+        source: raw,
+        detail: `${ids.join(', ')}: no usage or total of usages holds ${JSON.stringify([q.amount, q.unit])}`,
+      });
+    }
+    if (uncovered.length) {
+      for (const id of ids) failedIds.add(id);
+      if (!failed.has(line)) {
+        failed.add(line);
+        matched--;
+      }
+    }
+  });
 
   // Each source ingredient group must stay together, in a section of its own.
   sectionsByGroup.forEach((sections, i) => {
@@ -414,10 +455,22 @@ function checkIngredients(ctx: CheckContext): FaithfulnessReport['ingredients'] 
   }
 
   const extras = new Set(review.extraIngredients.map((e) => e.id));
-  for (const u of remaining) {
-    // A declared extra comes from the instruction text, so it may not carry an amount.
-    if (extras.has(u.id) && compiledAmount(u.qty) === null) continue;
-    errors.push({ code: 'ingredient-added', detail: u.id });
+  const unpaired = new Set(remaining);
+  // Ids whose quantity the review declared on a line: the reviewer accounts for their usages.
+  const declaredQuantity = new Set(listLines.flatMap((l) => (l.override ? l.ids : [])));
+  for (const u of allUsages) {
+    if (consumed.has(u)) continue;
+    if (unpaired.has(u)) {
+      // A declared extra comes from the instruction text, so it may not carry an amount.
+      if (extras.has(u.id) && compiledAmount(u.qty) === null) continue;
+      errors.push({ code: 'ingredient-added', detail: u.id });
+      continue;
+    }
+    // A reference, or the definition a "+" line paired with, holding an amount no source line
+    // accounts for: a declared extra never carries one, and a "+" line already reported short
+    // names the gap itself.
+    if (compiledAmount(u.qty) === null || failedIds.has(u.id) || declaredQuantity.has(u.id)) continue;
+    errors.push({ code: 'ingredient-added', detail: `${u.id}: ${JSON.stringify([u.qty, u.unit])} accounted for by no source line` });
   }
 
   // An alias showing another word than its ingredient's needs the mapping declared.
