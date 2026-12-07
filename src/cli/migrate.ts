@@ -8,18 +8,21 @@ import { posix } from 'node:path';
 
 import { checkFaithfulness } from '../check/faithfulness.js';
 import type { FaithfulnessReport } from '../check/faithfulness.js';
-import { classifyItems } from '../corpus/classify.js';
-import type { CorpusItem } from '../corpus/classify.js';
+import { classifyItems, CONTENT_TYPES } from '../corpus/classify.js';
+import type { Classification, CorpusItem } from '../corpus/classify.js';
+import { linkIndex, linkResolverFor, linkDiagnostics } from '../corpus/links.js';
+import type { LinkIndex } from '../corpus/links.js';
 import type { Manifest, ManifestItem } from '../corpus/manifest.js';
 import { markdownDocument } from '../corpus/markdown.js';
-import { planCorpus } from '../corpus/plan.js';
+import { planCorpus, resumeOf } from '../corpus/plan.js';
 import type { CorpusPlan, GeneratedItem, PlannedFile } from '../corpus/plan.js';
 import { provenanceOf } from '../corpus/provenance.js';
 import type { ItemKind } from '../corpus/provenance.js';
 import { buildReport, reportJson, reportMarkdown } from '../corpus/report.js';
-import type { MigrationReport, ReportItemInput } from '../corpus/report.js';
+import type { MigrationReport, ReportDiagnostic, ReportItemInput } from '../corpus/report.js';
 import { generateDraft } from '../gram/generate.js';
-import type { ImageResolver } from '../gram/generate.js';
+import type { ImageResolver, LinkResolver } from '../gram/generate.js';
+import { htmlToLines } from '../html/lines.js';
 import { postMetaOf } from '../gram/post-meta.js';
 import { runToolchain } from '../gram/toolchain.js';
 import type { ToolchainResult } from '../gram/toolchain.js';
@@ -33,7 +36,7 @@ import type { SiteConfig } from '../site/config.js';
 import type { OutputLayout, SiteConventions } from '../site/conventions.js';
 import { parseWxr } from '../wxr/parse.js';
 import { toPublishable } from '../wxr/privacy.js';
-import type { PublishableItem } from '../wxr/privacy.js';
+import type { PublishableDocument, PublishableItem } from '../wxr/privacy.js';
 import type { WxrSite } from '../wxr/types.js';
 import { corpusFiles, MANIFEST_FILE, readCorpusFile, readState, uploadFiles, writeCorpus } from './fs.js';
 
@@ -90,6 +93,42 @@ function itemPaths(layout: OutputLayout, kind: ItemKind, fileSlug: string) {
   };
 }
 
+/**
+ * The internal-link index of the run, built from every corpus item before any document is
+ * rendered. Each target is the item's main document as the url map records it (`resumeOf`, shared
+ * with `planCorpus`): the recorded one of a kept (manual) item, otherwise its `.gram` for a recipe
+ * and its `.md` for anything else.
+ */
+function linkIndexOf(
+  doc: PublishableDocument,
+  classification: Classification,
+  layout: OutputLayout,
+  state: { previous: Manifest | null } & Parameters<typeof resumeOf>[3],
+): LinkIndex {
+  const inCorpus = new Set(classification.items.map((c) => c.item.id));
+  const previousById = new Map((state.previous?.items ?? []).map((entry) => [entry.wpId, entry]));
+  return linkIndex({
+    channelLink: doc.site.link,
+    baseSiteUrl: doc.site.baseSiteUrl,
+    itemUrls: doc.items.map((item) => item.link),
+    targets: classification.items.map((c) => {
+      const paths = itemPaths(layout, c.kind, c.fileSlug);
+      const computed = c.kind === 'recipe' ? paths.gram : paths.md;
+      const { mainPath } = resumeOf({ wpId: c.item.id, fileSlug: c.fileSlug }, computed, previousById.get(c.item.id), state);
+      return { url: c.item.link, path: mainPath ?? computed };
+    }),
+    excludedUrls: doc.items.filter((item) => CONTENT_TYPES.has(item.type) && !inCorpus.has(item.id)).map((item) => item.link),
+  });
+}
+
+/** The link targets of a post body: its text links and the links around its images. */
+function hrefsOf(html: string): string[] {
+  return htmlToLines(html).flatMap((line) => [
+    ...line.links.map((link) => link.href),
+    ...line.images.flatMap((img) => (img.href === null ? [] : [img.href])),
+  ]);
+}
+
 export async function migrate(options: MigrateOptions): Promise<{ report: MigrationReport; plan: CorpusPlan }> {
   const { config, outDir } = options;
   const conventions = config.conventions;
@@ -132,18 +171,22 @@ export async function migrate(options: MigrateOptions): Promise<{ report: Migrat
     ...downloads.filter((d) => (diskHashes.get(d.path) ?? null) !== null).map((d) => d.path),
   ]);
 
+  const regenerate = new Set(options.regenerate);
+  const links = linkIndexOf(doc, classification, layout, { previous, diskHashes, regenerate });
+  const diagnostics: ReportDiagnostic[] = [];
   const generated: GeneratedItem[] = [];
   const checks = new Map<number, ReportItemInput>();
   const resolvers = new Map<number, ImageResolver>();
   for (const c of classification.items) {
     const resolveImage = imageResolverFor(mediaPlans.get(c.kind)!, available, mediaOptions, layout[KIND_DIRS[c.kind]]);
     resolvers.set(c.item.id, resolveImage);
-    const { files, check } = generateItem(c, metaOf(c), conventions, resolveImage);
+    const { files, check } = generateItem(c, metaOf(c), conventions, resolveImage, links);
     generated.push({ corpus: c, files });
     checks.set(c.item.id, check);
+    diagnostics.push(...linkDiagnostics(c.item.id, hrefsOf(c.item.contentHtml), links, c.item.link));
   }
 
-  const plan = planCorpus({ generated, media, previous, diskHashes, regenerate: new Set(options.regenerate) });
+  const plan = planCorpus({ generated, media, previous, diskHashes, regenerate });
 
   // A kept (manual) item is checked as it stands on disk, not as it would be generated.
   const byId = new Map(classification.items.map((c) => [c.item.id, c]));
@@ -151,7 +194,7 @@ export async function migrate(options: MigrateOptions): Promise<{ report: Migrat
     if (status.status !== 'kept (manual)') continue;
     const c = byId.get(status.wpId)!;
     const entry = previousEntry(previous, status.wpId);
-    checks.set(status.wpId, await recheckFromDisk(outDir, c, entry, layout, conventions, resolvers.get(status.wpId)!));
+    checks.set(status.wpId, await recheckFromDisk(outDir, c, entry, layout, conventions, resolvers.get(status.wpId)!, links));
   }
 
   const report = buildReport({
@@ -160,6 +203,7 @@ export async function migrate(options: MigrateOptions): Promise<{ report: Migrat
     media,
     available,
     items: plan.statuses.map((s) => checks.get(s.wpId)!),
+    diagnostics,
   });
 
   if (!options.dryRun) {
@@ -191,22 +235,25 @@ function generateItem(
   meta: ReturnType<typeof postMetaOf>,
   conventions: SiteConventions,
   resolveImage: ImageResolver,
+  links: LinkIndex,
 ): { files: PlannedFile[]; check: ReportItemInput } {
   const paths = itemPaths(conventions.outputLayout, c.kind, c.fileSlug);
   const wpId = c.item.id;
+  // Links are only written to the `.md`, which sits next to the recipe's `.gram`.
+  const resolveLink = linkResolverFor(links, paths.md, c.item.link);
   if (c.kind !== 'recipe') {
-    const content = markdownDocument(c.item, meta, conventions, resolveImage);
+    const content = markdownDocument(c.item, meta, conventions, resolveImage, resolveLink);
     return {
       files: [{ path: paths.md, content }],
       check: { wpId, documents: [{ path: paths.md, content }], toolchain: null, faithfulness: null, losses: [] },
     };
   }
-  const draft = generateDraft(c.item.contentHtml, meta, { conventions, resolveImage });
+  const draft = generateDraft(c.item.contentHtml, meta, { conventions, resolveImage, resolveLink });
   const files: PlannedFile[] = [{ path: paths.gram, content: draft.gram }];
   if (draft.article.trim() !== '') files.push({ path: paths.md, content: draft.article });
   files.push({ path: paths.review, content: json({ review: draft.review, provenance: provenanceOf(c.item, meta, c.kind) }) });
   const toolchain = runToolchain(draft.gram);
-  const faithfulness = checkRecipe(c.item, draft.gram, draft.article, draft.review, conventions, resolveImage);
+  const faithfulness = checkRecipe(c.item, draft.gram, draft.article, draft.review, conventions, resolveImage, resolveLink);
   return {
     files,
     check: {
@@ -226,10 +273,11 @@ function checkRecipe(
   review: ConversionReview,
   conventions: SiteConventions,
   resolveImage: ImageResolver,
+  resolveLink: LinkResolver,
 ): FaithfulnessReport {
   return checkFaithfulness(
     { sourceHtml: item.contentHtml, gramSource, articleMarkdown, review },
-    { pack: conventions.language, resolveImage },
+    { pack: conventions.language, resolveImage, resolveLink },
   );
 }
 
@@ -245,6 +293,7 @@ async function recheckFromDisk(
   layout: OutputLayout,
   conventions: SiteConventions,
   resolveImage: ImageResolver,
+  links: LinkIndex,
 ): Promise<ReportItemInput> {
   const recorded = Object.keys(entry.files);
   const defaults = itemPaths(layout, entry.kind, entry.fileSlug);
@@ -268,7 +317,8 @@ async function recheckFromDisk(
   const gramPath = pathOf('.gram', defaults.gram);
   const reviewPath = pathOf('.review.json', defaults.review);
   const gram = await readDocument(gramPath);
-  const article = (await readDocument(pathOf('.md', defaults.md))) ?? '';
+  const articlePath = pathOf('.md', defaults.md);
+  const article = (await readDocument(articlePath)) ?? '';
   if (gram === null) errors.push(`${gramPath} is missing`);
   const review = await readReview(outDir, reviewPath, errors);
 
@@ -277,7 +327,7 @@ async function recheckFromDisk(
   if (gram !== null) toolchain = runToolchain(gram);
   if (gram !== null && review !== null) {
     try {
-      faithfulness = checkRecipe(c.item, gram, article, review, conventions, resolveImage);
+      faithfulness = checkRecipe(c.item, gram, article, review, conventions, resolveImage, linkResolverFor(links, articlePath, c.item.link));
     } catch (err) {
       errors.push(`the faithfulness check failed on the files on disk: ${message(err)}`);
     }

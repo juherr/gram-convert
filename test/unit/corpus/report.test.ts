@@ -190,6 +190,27 @@ describe('buildReport', () => {
     ]);
   });
 
+  it('merges the item diagnostics of the run with those of the classification, sorted and totalled together', () => {
+    const report = buildReport(
+      input({
+        classification: { ...classification, diagnostics: [{ wpId: 902, code: 'unsafe-slug' }] },
+        diagnostics: [
+          { wpId: 903, code: 'unresolved-internal-link', detail: 'unknown https://blog.example.test/b/' },
+          { wpId: 510, code: 'unresolved-internal-link', detail: 'excluded https://blog.example.test/a/' },
+        ],
+      }),
+    );
+    expect(report.diagnostics).toEqual([
+      { wpId: 510, code: 'unresolved-internal-link', detail: 'excluded https://blog.example.test/a/' },
+      { wpId: 902, code: 'unsafe-slug' },
+      { wpId: 903, code: 'unresolved-internal-link', detail: 'unknown https://blog.example.test/b/' },
+    ]);
+    expect(Object.entries(report.totals).slice(-2)).toEqual([
+      ['diagnostic:unresolved-internal-link', 2],
+      ['diagnostic:unsafe-slug', 1],
+    ]);
+  });
+
   it('reports e-mail redactions as a loss on the item and as a total, never the address', () => {
     const redacted = {
       ...classification,

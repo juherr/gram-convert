@@ -42,7 +42,8 @@ export interface Classification {
   diagnostics: ReportDiagnostic[];
 }
 
-const CONTENT_TYPES = new Set(['post', 'page']);
+/** The post types that are content: the others (attachments, menu items…) never reach the corpus. */
+export const CONTENT_TYPES: ReadonlySet<string> = new Set(['post', 'page']);
 const DRAFT_STATUSES = new Set(['draft', 'auto-draft']);
 
 /** Recipe: a published post that segments into at least one ingredient group. */

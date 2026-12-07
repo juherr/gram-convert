@@ -47,6 +47,27 @@ export interface Draft {
 /** Maps an image URL to the file it is written to, or null to keep the URL. */
 export type ImageResolver = (url: string) => string | null;
 
+/**
+ * Maps a link target of the source to the href written in its place. Called on http(s) URLs,
+ * for which it gives a corpus-relative path or null to keep the URL, and on relative references
+ * (`relativeReference`), for which it gives a corpus-relative path or the reference's absolute
+ * URL, or null when it cannot resolve it (the link is then not written).
+ */
+export type LinkResolver = (href: string) => string | null;
+
+/**
+ * The target as written when it is a relative reference (`/x/`, `../x/`, `x/`, `//host/x`): no
+ * scheme, neither empty nor a bare fragment; null otherwise.
+ *
+ * The scheme is looked for as the URL parser reads it, after dropping every ASCII tab and newline
+ * and trimming C0 controls and spaces: `java\tscript:` is a `javascript:` URL, never relative.
+ */
+export function relativeReference(raw: string | null): string | null {
+  const href = raw?.trim() ?? '';
+  const parsed = href.replace(/[\t\n\r]/g, '').replace(/^[\u0000-\u0020]+|[\u0000-\u0020]+$/g, '');
+  return parsed !== '' && !parsed.startsWith('#') && !/^[a-z][a-z0-9+.-]*:/i.test(parsed) ? href : null;
+}
+
 /** How a draft was produced, as recorded in its review. */
 export const REVIEW_METHOD = 'deterministic draft';
 
@@ -61,17 +82,51 @@ const escapeHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;')
 const literal = (s: string) => escapeHtml(s).replace(/[\\[\]()*_`!]/g, '\\$&');
 /** Only absolute http(s) URLs survive; `javascript:`, `data:` and the like are dropped. */
 const safeUrl = (u: string | null): string | null => (u && /^https?:\/\/[^\s()<>]+$/i.test(u.trim()) ? u.trim() : null);
+/**
+ * A corpus path as a link resolver writes it: relative, percent-encoded segments with no scheme,
+ * parenthesis, bracket, angle bracket, quote or whitespace, then an optional fragment of the same
+ * alphabet (`:`, `/` and `?` allowed there).
+ */
+const CORPUS_PATH =
+  /^(?:[A-Za-z0-9\-._~!$&*+,;=@]|%[0-9A-Fa-f]{2})+(?:\/(?:[A-Za-z0-9\-._~!$&*+,;=@]|%[0-9A-Fa-f]{2})+)*(?:#(?:[A-Za-z0-9\-._~!$&*+,;=@:/?]|%[0-9A-Fa-f]{2})*)?$/;
+/** What a link resolver returns, written only as an http(s) URL `safeUrl` accepts or a corpus path. */
+const safeTarget = (written: string | null): string | null =>
+  written === null ? null : /^https?:/i.test(written) ? safeUrl(written) : CORPUS_PATH.test(written) ? written : null;
 
-/** A source line as Markdown, images through `resolveImage`, links kept only when http(s). */
-export function markdownLine(line: Line, resolveImage: ImageResolver = () => null): string {
+/**
+ * The href written for a link target of the source, or null to write no link: an http(s) URL
+ * through `resolveImage` (when given) then `resolveLink`, a relative reference only as
+ * `resolveLink` writes it (its absolute URL then going through `resolveImage` too).
+ */
+function linkTarget(raw: string | null, resolveLink: LinkResolver, resolveImage: ImageResolver = () => null): string | null {
+  const relative = relativeReference(raw);
+  if (relative !== null) {
+    const written = resolveLink(relative);
+    if (written === null) return null;
+    if (!/^https?:/i.test(written)) return safeTarget(written);
+    const remote = safeUrl(written);
+    return remote === null ? null : (resolveImage(remote) ?? remote);
+  }
+  const remote = safeUrl(raw);
+  if (remote === null) return null;
+  const image = resolveImage(remote);
+  if (image !== null) return image;
+  const written = resolveLink(remote);
+  return written === null ? remote : safeTarget(written);
+}
+
+/**
+ * A source line as Markdown, images through `resolveImage`, links kept only when http(s) or
+ * relative and written through `resolveLink` (a corpus path in place of a link to another post).
+ */
+export function markdownLine(line: Line, resolveImage: ImageResolver = () => null, resolveLink: LinkResolver = () => null): string {
   const parts: string[] = [];
   for (const img of line.images) {
     const remote = safeUrl(img.src);
     if (!remote) continue;
     const src = resolveImage(remote) ?? remote;
     const md = `![${literal(oneLine(img.alt))}](${src})`;
-    const remoteHref = safeUrl(img.href);
-    const href = remoteHref ? (resolveImage(remoteHref) ?? remoteHref) : null;
+    const href = linkTarget(img.href, resolveLink, resolveImage);
     parts.push(href ? `[${md}](${href})` : md);
   }
   let text = literal(line.text);
@@ -79,7 +134,7 @@ export function markdownLine(line: Line, resolveImage: ImageResolver = () => nul
   // sharing a text wrap their own occurrences.
   let from = 0;
   for (const link of line.links) {
-    const href = safeUrl(link.href);
+    const href = linkTarget(link.href, resolveLink);
     if (!href) continue;
     const label = literal(link.text);
     const at = text.indexOf(label, from);
@@ -103,14 +158,23 @@ const UNSAFE_IN_GRAM = /\/\/|https?:|(^|\s)[@#~&]\S|^\[|\{|\}/;
 export function generateDraft(
   sourceHtml: string,
   meta: PostMeta,
-  { conventions, resolveImage }: { conventions: SiteConventions; resolveImage: ImageResolver },
+  {
+    conventions,
+    resolveImage,
+    resolveLink = () => null,
+  }: {
+    conventions: SiteConventions;
+    resolveImage: ImageResolver;
+    /** For the links of the article, which sits next to the recipe. */
+    resolveLink?: LinkResolver;
+  },
 ): Draft {
   const pack = conventions.language;
   const seg = segmentPost(htmlToLines(sourceHtml), pack);
   const review = emptyReview(meta.slug);
   review.method = REVIEW_METHOD;
   const notes: string[] = seg.diagnostics.map((d) => `segmentation: ${d.code} ${JSON.stringify(d.lines)}`);
-  const md = (line: Line) => markdownLine(line, resolveImage);
+  const md = (line: Line) => markdownLine(line, resolveImage, resolveLink);
   const article: string[] = seg.intro.map(md);
   const body: string[] = [];
   /** Ingredient list lines holding a link, kept in the article as one Markdown list. */
@@ -198,7 +262,7 @@ export function generateDraft(
       parsed.plus.length ? { amount: null, unit: null } : { amount: parsed.amount, unit: parsed.unit };
     for (const [n, { ing, parsed }] of parsedLines.entries()) {
       // Gram text holds no link: the line, link included, goes to the article's closing list.
-      if (ing.links.some((k) => safeUrl(k.href))) {
+      if (ing.links.some((k) => linkTarget(k.href, resolveLink))) {
         linkedListLines.push(`- ${md(ing)}`);
         notes.push(`list line copied to the article for its link: ${ing.text}`);
       }

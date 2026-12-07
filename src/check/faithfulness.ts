@@ -11,7 +11,8 @@ import { slugify } from '@gram-lang/kitchen';
 
 import type { SegmentedPost } from '../extract/segment.js';
 import { segmentPost } from '../extract/segment.js';
-import type { ImageResolver } from '../gram/generate.js';
+import type { ImageResolver, LinkResolver } from '../gram/generate.js';
+import { relativeReference } from '../gram/generate.js';
 import { readingOrder } from '../gram/step-text.js';
 import type { Compiled } from '../gram/toolchain.js';
 import { runToolchain } from '../gram/toolchain.js';
@@ -74,6 +75,8 @@ export interface FaithfulnessOptions {
   pack: LanguagePack;
   /** The image resolver the draft was generated with. */
   resolveImage: ImageResolver;
+  /** The link resolver the article was generated with; none rewrites no link. */
+  resolveLink?: LinkResolver;
 }
 
 /**
@@ -239,6 +242,7 @@ interface CheckContext {
   input: FaithfulnessInput;
   pack: LanguagePack;
   resolveImage: ImageResolver;
+  resolveLink: LinkResolver;
   compiled: Compiled | null;
   seg: SegmentedPost;
   errors: FaithfulnessError[];
@@ -568,19 +572,29 @@ function checkImages(ctx: CheckContext): FaithfulnessReport['images'] {
   return images;
 }
 
-/** Every http(s) target of a text link survives somewhere, or is declared dropped. */
+/**
+ * Every http(s) or relative target of a text link survives somewhere, under its URL or under
+ * the corpus path the link resolver rewrites it to, or is declared dropped. A relative target
+ * survives under the absolute URL the resolver gives it; one it cannot resolve (or with no
+ * resolver) is never written, and not checked.
+ */
 function checkLinks(ctx: CheckContext) {
-  const { input, resolveImage, errors } = ctx;
+  const { input, resolveImage, resolveLink, errors } = ctx;
   const droppedText = new Set(input.review.dropped.map((d) => d.source.trim()));
   const kept = `${input.gramSource}\n${input.articleMarkdown}`;
   const hrefs = new Set(
     htmlToLines(input.sourceHtml)
       .flatMap((l) => l.links.map((k) => k.href.trim()))
-      .filter((h) => /^https?:\/\//i.test(h)),
+      .filter((h) => /^https?:\/\//i.test(h) || relativeReference(h) !== null),
   );
   for (const href of hrefs) {
-    const file = resolveImage(href);
-    const found = kept.includes(href) || (file !== null && kept.includes(`](${file})`));
+    const target = resolveLink(href);
+    const relative = relativeReference(href) !== null;
+    if (relative && target === null) continue;
+    const url = !relative ? href : target !== null && /^https?:/i.test(target) ? target : null;
+    const file = url === null ? null : resolveImage(url);
+    const found =
+      (url !== null && kept.includes(url)) || (file !== null && kept.includes(`](${file})`)) || (target !== null && kept.includes(`](${target})`));
     if (!found && !droppedText.has(href)) errors.push({ code: 'link-missing', detail: href });
   }
 }
@@ -602,6 +616,7 @@ export function checkFaithfulness(input: FaithfulnessInput, options: Faithfulnes
     input: { ...input, articleMarkdown: input.articleMarkdown.replace(LEADING_FRONTMATTER, '') },
     pack: options.pack,
     resolveImage: options.resolveImage,
+    resolveLink: options.resolveLink ?? (() => null),
     compiled: tc.compiled,
     seg: segmentPost(htmlToLines(input.sourceHtml), options.pack),
     errors,

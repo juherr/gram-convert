@@ -1,9 +1,9 @@
 /**
  * The Markdown document of an article or a page: the shared frontmatter (no yield), then each
- * source line as Markdown, images through the resolver.
+ * source line as Markdown, images through the image resolver, links through the link resolver.
  */
 import { documentFrontmatter } from '../gram/frontmatter.js';
-import type { ImageResolver, PostMeta } from '../gram/generate.js';
+import type { ImageResolver, LinkResolver, PostMeta } from '../gram/generate.js';
 import { markdownLine } from '../gram/generate.js';
 import { htmlToLines } from '../html/lines.js';
 import type { SiteConventions } from '../site/conventions.js';
@@ -15,10 +15,11 @@ export function markdownDocument(
   meta: PostMeta,
   conventions: SiteConventions,
   resolveImage: ImageResolver,
+  resolveLink: LinkResolver = () => null,
 ): string {
   const frontmatter = documentFrontmatter(meta, conventions, resolveImage);
   const body = htmlToLines(item.contentHtml)
-    .map((line) => markdownLine(line, resolveImage))
+    .map((line) => markdownLine(line, resolveImage, resolveLink))
     .filter(Boolean)
     .join('\n\n');
   return body ? `${frontmatter}\n${body}\n` : frontmatter;

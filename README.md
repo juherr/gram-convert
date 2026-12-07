@@ -98,6 +98,26 @@ it is counted under `unsafeSlugs` and gets an `unsafe-slug` diagnostic, and the 
 A rerun keeps any item whose files were edited by hand (`kept (manual)`) and never overwrites a
 file it did not write (`kept (unrecorded)`).
 
+A body link to another published post or page of the blog is written as the relative path of
+that item's main document, as `url-map.json` records it (`../recipes/<slug>.gram` from an
+article, for instance), so the corpus links to itself without any site routing. Links are
+compared without their scheme, trailing slash or percent-encoding, on the hosts the export
+names (its channel link, its site URL and the items' own links). A fragment is kept toward a
+`.md` and dropped toward a `.gram`. A query string is compared too: a link with one resolves
+only when it is a corpus item's own link, as on a site with plain permalinks (`/?p=<id>`). A
+link to the blog that matches no corpus item (a draft, an excluded item, an unknown path, any
+other query string) is left as it is and reported; uploads are left to the media pipeline, and
+links to other sites are untouched. Uploads are those below the export's site URL, or below its
+channel link when the site URL is empty or invalid; with neither, a link to an upload is
+reported as `unknown`.
+
+A relative link (`/x/`, `../x/`, `x/`, `//host/x/`) is read against the linking post's own
+link (the channel link when the post has none), then treated as the absolute URL it stands for:
+rewritten to a corpus path when it matches an item; otherwise written as that absolute URL,
+since a relative link would point inside the corpus, and reported when it is on the blog. The
+report shows it as the post wrote it. A link to an anchor of the same post (`#x`) is not
+written, as before.
+
 ### Migration report
 
 `reports/migration.json` holds the totals, the excluded counts by reason, the renamed and
@@ -111,6 +131,9 @@ rendered in the Diagnostics section of the Markdown report.
 | Code | Meaning |
 |---|---|
 | `unsafe-slug` | a published item left out because its slug is not safe as a file name; the slug is not repeated |
+| `unresolved-internal-link` | a link of the item to the blog with no corpus target, kept unchanged; `detail` is the reason (`excluded` when it matches an item left out of the corpus, `unknown` otherwise), a space, then the link as the post shows it |
+| `ambiguous-internal-link` | a link of the item to the blog matching several corpus items (their own links differ only by a trailing slash, the scheme or a `www.` alias), kept unchanged: none is picked; `detail` is the link as the post shows it |
+| `link-fragment-dropped` | a link of the item to a recipe whose `#fragment` was dropped, since a Gram recipe has no anchors (no anchor is invented); `detail` is the link as the post shows it |
 
 ## Documentation
 

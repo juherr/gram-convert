@@ -114,3 +114,38 @@ describe('generateDraft frontmatter values', () => {
     });
   });
 });
+
+describe('markdownLine writes a rewritten link target only in a safe shape', () => {
+  const linked = (href: string) => line({ text: 'lien', links: [{ href, text: 'lien' }] });
+
+  it('writes a corpus path or an http(s) URL from the link resolver', () => {
+    for (const target of ['../recipes/tarte.gram', 'tarte.gram', '../articles/marche.md#etal', 'mes%20recettes/x.md#a%29']) {
+      expect(markdownLine(linked('/x/'), () => null, () => target)).toBe(`[lien](${target})`);
+      expect(markdownLine(linked('https://blog.example.test/x/'), () => null, () => target)).toBe(`[lien](${target})`);
+    }
+  });
+
+  it('writes no link when the resolver returns a target that could break out of it or carries a scheme', () => {
+    const hostile = [
+      'a.md#x)(y',
+      'a.md#x y',
+      'a(b).md',
+      'a[b].md',
+      '<a.md>',
+      'a.md"title"',
+      "a.md#'",
+      'javascript:alert(1)',
+      'data:text/html,x',
+      'vbscript:x',
+      'java\tscript:x',
+      '/absolute/path.md',
+      '//other.example.test/x',
+      'a.md#%zz',
+      '',
+    ];
+    for (const target of hostile) {
+      expect(markdownLine(linked('/x/'), () => null, () => target), JSON.stringify(target)).toBe('lien');
+      expect(markdownLine(linked('https://blog.example.test/x/'), () => null, () => target), JSON.stringify(target)).toBe('lien');
+    }
+  });
+});
