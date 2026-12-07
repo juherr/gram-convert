@@ -429,6 +429,22 @@ describe('generateDraft on text after the last step', () => {
     expect(result.diagnostics).toEqual([{ code: 'trailing-text-ambiguous', detail: 'method line 1 of 1' }]);
   });
 
+  it('keeps an emphasised closing step in the Gram when an emphasised variant follows it', () => {
+    const html = [
+      '<p><strong>Ingrédients :</strong></p>',
+      '<ul><li>3 panais</li></ul>',
+      '<p>Mixez les panais.</p>',
+      '<p><em>Enfournez 30 minutes à 180 °C.</em></p>',
+      '<p><em>Variante : remplacez les panais par des carottes.</em></p>',
+    ].join('\n');
+    const result = draft(html, meta({ featuredImage: null }));
+
+    expect(result.gram).toContain('Enfournez');
+    expect(result.article).not.toContain('Enfournez');
+    expect(result.article).toContain('Variante : remplacez les panais par des carottes.');
+    expect(result.diagnostics).toEqual([{ code: 'trailing-text-ambiguous', detail: 'method line 2 of 2' }]);
+  });
+
   it('reports an ordered list after the ingredients that it keeps as ingredients, without its text', () => {
     const html = [
       '<p><strong>Ingrédients :</strong></p>',
