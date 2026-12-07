@@ -267,6 +267,12 @@ describe('checkFaithfulness: editorial text after the last step', () => {
     expect(report.errors).toEqual([]);
   });
 
+  it('reports the outro found in the article without its declaration as a step moved undeclared', () => {
+    const report = check(html, draft, { review: { ...draft.review, movedToArticle: [] } });
+
+    expect(report.errors).toEqual([{ code: 'step-moved-undeclared', source: outro }]);
+  });
+
   it('reports an outro found nowhere as a missing line', () => {
     const report = check(html, draft, { article: '\n' });
 

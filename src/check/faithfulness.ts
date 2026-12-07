@@ -530,8 +530,9 @@ function checkLines(ctx: CheckContext): Pick<FaithfulnessReport, 'lines' | 'rewr
         if (line.role === 'outro' && !interpreted.has(raw)) errors.push({ code: 'editorial-in-steps', source: line.text });
       } else if (article.includes(raw)) {
         location = 'article';
-        // An instruction leaving the recipe for the editorial text is a decision to declare.
-        if (line.role === 'step' && !movedToArticle.has(raw)) errors.push({ code: 'step-moved-undeclared', source: line.text });
+        // An instruction leaving the recipe for the editorial text is a decision to declare, and
+        // so is the outro: the segmentation's reading of it is no declaration.
+        if ((line.role === 'step' || line.role === 'outro') && !movedToArticle.has(raw)) errors.push({ code: 'step-moved-undeclared', source: line.text });
       } else if (metaValues.includes(raw)) location = 'frontmatter';
     }
     if (location === null) errors.push({ code: interpreted.has(raw) ? 'step-interpreted' : 'line-missing', source: line.text });
