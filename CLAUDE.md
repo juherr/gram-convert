@@ -57,7 +57,7 @@ and parameterised on the way in, and the corpus and CLI of M3 are in place:
   quantity-contradiction rule of generator and check), `generate` (the deterministic
   draft: Gram source, article, review), `post-meta` (`PostMeta` from a publishable item) and
   `frontmatter`;
-- `src/check/`: `faithfulness` (the 22-code check of a draft against its source) and `compiled`
+- `src/check/`: `faithfulness` (the 23-code check of a draft against its source) and `compiled`
   (every cast read of Gram 1.6.2's compiled model);
 - `src/review/review.ts`: review data for a converted recipe;
 - `src/media/`: `plan` (the media plan, with site hosts, base URL and output layout as

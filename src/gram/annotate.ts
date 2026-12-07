@@ -374,6 +374,32 @@ function candidates(name: string, others: string[], pack: LanguagePack): string[
 }
 
 /**
+ * Whether a phrase a text may use to mention `name` (`candidates`, no list line set aside) is
+ * written in one of `names`: a mention of that phrase may then name either ingredient.
+ */
+export function sharesMentionPhrase(name: string, names: string[], pack: LanguagePack): boolean {
+  return candidates(normalizeTypography(name), [], pack).some((forms) => namedIn(names, forms, pack));
+}
+
+/**
+ * Every mention of `name` in plain `texts` (no markup) as a phrase `candidates` gives, no list
+ * line set aside, the longest phrase at each place: its line, offset and the text before it.
+ */
+export function mentionsOf(texts: string[], name: string, pack: LanguagePack): { line: number; at: number; lead: string }[] {
+  const alternatives = candidates(normalizeTypography(name), [], pack)
+    .flat()
+    .sort((a, b) => b.length - a.length)
+    .map(escapeRe)
+    .join('|');
+  if (!alternatives) return [];
+  const re = new RegExp(String.raw`(?<![\p{L}\p{N}@&#])(?:${alternatives})(?![\p{L}\p{N}])`, 'giu');
+  return texts.flatMap((raw, line) => {
+    const text = normalizeTypography(raw);
+    return [...text.matchAll(re)].map((m) => ({ line, at: m.index ?? 0, lead: text.slice(0, m.index ?? 0) }));
+  });
+}
+
+/**
  * Prefixes of `words`, longest first, each followed by its other-number last word, with the
  * shape word at `shapeAt` in both numbers. A lone letter is never a prefix: it matches elisions.
  */

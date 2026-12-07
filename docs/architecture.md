@@ -138,14 +138,18 @@ keeps its remote URL.
 `checkFaithfulness` (`src/check/faithfulness.ts`) compares a draft with its source post. A
 recipe the official toolchain accepts is not necessarily faithful: the toolchain status and the
 faithfulness errors are reported apart. Every difference the review does not declare is an
-error, under one of 22 codes, checked in this order:
+error, under one of 23 codes, checked in this order:
 
 - **toolchain**: `gram-parse-error`, `gram-not-formatted`, `gram-warning` (unless the review
   accepts its code);
 - **ingredients**: each list line is paired with a usage of its quantity (`ingredient-missing`,
   `ingredient-mismatch`, `note-not-in-source`, `ingredient-added`, `alias-unrelated`,
   `quantity-contradicts-text`), and each ingredient group stays in a section of its own with its
-  own steps (`group-split`, `groups-merged`, `group-without-steps`);
+  own steps (`group-split`, `groups-merged`, `group-without-steps`). When every list comes
+  first and one method serves them all (the segmentation's `sharedMethod`), a list line's
+  quantity placed on a method mention another group may own, its id or a phrase naming it being
+  listed by another group, is `ingredient-cross-group`, unless that mention is the only one of
+  the method whose text states the quantity;
 - **timers**: a duration pointing back to one already timed is not timed again
   (`timer-back-reference`), and a duration per unit of mass or length is a rate, never timed,
   so it never counts in the total time (`timer-rate`);
