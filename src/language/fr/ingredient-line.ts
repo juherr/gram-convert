@@ -87,6 +87,8 @@ const DISTRIBUTIVE =
  * details are kept verbatim as the note.
  */
 const COLON_NOTE = /^([^:]+?)\s*:\s*(.+)$/;
+/** A sub-part label ("Pour la sauce : …") is never a name: its colon is not read as a note. */
+const PART_LABEL = /^pour\s/i;
 /** A "+" followed by a number inside the name ("oeuf entier + 2 jaunes"). */
 const PLUS = /\s*\+\s*(?=\d)/;
 
@@ -219,7 +221,7 @@ export function parseIngredientLine(raw: string): IngredientLine {
   } else {
     issues.push('no-quantity');
     // One note only: with a parenthesised note already there, the colon stays in the name.
-    const colon = note === null ? COLON_NOTE.exec(name) : null;
+    const colon = note === null && !PART_LABEL.test(name) ? COLON_NOTE.exec(name) : null;
     if (colon?.[1] && colon[2]) {
       name = colon[1];
       note = colon[2];

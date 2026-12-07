@@ -628,3 +628,23 @@ describe('generateDraft and a colon in a list name with a quantity', () => {
     expect(codes).toEqual(['ingredient-missing']);
   });
 });
+
+describe('generateDraft and a sub-part label written before a colon', () => {
+  const html = '<strong>Ingrédients :</strong>\n- 3 panais\n- Pour la sauce : 2 tomates, 1 oignon\nRôtissez les panais.\n';
+  const result = draft(html, meta({ featuredImage: null }));
+
+  it('declares no ingredient named after the label', () => {
+    expect(ingredientNames(result.gram)).not.toContain('pour la sauce');
+    expect(result.gram).not.toContain('@Pour la sauce');
+    expect(result.gram).not.toContain('@pour la sauce');
+  });
+
+  it('keeps the line verbatim in the article, its colon recorded as a loss rather than misread', () => {
+    // The colon is Gram-reserved in a name: the line takes the fallback of such names.
+    expect(result.article).toContain('- Pour la sauce : 2 tomates, 1 oignon');
+    expect(result.review.losses).toEqual([
+      'list line not declared in the Gram, kept in the article (Gram-reserved character): Pour la sauce : 2 tomates, 1 oignon',
+    ]);
+    expect(result.notes.some((n) => n.includes('colon-note'))).toBe(false);
+  });
+});

@@ -66,6 +66,12 @@ describe('parseIngredientLine', () => {
       { amount: null, unit: null, name: 'panais roses', note: '1 paquet de grands, quelques petits', issues: ['no-quantity', 'colon-note'] },
     ],
     ['de la farine : fine', { amount: null, unit: null, name: 'farine', note: 'fine', issues: ['no-quantity', 'colon-note'] }],
+    // A sub-part label before the colon is not a name: the line is read as before the colon rule.
+    [
+      'Pour la sauce : 2 tomates, 1 oignon',
+      { amount: null, unit: null, name: 'Pour la sauce : 2 tomates, 1 oignon', issues: ['no-quantity', 'possible-list'] },
+    ],
+    ['POUR LE DÉCOR : persil', { amount: null, unit: null, name: 'POUR LE DÉCOR : persil', issues: ['no-quantity'] }],
     // One note only: a parenthesised note keeps the colon in the name.
     ['sel : fin (gris)', { amount: null, unit: null, name: 'sel : fin', note: 'gris', issues: ['no-quantity'] }],
   ])('reads %j', (raw, expected) => {
