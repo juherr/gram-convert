@@ -131,8 +131,9 @@ export function redactEmails(text: string): { text: string; count: number } {
  * them, and to addresses split across inline markup (`cook<span>@example.test</span>`), as
  * `htmlToLines` joins them into one text. After the raw pass, the HTML is parsed with source
  * locations. Its text nodes are read in runs, a run ending where `htmlToLines` ends a line (a
- * block, `br`, a skipped element); comments do not end one. An address found in the decoded text
- * of a run has its source characters replaced: by `REDACTED_EMAIL` in the node where it starts,
+ * block, `br`); comments and skipped elements do not end one, the text of the latter being read
+ * apart. An address found in the decoded text of a run has its source characters replaced: by
+ * `REDACTED_EMAIL` in the node where it starts,
  * by nothing in the next ones, markup kept. An attribute whose decoded value holds an address is
  * rewritten from its decoded value, and a `mailto:` href is removed. Everything else is left
  * byte-identical, and entities are decoded once.

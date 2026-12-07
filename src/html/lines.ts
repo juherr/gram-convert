@@ -38,7 +38,7 @@ interface P5Node {
   childNodes?: P5Node[];
 }
 
-/** Elements that end a line and a paragraph; with `br` and `SKIP`, all that splits a text. */
+/** Elements that end a line and a paragraph; with `br`, all that splits a text. */
 export const BLOCKS: ReadonlySet<string> = new Set(['p', 'div', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'li', 'ul', 'ol', 'blockquote', 'table', 'tr']);
 /** Elements whose content never reaches a line. */
 export const SKIP: ReadonlySet<string> = new Set(['script', 'style', 'noscript', 'iframe', 'template', 'object', 'embed']);
