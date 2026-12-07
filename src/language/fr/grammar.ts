@@ -105,9 +105,12 @@ export function sameUnitWord(a: string | null, b: string | null): boolean {
   return words(a) === words(b);
 }
 
-/** A written list split into its items: "sel, poivre et muscade" gives three items. */
+/**
+ * A written list split into its items: "sel, poivre et muscade" gives three items. A decimal
+ * comma between two digits ("0,5 L") separates nothing.
+ */
 export function splitList(text: string): string[] {
-  return normalizeTypography(text).split(/\s*,\s*|\s+et\s+/);
+  return normalizeTypography(text).split(/\s*,(?!(?<=\d,)\d)\s*|\s+et\s+/);
 }
 
 /**

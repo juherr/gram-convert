@@ -5,6 +5,7 @@
  */
 import { slugify } from '@gram-lang/kitchen';
 
+import { listItems } from '../extract/list-items.js';
 import { segmentPost } from '../extract/segment.js';
 import type { Line } from '../html/lines.js';
 import { htmlToLines } from '../html/lines.js';
@@ -191,13 +192,8 @@ export function generateDraft(
   const linkedListLines: string[] = [];
   const yields = seg.groups.reduce<Yields>((acc, g) => ({ ...pack.yieldOf(g.heading?.text ?? ''), ...acc }), {});
   const multi = seg.groups.length > 1;
-  // A possible list, or a distributive line whose items each take the line's quantity. Either
-  // line holding an alternative stays one name, as a plain alternative line does: splitting it
-  // would make the items before or after the alternative mandatory.
-  const namesOf = (parsed: IngredientLine) =>
-    (parsed.issues.includes('possible-list') || parsed.issues.includes('distributive')) && !parsed.issues.includes('alternative')
-      ? pack.splitList(parsed.name)
-      : [parsed.name];
+  // The items of a list line, each with its own quantity (`listItems`, read by the check too).
+  const namesOf = (parsed: IngredientLine) => listItems(parsed, pack).map((item) => item.name);
   // Every list name of the recipe: a head noun two of them share anchors neither.
   const allNames = seg.groups.flatMap((g) => g.ingredients.flatMap((ing) => namesOf(pack.parseIngredientLine(ing.text))));
 
@@ -273,9 +269,12 @@ export function generateDraft(
         seenIds.add(id);
       }
     }
-    // A "+" line states no single quantity to pair on, as in the gate.
-    const statedOf = (parsed: IngredientLine) =>
-      parsed.plus.length ? { amount: null, unit: null } : { amount: parsed.amount, unit: parsed.unit };
+    // A "+" line states no single quantity to pair on, as in the gate; a list item states its own.
+    const statedOf = (parsed: IngredientLine, id: string) => {
+      if (parsed.plus.length) return { amount: null, unit: null };
+      const item = listItems(parsed, pack).find((i) => slugify(i.name.toLowerCase()) === id);
+      return item ? { amount: item.amount, unit: item.unit } : { amount: parsed.amount, unit: parsed.unit };
+    };
     for (const [n, { ing, parsed }] of parsedLines.entries()) {
       // Gram text holds no link: the line, link included, goes to the article's closing list.
       if (ing.links.some((k) => linkTarget(k.href, resolveLink))) {
@@ -283,8 +282,9 @@ export function generateDraft(
         notes.push(`list line copied to the article for its link: ${ing.text}`);
       }
       if (parsed.issues.length) notes.push(`ingredient needs review (${parsed.issues.join(', ')}): ${ing.text}`);
-      const names = namesOf(parsed);
-      const specs = names.map((name) => ({ name, amount: parsed.amount, unit: parsed.unit, note: parsed.note, optional: parsed.optional }));
+      const items = listItems(parsed, pack);
+      const names = items.map((item) => item.name);
+      const specs = items.map(({ name, amount, unit, note, optional }) => ({ name, amount, unit, note, optional }));
       const othersOf = (id: string) => allNames.filter((o) => slugify(o.toLowerCase()) !== id);
       // A "+" line of one ingredient places each quantity only on a mention whose text states
       // it; when no text states any, the first quantity is linked as on any other line.
@@ -325,8 +325,8 @@ export function generateDraft(
         const claims = parsedLines
           .slice(n + 1)
           .filter((l) => idsOf(l.parsed).has(id))
-          .map((l) => statedOf(l.parsed));
-        const r = linkIngredient(lines, spec, pack, { readingOrder: sharedIds.has(id), others, stated: statedOf(parsed), claims });
+          .map((l) => statedOf(l.parsed, id));
+        const r = linkIngredient(lines, spec, pack, { readingOrder: sharedIds.has(id), others, stated: statedOf(parsed, id), claims });
         // Gram shows a declaration as its written name, which is text the source never had. The
         // gate pairs list lines with usages in reading order, so an id an earlier list line
         // already linked is declared after the steps, never before its first mention.

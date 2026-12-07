@@ -89,6 +89,10 @@ describe('splitList', () => {
     expect(fr.splitList('sel, poivre et muscade')).toEqual(['sel', 'poivre', 'muscade']);
   });
 
+  it('keeps a decimal comma inside its item', () => {
+    expect(fr.splitList('lait 0,5 L, sucre et 1,5 kg de farine')).toEqual(['lait 0,5 L', 'sucre', '1,5 kg de farine']);
+  });
+
   it('reads the typographic apostrophe as a plain one', () => {
     expect(fr.splitList('huile d’argan, sumac et fenugrec')).toEqual(["huile d'argan", 'sumac', 'fenugrec']);
   });

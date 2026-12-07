@@ -74,6 +74,14 @@ describe('parseIngredientLine', () => {
     ['POUR LE DÉCOR : persil', { amount: null, unit: null, name: 'POUR LE DÉCOR : persil', issues: ['no-quantity'] }],
     // One note only: a parenthesised note keeps the colon in the name.
     ['sel : fin (gris)', { amount: null, unit: null, name: 'sel : fin', note: 'gris', issues: ['no-quantity'] }],
+    // A later comma item stating its own quantity makes the line a possible list.
+    ['1 oignon, 2 échalotes', { amount: '1', unit: null, name: 'oignon, 2 échalotes', issues: ['possible-list'] }],
+    ['1 oignon, 2 échalotes, sel', { amount: '1', unit: null, name: 'oignon, 2 échalotes, sel', issues: ['possible-list'] }],
+    // A comma item without a quantity is a note or a detail: the line is no list.
+    ['200 g de farine, tamisée', { amount: '200', unit: 'g', name: 'farine, tamisée' }],
+    ['1 oignon, émincé', { amount: '1', unit: null, name: 'oignon, émincé' }],
+    // A decimal comma separates no items: the line is no list.
+    ['1 brique de lait de 0,5 L', { amount: '1', unit: null, name: 'brique de lait de 0,5 L' }],
   ])('reads %j', (raw, expected) => {
     const line = parseIngredientLine(raw);
     expect(line).toEqual({
