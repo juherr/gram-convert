@@ -15,7 +15,7 @@ import { segmentPost } from '../extract/segment.js';
 import type { Amount } from '../gram/contradiction.js';
 import { contradictingQuantity, sourceAmount } from '../gram/contradiction.js';
 import type { ImageResolver, LinkResolver } from '../gram/generate.js';
-import { mentionsOf, sharesMentionPhrase } from '../gram/annotate.js';
+import { mentionSpans, mentionsOf, sharesMentionPhrase } from '../gram/annotate.js';
 import { relativeReference, SHARED_METHOD_AMBIGUOUS } from '../gram/generate.js';
 import { readingOrder } from '../gram/step-text.js';
 import type { Compiled } from '../gram/toolchain.js';
@@ -197,6 +197,17 @@ function ingredientUsages(compiled: Compiled, pack: LanguagePack): { usages: Com
     });
   });
   return { usages, method };
+}
+
+/**
+ * The list names a mention left as text in the method names, read as the generator reads its
+ * mentions (`mentionSpans`); the text each usage shows is blanked first.
+ */
+function mentionedAsText(method: string[], usages: CompiledUsage[], names: string[], pack: LanguagePack): Set<string> {
+  const text = method.map((step, n) =>
+    usages.reduce((shown, u) => (u.step === n ? shown.slice(0, u.at) + ' '.repeat(u.name.length) + shown.slice(u.at + u.name.length) : shown), step),
+  );
+  return new Set(mentionSpans(text, names, pack).flatMap((span) => span.names));
 }
 
 /**
@@ -508,7 +519,14 @@ function checkIngredients(ctx: CheckContext): FaithfulnessReport['ingredients'] 
     // the same id, and each declaration then needs a reference of its own. Declarations take
     // the method's references in reading order, each the first later one no earlier
     // declaration took.
-    const ambiguous = new Set(review.interpretations.filter((x) => x.as === SHARED_METHOD_AMBIGUOUS).map((x) => x.source));
+    //
+    // A review entry exempts one unreferenced list line, and only when the method leaves a
+    // mention of one of its names as text: the generator records a line once per group holding
+    // it, so an entry is tied to a declaration by count, the n-th entry of a line text to its
+    // n-th unreferenced occurrence in reading order.
+    const ambiguous = new Map<string, number>();
+    for (const x of review.interpretations) if (x.as === SHARED_METHOD_AMBIGUOUS) ambiguous.set(x.source, (ambiguous.get(x.source) ?? 0) + 1);
+    const leftAsText = mentionedAsText(method, allUsages, listLines.flatMap((l) => listItems(l.parsed, pack).map((item) => item.name)), pack);
     const referenced = new Set<CompiledUsage>();
     const taken = new Set<CompiledUsage>();
     for (const [at, usage] of allUsages.entries()) {
@@ -518,11 +536,21 @@ function checkIngredients(ctx: CheckContext): FaithfulnessReport['ingredients'] 
       taken.add(reference);
       referenced.add(usage);
     }
-    const referencedLater = ({ raw, usage }: (typeof pairedOf)[number][number]) => ambiguous.has(raw) || (usage !== null && referenced.has(usage));
+    /** Whether every list line of the group is referenced later or exempted by a review entry. */
+    const referencedLater = (group: number) => {
+      const unreferenced = new Set((pairedOf[group] ?? []).flatMap(({ raw, usage }) => (usage !== null && referenced.has(usage) ? [] : [raw])));
+      let ok = true;
+      for (const raw of unreferenced) {
+        const left = ambiguous.get(raw) ?? 0;
+        const names = listItems(pack.parseIngredientLine(raw), pack).map((item) => item.name);
+        if (left > 0 && names.some((n) => leftAsText.has(n))) ambiguous.set(raw, left - 1);
+        else ok = false;
+      }
+      return ok;
+    };
     sectionsByGroup.forEach((sections, i) => {
       const stepsFollow = seg.groups.slice(i).some((g) => g.body.length > 0);
-      const shared = seg.sharedMethod && (pairedOf[i] ?? []).every(referencedLater);
-      if (sections.size > 0 && !groupsInSteps.has(i) && stepsFollow && !shared) {
+      if (sections.size > 0 && !groupsInSteps.has(i) && stepsFollow && !(seg.sharedMethod && referencedLater(i))) {
         errors.push({ code: 'group-without-steps', source: seg.groups[i]?.heading?.text ?? `group ${i + 1}` });
       }
     });

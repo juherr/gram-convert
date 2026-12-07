@@ -270,6 +270,37 @@ describe('generateDraft for a method every list shares', () => {
     });
   });
 
+  describe('when an earlier group and the shared group hold the same list line', () => {
+    it("still reports the earlier group the method never names, whatever the shared group's ambiguity", () => {
+      const html = dough(['200 g de farine', '30 g de beurre']) + topping(['30 g de beurre', '30 g de sucre']) + steps('Mélangez la farine.', 'Ajoutez le sucre.');
+      const draft = draftOf(html);
+
+      expect(ambiguousOf(draft)).toEqual([
+        {
+          source: '30 g de beurre',
+          as: SHARED_METHOD_AMBIGUOUS,
+          reason: 'quantity declared at the start of its section: another group lists it and no single method mention states it',
+        },
+      ]);
+      expect(check(html, draft).errors.filter((e) => e.code === 'group-without-steps')).toEqual([
+        { code: 'group-without-steps', source: 'Pour la pâte :' },
+      ]);
+    });
+  });
+
+  it('records a list line two earlier groups hold once per group', () => {
+    const html =
+      dough(['200 g de farine', '100 g de beurre mou']) +
+      list('Pour la garniture :', ['100 g de beurre mou']) +
+      topping(['30 g de beurre fondu', '30 g de sucre']) +
+      steps('Mélangez la farine et le beurre.', 'Arrosez de beurre puis du sucre.');
+    const draft = draftOf(html);
+
+    expect(bodyOf(draft)).toContain('Mélangez la @&farine{} et le beurre.');
+    expect(ambiguousOf(draft).map((i) => i.source)).toEqual(['100 g de beurre mou', '100 g de beurre mou', '30 g de beurre fondu']);
+    expect(check(html, draft).errors).toEqual([]);
+  });
+
   it("declares an earlier group's quantities as referenced by the shared method", () => {
     const html = dough() + topping() + steps('Mélangez la farine et le beurre.', 'Ajoutez la farine et le sucre.');
     const draft = draftOf(html);

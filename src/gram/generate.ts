@@ -226,9 +226,13 @@ export function generateDraft(
   const namesByGroup = new Map(seg.groups.map((g) => [g, g.ingredients.flatMap((ing) => namesOf(pack.parseIngredientLine(ing.text)))]));
   /** Ids declared before the shared method, with the list name that declares them. */
   const declaredBefore = new Map<string, string>();
-  /** Why a list line's ingredient is ambiguous in the shared method, by list line. */
-  const ambiguity = new Map<string, string[]>();
-  const recordAmbiguity = (line: string, reason: string) => {
+  /**
+   * Why a list line's ingredient is ambiguous in the shared method, by list line of its group:
+   * two groups holding the same line text each get their own review entry, which the check
+   * takes for one declaration.
+   */
+  const ambiguity = new Map<Line, string[]>();
+  const recordAmbiguity = (line: Line, reason: string) => {
     const reasons = ambiguity.get(line) ?? [];
     if (!reasons.includes(reason)) ambiguity.set(line, [...reasons, reason]);
   };
@@ -247,7 +251,7 @@ export function generateDraft(
     return of && wholePartWord.test(part) ? part : null;
   };
   const referenceDeclared = (lines: string[]): string[] => {
-    const listLines = seg.groups.flatMap((g) => g.ingredients.map((ing) => ({ raw: ing.text, names: namesOf(pack.parseIngredientLine(ing.text)) })));
+    const listLines = seg.groups.flatMap((g) => g.ingredients.map((ing) => ({ ing, names: namesOf(pack.parseIngredientLine(ing.text)) })));
     let next = lines;
     // Right to left, so that each offset still holds when it is rewritten.
     for (const span of mentionSpans(lines, [...namesByGroup.values()].flat(), pack).reverse()) {
@@ -261,7 +265,7 @@ export function generateDraft(
       if (ids.size > 1) {
         for (const l of listLines) {
           if (l.names.some((n) => span.names.includes(n) && declaredBefore.has(slug(n)))) {
-            recordAmbiguity(l.raw, 'mentions left as text: the method does not say which group they name');
+            recordAmbiguity(l.ing, 'mentions left as text: the method does not say which group they name');
           }
         }
         continue;
@@ -272,7 +276,7 @@ export function generateDraft(
       const part = partBefore(text.slice(0, span.at));
       if (part !== null && !name.split(/\s+/).some((w) => w.toLowerCase() === part.toLowerCase())) {
         for (const l of listLines) {
-          if (l.names.some((n) => slug(n) === slug(name))) recordAmbiguity(l.raw, 'a mention naming only a part of it left as text');
+          if (l.names.some((n) => slug(n) === slug(name))) recordAmbiguity(l.ing, 'a mention naming only a part of it left as text');
         }
         continue;
       }
@@ -424,7 +428,7 @@ export function generateDraft(
             linkedIds.add(id);
           } else {
             unlinked.push({ markup: ingredientMarkup(spec, name, name), text: name, after: false });
-            recordAmbiguity(ing.text, 'quantity declared at the start of its section: another group lists it and no single method mention states it');
+            recordAmbiguity(ing, 'quantity declared at the start of its section: another group lists it and no single method mention states it');
           }
           continue;
         }
@@ -471,10 +475,9 @@ export function generateDraft(
       reason: 'every ingredient list comes first and one method serves them all',
     });
     for (const ing of seg.groups.flatMap((g) => g.ingredients)) {
-      const reasons = ambiguity.get(ing.text);
+      const reasons = ambiguity.get(ing);
       if (!reasons) continue;
       review.interpretations.push({ source: ing.text, as: SHARED_METHOD_AMBIGUOUS, reason: reasons.join('; ') });
-      ambiguity.delete(ing.text);
     }
   }
   if (linkedListLines.length) article.push(linkedListLines.join('\n'));

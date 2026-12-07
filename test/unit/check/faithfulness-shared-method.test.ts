@@ -91,6 +91,43 @@ describe('checkFaithfulness group-without-steps in a method shared by every list
     expect(groupErrors(check(html, draft, `${body}\n`, review))).toEqual([{ code: 'group-without-steps', source: 'Pour la pâte :' }]);
   });
 
+  it('still reports it when no method text left as text names that line', () => {
+    const body = referenced.replace(' et le @&beurre{}', '');
+    expect(body).not.toBe(referenced);
+    const review = structuredClone(draft.review);
+    review.interpretations.push({ source: '100 g de beurre', as: SHARED_METHOD_AMBIGUOUS, reason: 'synthetic' });
+
+    expect(groupErrors(check(html, draft, `${body}\n`, review))).toEqual([{ code: 'group-without-steps', source: 'Pour la pâte :' }]);
+  });
+
+  it('still reports it when the review records another line as ambiguous', () => {
+    const body = referenced.replace('le @&beurre{}', 'le beurre');
+    const review = structuredClone(draft.review);
+    review.interpretations.push({ source: '30 g de sucre', as: SHARED_METHOD_AMBIGUOUS, reason: 'synthetic' });
+
+    expect(groupErrors(check(html, draft, `${body}\n`, review))).toEqual([{ code: 'group-without-steps', source: 'Pour la pâte :' }]);
+  });
+
+  describe('when two earlier groups hold the same list line', () => {
+    const html2 = dough(['200 g de farine', '50 g de beurre']) + list('Pour la garniture :', ['50 g de beurre']) + topping(['30 g de sucre']) + steps('Mélangez la farine et le beurre.', 'Ajoutez le sucre.');
+    const draft2 = draftOf(html2);
+    const body = ['## pâte', '@farine{200 g}, @beurre{50 g}', '## garniture', '@beurre{50 g}', '## crumble', 'Mélangez la @&farine{} et le beurre.', 'Ajoutez le @sucre{30 g}.'].join('\n\n');
+    const recorded = (count: number) => {
+      const review = structuredClone(draft2.review);
+      review.interpretations = review.interpretations.filter((x) => x.as !== SHARED_METHOD_AMBIGUOUS);
+      for (let k = 0; k < count; k++) review.interpretations.push({ source: '50 g de beurre', as: SHARED_METHOD_AMBIGUOUS, reason: 'synthetic' });
+      return review;
+    };
+
+    it('accepts both when the review records the line once per group', () => {
+      expect(groupErrors(check(html2, draft2, `${body}\n`, recorded(2)))).toEqual([]);
+    });
+
+    it('still reports one group when the review records the line once', () => {
+      expect(groupErrors(check(html2, draft2, `${body}\n`, recorded(1)))).toEqual([{ code: 'group-without-steps', source: 'Pour la garniture :' }]);
+    });
+  });
+
   describe('when two earlier groups declare the same ingredient with different quantities', () => {
     const html2 = dough() + list('Pour la garniture :', ['50 g de beurre']) + topping(['30 g de sucre']) + steps('Mélangez la farine et le beurre.', 'Ajoutez le beurre et le sucre.');
     const draft2 = draftOf(html2);
