@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { GRAM_NAME_RESERVED, gramQuantity, ingredientSigil, linkIngredient } from '../../../src/gram/annotate.js';
+import { GRAM_NAME_RESERVED, gramQuantity, ingredientMarkup, ingredientSigil, linkIngredient } from '../../../src/gram/annotate.js';
 import { runToolchain } from '../../../src/gram/toolchain.js';
 import type { IngredientSpec } from '../../../src/gram/annotate.js';
 import { fr } from '../../../src/language/fr/index.js';
@@ -125,7 +125,7 @@ describe('linkIngredient', () => {
     expect(typographic.lines).toStrictEqual(["Incorporez la @amande en poudre:poudre d'amande{} au yuzu."]);
     const named = linkIngredient(["Versez l'huile d'argan tiède."], spec('huile d’argan'), fr);
     expect(named.lines).toStrictEqual(["Versez l'@huile d'argan{} tiède."]);
-    const spaced = linkIngredient(['Émiettez le kumquat givré dessus.'], spec('kumquat givré'), fr);
+    const spaced = linkIngredient(['Émiettez le kumquat\u00a0givré dessus.'], spec('kumquat givré'), fr);
     expect(spaced.lines).toStrictEqual(['Émiettez le @kumquat givré{} dessus.']);
   });
 });
@@ -175,5 +175,28 @@ describe('linkIngredient and trailing punctuation', () => {
 
   it('writes no markup for a name made only of punctuation, which Gram would register empty', () => {
     expect(linkIngredient(['Ponctuez de ... puis servez.'], spec('...'), fr).line).toBe(-1);
+  });
+});
+
+describe('ingredientMarkup and a space before trailing punctuation', () => {
+  // French typography puts a space, often a no-break one, before "!" and "?".
+  it.each([
+    ['a plain space', 'sel !', ' !'],
+    ['a no-break space', 'sel\u00a0!', '\u00a0!'],
+    ['a narrow no-break space', 'sel\u202f?', '\u202f?'],
+  ])('declares the name without the space in its id, kept after the markup, for %s', (_label, name, trailing) => {
+    expect(ingredientMarkup(spec(name, '1', 'g'), name, name)).toBe(`@sel{1 g}${trailing}`);
+  });
+
+  it.each([
+    ['a plain space', 'Salez au sel !'],
+    ['a no-break space', 'Salez au sel\u00a0!'],
+  ])('mentions the name without the space in its id, kept after the markup, for %s', (_label, text) => {
+    const name = text.slice('Salez au '.length);
+    expect(linkIngredient([text], spec(name, '1', 'g'), fr).lines).toStrictEqual(['Salez au @sel{1 g} !']);
+  });
+
+  it('writes no space into the id of a name mentioned without its punctuation', () => {
+    expect(linkIngredient(['Salez au sel.'], spec('sel !', '1', 'g'), fr).lines).toStrictEqual(['Salez au @sel{1 g}.']);
   });
 });

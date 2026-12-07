@@ -272,8 +272,9 @@ export function gramQuantity(spec: IngredientSpec): string {
  * from the step text, without a warning: it is written after the markup, as text.
  */
 export function ingredientMarkup(spec: IngredientSpec, name: string, written: string): string {
-  const id = cleanRegistryName(name).toLowerCase();
-  const shown = cleanRegistryName(written);
+  // A space before the punctuation ("sel !", French typography) is not part of the name either.
+  const id = cleanRegistryName(name).trimEnd().toLowerCase();
+  const shown = cleanRegistryName(written).trimEnd();
   const trailing = written.trim().slice(shown.length);
   return `${ingredientSigil(spec)}${id}${shown === id ? '' : `:${shown}`}${gramQuantity(spec)}${trailing}`;
 }
