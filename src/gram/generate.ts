@@ -234,6 +234,15 @@ export function generateDraft(
    * unquantified reference to the declaring name. A mention that names list lines of different
    * ids stays text, and the declared ones are recorded as ambiguous.
    */
+  /** The part word (`wholePartWord`) a text ends with before its "of" word, whole or elided. */
+  const partBefore = (lead: string): string | null => {
+    const { ofWord, elidedOf, wholePartWord } = pack.vocabulary;
+    const words = lead.trimEnd().split(/\s+/);
+    const last = words.at(-1) ?? '';
+    const part = words.at(-2) ?? '';
+    const of = ofWord.test(last) || (elidedOf.test(last) && last.replace(elidedOf, '') === '');
+    return of && wholePartWord.test(part) ? part : null;
+  };
   const referenceDeclared = (lines: string[]): string[] => {
     const listLines = seg.groups.flatMap((g) => g.ingredients.map((ing) => ({ raw: ing.text, names: namesOf(pack.parseIngredientLine(ing.text)) })));
     let next = lines;
@@ -255,7 +264,16 @@ export function generateDraft(
         continue;
       }
       const text = next[span.line] ?? '';
-      const markup = ingredientMarkup({ name, amount: null, unit: null, note: null, reference: true }, name, span.written);
+      // "<part> of <mention>" names a part of the ingredient (a yolk of the eggs listed): never
+      // a use of the declared one, unless its own name holds that part.
+      const part = partBefore(text.slice(0, span.at));
+      if (part !== null && !name.split(/\s+/).some((w) => w.toLowerCase() === part.toLowerCase())) {
+        for (const l of listLines) {
+          if (l.names.some((n) => slug(n) === slug(name))) recordAmbiguity(l.raw, 'a mention naming only a part of it left as text');
+        }
+        continue;
+      }
+      const markup =ingredientMarkup({ name, amount: null, unit: null, note: null, reference: true }, name, span.written);
       next = next.with(span.line, text.slice(0, span.at) + markup + text.slice(span.at + span.written.length));
     }
     return next;

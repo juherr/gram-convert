@@ -123,6 +123,8 @@ export interface LanguageVocabulary {
   sizeCompound: RegExp;
   /** A part word before the "of" word: steps name the whole plant. */
   partWord: RegExp;
+  /** A noun before the "of" word naming only a part of the ingredient after it (its yolk). */
+  wholePartWord: RegExp;
   /** A flavouring word before a flavour: steps name the flavour. */
   flavourWord: RegExp;
   /** The imperative that adds an ingredient, keyed by the ingredient's head word. */

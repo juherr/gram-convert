@@ -208,6 +208,28 @@ describe('generateDraft for a method every list shares', () => {
     compiledOf(draft);
     expect(check(html, draft).errors).toEqual([]);
   });
+
+  it('leaves as text a mention naming only a part of a declared ingredient, and records it', () => {
+    const html = dough(['200 g de farine', '2 oeufs']) + topping(['30 g de sucre']) + steps('Mélangez la farine et les oeufs.', "Saupoudrez de sucre et dorez au jaune d'oeuf.");
+    const draft = draftOf(html);
+
+    expect(bodyOf(draft)).toContain('Mélangez la @&farine{} et les @&oeufs{}.');
+    expect(bodyOf(draft)).toContain("dorez au jaune d'oeuf.");
+    compiledOf(draft);
+    expect(ambiguousOf(draft)).toEqual([
+      { source: '2 oeufs', as: SHARED_METHOD_AMBIGUOUS, reason: 'a mention naming only a part of it left as text' },
+    ]);
+    expect(check(html, draft).errors).toEqual([]);
+  });
+
+  it('references a mention of a part the declared ingredient itself names', () => {
+    const html = dough(['200 g de farine', "1 jaune d'oeuf"]) + topping(['30 g de sucre']) + steps('Mélangez la farine.', "Saupoudrez de sucre et dorez au jaune d'oeuf.");
+    const draft = draftOf(html);
+
+    expect(bodyOf(draft)).toContain("dorez au @&jaune d'oeuf{}.");
+    compiledOf(draft);
+    expect(ambiguousOf(draft)).toEqual([]);
+  });
 });
 
 describe('generateDraft outside a shared method', () => {

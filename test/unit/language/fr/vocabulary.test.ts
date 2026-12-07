@@ -33,6 +33,7 @@ describe('pattern fields', () => {
     ['sizeAdjective', 'grosses', 'panais'],
     ['sizeCompound', 'petits pois', 'petits panais'],
     ['partWord', 'graines', 'feuilles'],
+    ['wholePartWord', 'jaunes', 'oeufs'],
     ['flavourWord', 'arôme', 'aromate'],
     ['conditional', 'si besoin', 'même si tiède'],
     ['exclusion', 'sauf le panais', 'mettez à part le panais'],

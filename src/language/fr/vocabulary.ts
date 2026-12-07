@@ -73,6 +73,8 @@ export const vocabulary: LanguageVocabulary = {
   sizeCompound: /^petits?\s+(?:pois|suisses?)$/i,
   /** "verts de blettes", "graines de fenouil": steps write "les blettes", "le fenouil". */
   partWord: /^(?:verts?|graines?)$/i,
+  /** "jaune d'oeuf", "blancs d'oeufs": only a part of the eggs the list holds. */
+  wholePartWord: /^(?:jaunes?|blancs?)$/i,
   /** "arôme amande", "arôme d'orange": steps write the flavour. */
   flavourWord: /^arômes?$/i,
   seasoningVerb: { sel: 'salez', poivre: 'poivrez' },
