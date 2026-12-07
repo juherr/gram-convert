@@ -406,6 +406,14 @@ describe('generateDraft on text after the last step', () => {
     expect(result.diagnostics).toEqual([{ code: 'trailing-text-ambiguous', detail: 'method line 3 of 3' }]);
   });
 
+  it('keeps a one-line method that is no step in the Gram and reports it, without its text', () => {
+    const html = ['<p><strong>Ingrédients :</strong></p>', '<ul><li>3 panais</li></ul>', '<p>Le velouté se garde deux jours au frais.</p>'].join('\n');
+    const result = draft(html, meta({ featuredImage: null }));
+
+    expect(result.gram).toContain('Le velouté se garde deux jours au frais.');
+    expect(result.diagnostics).toEqual([{ code: 'trailing-text-ambiguous', detail: 'method line 1 of 1' }]);
+  });
+
   it('moves a first-person paragraph after an ordered list of steps to the article', () => {
     const { result } = generated('ol-steps-trailing.html');
 

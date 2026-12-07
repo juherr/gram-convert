@@ -492,6 +492,25 @@ describe('segmentPost on text after the last step', () => {
     expect(post.trailingAmbiguous?.detail).toBe('method line 1 of 1');
   });
 
+  it('reports nothing on a one-line method that reads as a step', () => {
+    const post = recipe(line('Mixez les panais.'));
+
+    expect(steps(post)).toEqual(['Mixez les panais.']);
+    expect(post.outro).toEqual([]);
+    expect(post.trailingAmbiguous).toBeNull();
+  });
+
+  it.each([
+    ['an editorial', 'Je goûte, voilà tout.'],
+    ['a neutral', 'Le flan se garde deux jours au frais.'],
+  ])('keeps %s one-line method in place and reports it', (_, text) => {
+    const post = recipe(line(text));
+
+    expect(steps(post)).toEqual([text]);
+    expect(post.outro).toEqual([]);
+    expect(post.trailingAmbiguous).toEqual({ line: line(text), detail: 'method line 1 of 1' });
+  });
+
   it('carries an image between moved lines along with them', () => {
     const image: Line = { ...line(''), images: [{ src: 'https://example.test/a.jpg', alt: 'Le flan', href: null }] };
     const post = recipe(line('Mixez les panais.'), line('Je le sers froid.'), image, line('Je le sers aussi tiède.'));

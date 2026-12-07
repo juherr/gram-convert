@@ -277,7 +277,8 @@ function trailingVerdict(body: Line[], k: number, pack: LanguagePack): TrailingV
  * the end and join it while they read as editorial; the first step stops the reading, and so does
  * an ambiguous line, which stays and is reported. A notes heading is read like any line, and so
  * are the lines after it: a step after it stops the reading. The first line of the body is never
- * taken: the method keeps a step, and that line is reported when it reads otherwise.
+ * taken: the method keeps a step, and that line is reported when it reads otherwise, whether the
+ * lines after it moved or it is the only line of the body.
  */
 function splitOutro(groups: IngredientGroup[], pack: LanguagePack): { outro: Line[]; ambiguous: Line | null } {
   const last = groups.at(-1);
@@ -297,8 +298,10 @@ function splitOutro(groups: IngredientGroup[], pack: LanguagePack): { outro: Lin
     }
     start = k;
   }
-  // Every line after the first one moves: the first one stays, reported unless it is a step.
-  if (!stopped && start < body.length && trailingVerdict(body, first, pack) !== 'step') ambiguous = body[first] as Line;
+  // Every line after the first one moves, or the first one is the only one: it stays, reported
+  // unless it is a step.
+  const firstIsLast = !stopped && (start < body.length || texts.length === 1);
+  if (firstIsLast && trailingVerdict(body, first, pack) !== 'step') ambiguous = body[first] as Line;
   last.body = body.slice(0, start);
   return { outro: body.slice(start), ambiguous };
 }
