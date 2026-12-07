@@ -424,6 +424,26 @@ describe('generateDraft on text after the last step', () => {
 
     expect(result.article).toMatch(/- 3 \[panais\]\(https:\/\/example\.test\/panais\/\)\n\nJe les choisis toujours biscornus\.\n$/);
   });
+
+  it('writes the links of the outro through the link resolver, and the check finds them there', () => {
+    const html = [
+      '<p><strong>Ingrédients :</strong></p>',
+      '<ul><li>3 panais</li></ul>',
+      '<p>Mixez les panais.</p>',
+      '<p>Je les sers avec <a href="https://example.test/veloute-tahini/">ce velouté</a>.</p>',
+    ].join('\n');
+    const resolveLink: LinkResolver = (href) => (href === 'https://example.test/veloute-tahini/' ? '../articles/veloute-tahini.md' : null);
+    const result = generateDraft(html, meta({ featuredImage: null }), { conventions, resolveImage: noImage, resolveLink });
+
+    expect(result.gram).not.toContain('Je les sers');
+    expect(result.article).toMatch(/Je les sers avec \[ce velouté\]\(\.\.\/articles\/veloute-tahini\.md\)\.\n$/);
+    expect(result.review.movedToArticle).toContainEqual({ source: 'Je les sers avec ce velouté.', reason: 'editorial text after the last step' });
+    const report = checkFaithfulness(
+      { sourceHtml: html, gramSource: result.gram, articleMarkdown: result.article, review: result.review },
+      { pack: fr, resolveImage: noImage, resolveLink },
+    );
+    expect(report.errors).toEqual([]);
+  });
 });
 
 describe('markdownLine', () => {
