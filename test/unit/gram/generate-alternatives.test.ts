@@ -244,6 +244,59 @@ describe('generateDraft for a later mention of the other alternative stating its
   });
 });
 
+describe('generateDraft for two list lines that both offer alternatives', () => {
+  // A phrase both lines may name anchors neither: it stays text, and a line no step names
+  // otherwise falls back to its declaration line. No quantity lands on the other line's name.
+  it.each([
+    {
+      label: 'an alternative that is a shorter phrase of the other line',
+      items: ['100 g de beurre ou margarine', '50 g de beurre demi-sel ou huile'],
+      steps: ['Faites fondre le beurre.', 'Ajoutez le beurre demi-sel.', "Versez l'huile et la margarine."],
+      body: [
+        'Faites fondre le beurre.',
+        'Ajoutez le @beurre demi-sel ou huile:beurre demi-sel{50 g}.',
+        "Versez l'@&beurre demi-sel ou huile:huile{} et la @beurre ou margarine:margarine{100 g}.",
+      ],
+      totals: { [ALT]: '100 g', 'beurre-demi-sel-ou-huile': '50 g' },
+    },
+    {
+      label: 'the shorter phrase as the only mention of a line',
+      items: ['100 g de beurre ou margarine', '50 g de beurre demi-sel ou huile'],
+      steps: ['Faites fondre le beurre.', "Ajoutez l'huile."],
+      body: ['@beurre ou margarine{100 g}', 'Faites fondre le beurre.', "Ajoutez l'@beurre demi-sel ou huile:huile{50 g}."],
+      totals: { [ALT]: '100 g', 'beurre-demi-sel-ou-huile': '50 g' },
+    },
+    {
+      label: 'an alternative both lines offer',
+      items: ['100 g de beurre ou margarine', "50 g d'huile ou margarine"],
+      steps: ['Faites fondre la margarine.', "Ajoutez le beurre puis l'huile."],
+      body: ['Faites fondre la margarine.', "Ajoutez le @beurre ou margarine:beurre{100 g} puis l'@huile ou margarine:huile{50 g}."],
+      totals: { [ALT]: '100 g', 'huile-ou-margarine': '50 g' },
+    },
+    {
+      label: 'an alternative both lines offer as the only mention of a line',
+      items: ['100 g de beurre ou margarine', "50 g d'huile ou margarine"],
+      steps: ['Faites fondre la margarine.', "Ajoutez l'huile."],
+      body: ['@beurre ou margarine{100 g}', 'Faites fondre la margarine.', "Ajoutez l'@huile ou margarine:huile{50 g}."],
+      totals: { [ALT]: '100 g', 'huile-ou-margarine': '50 g' },
+    },
+    {
+      label: 'an alternative both lines offer, after the definitions',
+      items: ['100 g de beurre ou margarine', '50 g de margarine ou huile'],
+      steps: ['Faites fondre le beurre.', "Ajoutez la margarine puis l'huile."],
+      body: ['Faites fondre le @beurre ou margarine:beurre{100 g}.', "Ajoutez la margarine puis l'@margarine ou huile:huile{50 g}."],
+      totals: { [ALT]: '100 g', 'margarine-ou-huile': '50 g' },
+    },
+  ])('links no mention to the wrong line: $label', ({ items, steps: lines, body, totals }) => {
+    const html = ingredients(items) + steps(...lines);
+    const draft = draftOf(html);
+
+    expect(bodyOf(draft)).toBe(body.join('\n\n'));
+    expect(shopping(compiledOf(draft))).toEqual(totals);
+    expect(check(html, draft).errors).toEqual([]);
+  });
+});
+
 describe('generateDraft for alternatives in a method every list shares', () => {
   const dough = (items = ['200 g de farine', '100 g de beurre ou margarine']) => list('Pour la pâte :', items);
   const topping = (items = ['50 g de farine', '30 g de sucre']) => list('Pour le crumble :', items);
