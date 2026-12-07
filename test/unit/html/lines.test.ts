@@ -138,6 +138,32 @@ describe('htmlToLines list items', () => {
       ['Fin.', false],
     ]);
   });
+
+  it('gives each list item the kind of its list, and no kind to other lines', () => {
+    const lines = htmlToLines('<p>Avant</p><ul><li>3 coings</li></ul><ol><li>Pelez les coings.</li></ol>\n- 1 yuzu');
+    expect(lines.map((l) => [l.text, l.list])).toEqual([
+      ['Avant', undefined],
+      ['3 coings', 'unordered'],
+      ['Pelez les coings.', 'ordered'],
+      ['- 1 yuzu', undefined],
+    ]);
+    expect(lines.filter((l) => !l.listItem).every((l) => !('list' in l))).toBe(true);
+  });
+
+  it('gives a nested item the kind of its nearest list, and the outer item text the outer kind', () => {
+    const lines = htmlToLines('<ul><li>Pour la crème :<ol><li>2 jaunes</li></ol>et le reste</li></ul>');
+    expect(lines.map((l) => [l.text, l.list])).toEqual([
+      ['Pour la crème :', 'unordered'],
+      ['2 jaunes', 'ordered'],
+      ['et le reste', 'unordered'],
+    ]);
+  });
+
+  it('gives no kind to an item outside any list', () => {
+    const [item] = htmlToLines('<li>3 coings</li>');
+    expect(item?.listItem).toBe(true);
+    expect(item && 'list' in item).toBe(false);
+  });
 });
 
 describe('htmlToLines marks', () => {
