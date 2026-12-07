@@ -5,8 +5,9 @@ import { describe, expect, it } from 'vitest';
 import type { FaithfulnessError, FaithfulnessReport } from '../../../src/check/faithfulness.js';
 import { classifyItems } from '../../../src/corpus/classify.js';
 import type { CorpusPlan, ItemStatus } from '../../../src/corpus/plan.js';
-import { buildReport, reportJson, reportMarkdown } from '../../../src/corpus/report.js';
-import type { ReportInput, ReportItemInput } from '../../../src/corpus/report.js';
+import { buildReport, isInError, REVIEW_ITEM_CLARIFY, reportJson, reportMarkdown } from '../../../src/corpus/report.js';
+import type { ReportDiagnostic, ReportInput, ReportItemInput, ReviewItemCode } from '../../../src/corpus/report.js';
+import { SHARED_METHOD_AMBIGUOUS, SHARED_METHOD_GROUPS } from '../../../src/gram/generate.js';
 import type { ToolchainResult } from '../../../src/gram/toolchain.js';
 import { fr } from '../../../src/language/fr/index.js';
 import type { AcquiredMedia } from '../../../src/media/acquire.js';
@@ -139,6 +140,13 @@ const input = (over: Partial<ReportInput> = {}): ReportInput => ({
   ...over,
 });
 
+/** ITEMS whose checks found nothing: no item error, toolchain ok, no faithfulness error. */
+const CLEAN_ITEMS: ReportItemInput[] = ITEMS.map(({ error: _error, ...i }) => ({
+  ...i,
+  toolchain: i.toolchain && toolchain(),
+  faithfulness: i.faithfulness && faithfulness(),
+}));
+
 describe('buildReport', () => {
   it('totals the items by kind and by status, zeros included, in a fixed key order', () => {
     const report = buildReport(input());
@@ -168,25 +176,25 @@ describe('buildReport', () => {
           ...classification,
           diagnostics: [
             { wpId: 902, code: 'unsafe-slug' },
-            { wpId: 901, code: 'zeste-perdu', detail: 'b' },
-            { wpId: 901, code: 'zeste-perdu', detail: 'a' },
+            { wpId: 901, code: 'list-kind-ambiguous', detail: 'b' },
+            { wpId: 901, code: 'list-kind-ambiguous', detail: 'a' },
             { wpId: 901, code: 'unsafe-slug' },
-            { wpId: 901, code: 'zeste-perdu' },
+            { wpId: 901, code: 'list-kind-ambiguous' },
           ],
         },
       }),
     );
     expect(report.diagnostics).toEqual([
+      { wpId: 901, code: 'list-kind-ambiguous' },
+      { wpId: 901, code: 'list-kind-ambiguous', detail: 'a' },
+      { wpId: 901, code: 'list-kind-ambiguous', detail: 'b' },
       { wpId: 901, code: 'unsafe-slug' },
-      { wpId: 901, code: 'zeste-perdu' },
-      { wpId: 901, code: 'zeste-perdu', detail: 'a' },
-      { wpId: 901, code: 'zeste-perdu', detail: 'b' },
       { wpId: 902, code: 'unsafe-slug' },
     ]);
     expect(Object.entries(report.totals).slice(-3)).toEqual([
       ['emails:redacted', 0],
+      ['diagnostic:list-kind-ambiguous', 3],
       ['diagnostic:unsafe-slug', 2],
-      ['diagnostic:zeste-perdu', 3],
     ]);
   });
 
@@ -214,9 +222,9 @@ describe('buildReport', () => {
   it('merges the diagnostics of the written items with those of the classification, sorted and totalled', () => {
     const items = ITEMS.map((i) =>
       i.wpId === 517
-        ? { ...i, diagnostics: [{ code: 'trailing-text-ambiguous', detail: 'method line 9 of 9' }] }
+        ? { ...i, diagnostics: [{ code: 'trailing-text-ambiguous' as const, detail: 'method line 9 of 9' }] }
         : i.wpId === 510
-          ? { ...i, diagnostics: [{ code: 'trailing-text-ambiguous', detail: 'method line 3 of 4' }] }
+          ? { ...i, diagnostics: [{ code: 'trailing-text-ambiguous' as const, detail: 'method line 3 of 4' }] }
           : i,
     );
     const report = buildReport(
@@ -236,7 +244,7 @@ describe('buildReport', () => {
 
   it('sorts and totals the run, item and classification diagnostics in one list', () => {
     const items = ITEMS.map((i) =>
-      i.wpId === 510 ? { ...i, diagnostics: [{ code: 'trailing-text-ambiguous', detail: 'method line 3 of 4' }] } : i,
+      i.wpId === 510 ? { ...i, diagnostics: [{ code: 'trailing-text-ambiguous' as const, detail: 'method line 3 of 4' }] } : i,
     );
     const report = buildReport(
       input({
@@ -395,6 +403,221 @@ describe('buildReport', () => {
   });
 });
 
+describe('review items', () => {
+  const clarify = (code: ReviewItemCode) => REVIEW_ITEM_CLARIFY[code];
+
+  it('lists each faithfulness error as a blocking item, by WP id then code, located by its source or detail', () => {
+    expect(buildReport(input()).reviewItems).toEqual([
+      { wpId: 510, code: 'ingredient-missing', location: '17 g de sumac', clarify: clarify('ingredient-missing'), blocking: true },
+      { wpId: 510, code: 'line-missing', location: 'Laisser tiédir 13 minutes', clarify: clarify('line-missing'), blocking: true },
+      { wpId: 510, code: 'line-missing', location: 'Saupoudrer de fenugrec', clarify: clarify('line-missing'), blocking: true },
+      { wpId: 517, code: 'gram-parse-error', location: 'Unexpected token at line 3', clarify: clarify('gram-parse-error'), blocking: true },
+      { wpId: 517, code: 'toolchain-failed', location: 'Unexpected token at line 3', clarify: clarify('toolchain-failed'), blocking: true },
+      {
+        wpId: 518,
+        code: 'item-error',
+        location: 'review.json: Unexpected end of JSON input',
+        clarify: clarify('item-error'),
+        blocking: true,
+      },
+    ]);
+  });
+
+  // Each blocking cause of an item outside the faithfulness check, as recheckFromDisk reports it.
+  const failed = (failures: ReportItemInput['failures'] & object, over: Partial<ReportItemInput> = {}): ReportItemInput => ({
+    ...ITEMS[4]!,
+    error: failures.map((f) => f.detail).join('; '),
+    failures,
+    ...over,
+  });
+  const blockingOf = (items: ReportItemInput[]) =>
+    buildReport(input({ items })).reviewItems.filter((r) => r.wpId === 518).map((r) => [r.code, r.location, r.blocking]);
+  const withItem518 = (item: ReportItemInput) => [...ITEMS.slice(0, 4), item];
+
+  it('lists a missing file of an item as a blocking item located by the error', () => {
+    const item = failed([{ code: 'file-missing', detail: 'recipes/chutney-yuzu-fenugrec-518.gram is missing' }], { toolchain: null });
+    expect(blockingOf(withItem518(item))).toEqual([['file-missing', 'recipes/chutney-yuzu-fenugrec-518.gram is missing', true]]);
+  });
+
+  it('lists an unreadable review as a blocking item located by the error', () => {
+    const item = failed([{ code: 'review-unreadable', detail: 'recipes/x.review.json does not parse: Unexpected end' }]);
+    expect(blockingOf(withItem518(item))).toEqual([['review-unreadable', 'recipes/x.review.json does not parse: Unexpected end', true]]);
+  });
+
+  it('lists a faithfulness check that threw as a blocking item located by the error', () => {
+    const item = failed([{ code: 'check-failed', detail: 'the faithfulness check failed on the files on disk: boom' }]);
+    expect(blockingOf(withItem518(item))).toEqual([['check-failed', 'the faithfulness check failed on the files on disk: boom', true]]);
+  });
+
+  it('lists every cause of an item error, one item each', () => {
+    const item = failed(
+      [
+        { code: 'file-missing', detail: 'recipes/x.gram is missing' },
+        { code: 'review-unreadable', detail: 'recipes/x.review.json does not parse: oops' },
+      ],
+      { toolchain: null },
+    );
+    expect(blockingOf(withItem518(item))).toEqual([
+      ['file-missing', 'recipes/x.gram is missing', true],
+      ['review-unreadable', 'recipes/x.review.json does not parse: oops', true],
+    ]);
+  });
+
+  it('lists a toolchain failure without a faithfulness report as a blocking item located by the parse error', () => {
+    const item: ReportItemInput = { ...ITEMS[4]!, toolchain: toolchain('Unexpected token at line 9'), faithfulness: null };
+    delete item.error;
+    expect(blockingOf(withItem518(item))).toEqual([['toolchain-failed', 'Unexpected token at line 9', true]]);
+  });
+
+  it('gives every item in error at least one blocking review item on its WP id', () => {
+    const items = [
+      ITEMS[0]!,
+      { ...ITEMS[1]!, error: 'articles/marche-panais-givre.md is missing', failures: [{ code: 'file-missing' as const, detail: 'x' }] },
+      { ...ITEMS[2]!, error: 'an error no cause names' },
+      { ...ITEMS[3]!, faithfulness: null },
+      ITEMS[4]!,
+    ];
+    const report = buildReport(input({ items }));
+    const inError = report.items.filter(isInError);
+    expect(inError.map((i) => i.wpId)).toEqual([510, 511, 512, 517, 518]);
+    for (const item of inError) {
+      expect(report.reviewItems.some((r) => r.wpId === item.wpId && r.blocking), `WP id ${item.wpId}`).toBe(true);
+    }
+  });
+
+  it('lists the diagnostics as non-blocking items after the blocking ones of the same WP id', () => {
+    const items = [
+      {
+        ...ITEMS[0]!,
+        faithfulness: faithfulness([{ code: 'ingredient-missing', source: '17 g de sumac', detail: 'sumac' }]),
+        diagnostics: [{ code: 'trailing-text-ambiguous' as const, detail: 'method line 2 of 2' }],
+      },
+      ...ITEMS.slice(1, 3),
+    ];
+    const report = buildReport(
+      input({
+        plan: plan({ statuses: STATUSES.slice(0, 3) }),
+        items,
+        classification: { ...classification, diagnostics: [{ wpId: 902, code: 'unsafe-slug' }] },
+        diagnostics: [
+          { wpId: 511, code: 'list-kind-ambiguous', detail: 'list 1' },
+          { wpId: 510, code: 'unresolved-internal-link', detail: 'unknown https://example.test/a/' },
+        ],
+      }),
+    );
+    expect(report.reviewItems).toEqual([
+      { wpId: 510, code: 'ingredient-missing', location: '17 g de sumac (sumac)', clarify: clarify('ingredient-missing'), blocking: true },
+      { wpId: 510, code: 'trailing-text-ambiguous', location: 'method line 2 of 2', clarify: clarify('trailing-text-ambiguous'), blocking: false },
+      {
+        wpId: 510,
+        code: 'unresolved-internal-link',
+        location: 'unknown https://example.test/a/',
+        clarify: clarify('unresolved-internal-link'),
+        blocking: false,
+      },
+      { wpId: 511, code: 'list-kind-ambiguous', location: 'list 1', clarify: clarify('list-kind-ambiguous'), blocking: false },
+      { wpId: 902, code: 'unsafe-slug', location: '', clarify: clarify('unsafe-slug'), blocking: false },
+    ]);
+  });
+
+  it('lists each Gram warning the review accepts as a non-blocking item located by its code and reason', () => {
+    const items = [
+      {
+        ...CLEAN_ITEMS[0]!,
+        acceptedWarnings: [
+          { code: 'DAY_OVERFLOW', reason: 'a long rest is schedule advice' },
+          { code: 'INVALID_UNIT', reason: 'accepted by hand' },
+        ],
+      },
+      ...CLEAN_ITEMS.slice(1),
+    ];
+    expect(buildReport(input({ items })).reviewItems).toEqual([
+      {
+        wpId: 510,
+        code: 'warning-accepted',
+        location: 'DAY_OVERFLOW: a long rest is schedule advice',
+        clarify: clarify('warning-accepted'),
+        blocking: false,
+      },
+      { wpId: 510, code: 'warning-accepted', location: 'INVALID_UNIT: accepted by hand', clarify: clarify('warning-accepted'), blocking: false },
+    ]);
+  });
+
+  it('lists each list line the shared method names ambiguously as a non-blocking item, and no other reading', () => {
+    const items = [
+      {
+        ...ITEMS[0]!,
+        faithfulness: faithfulness(),
+        interpretations: [
+          { source: 'Pour la pâte : / Pour le crumble :', as: SHARED_METHOD_GROUPS, reason: 'one method serves every list' },
+          { source: '50 g de farine', as: SHARED_METHOD_AMBIGUOUS, reason: 'quantity declared at the start of its section' },
+          { source: 'Laisser reposer 2 jours', as: 'a rest of two days', reason: 'synthetic' },
+          { source: '2 oeufs', as: SHARED_METHOD_AMBIGUOUS, reason: 'a mention naming only a part of it left as text' },
+        ],
+      },
+      ...ITEMS.slice(1, 3),
+    ];
+    const report = buildReport(input({ plan: plan({ statuses: STATUSES.slice(0, 3) }), items }));
+    expect(report.reviewItems).toEqual([
+      { wpId: 510, code: 'shared-method-ambiguous', location: '50 g de farine', clarify: clarify('shared-method-ambiguous'), blocking: false },
+      { wpId: 510, code: 'shared-method-ambiguous', location: '2 oeufs', clarify: clarify('shared-method-ambiguous'), blocking: false },
+    ]);
+    expect(clarify('shared-method-ambiguous')).toBe(
+      "Decide which group's step uses this ingredient: the method every list shares does not say.",
+    );
+  });
+
+  it('holds no item when no check found anything', () => {
+    expect(buildReport(input({ items: CLEAN_ITEMS })).reviewItems).toEqual([]);
+  });
+
+  it('has a sentence for every faithfulness and diagnostic code', () => {
+    // Exhaustive by type: a code added to either union without a key here fails the typecheck.
+    const codes = {
+      'gram-parse-error': 0,
+      'gram-not-formatted': 0,
+      'gram-warning': 0,
+      'ingredient-missing': 0,
+      'ingredient-mismatch': 0,
+      'ingredient-added': 0,
+      'group-split': 0,
+      'groups-merged': 0,
+      'step-moved-undeclared': 0,
+      'line-missing': 0,
+      'step-interpreted': 0,
+      'text-added': 0,
+      'image-missing': 0,
+      'yield-missing': 0,
+      'link-missing': 0,
+      'note-not-in-source': 0,
+      'alias-unrelated': 0,
+      'quantity-contradicts-text': 0,
+      'group-without-steps': 0,
+      'ingredient-cross-group': 0,
+      'timer-back-reference': 0,
+      'timer-rate': 0,
+      'editorial-in-steps': 0,
+      'unsafe-slug': 0,
+      'unresolved-internal-link': 0,
+      'ambiguous-internal-link': 0,
+      'link-fragment-dropped': 0,
+      'trailing-text-ambiguous': 0,
+      'list-kind-ambiguous': 0,
+      'shared-method-ambiguous': 0,
+      'file-missing': 0,
+      'review-unreadable': 0,
+      'check-failed': 0,
+      'toolchain-failed': 0,
+      'item-error': 0,
+      'warning-accepted': 0,
+    } satisfies Record<ReviewItemCode, 0>;
+    for (const code of Object.keys(codes) as ReviewItemCode[]) {
+      expect(REVIEW_ITEM_CLARIFY[code], code).toMatch(/^[A-Z].*\.$/);
+    }
+    expect(Object.keys(REVIEW_ITEM_CLARIFY).sort()).toEqual(Object.keys(codes).sort());
+  });
+});
+
 describe('reportJson', () => {
   it('serialises with two-space indentation and a trailing newline, identically twice', () => {
     const json = reportJson(buildReport(input()));
@@ -524,7 +747,27 @@ Approved comments on written items: 2
 
 - Error: review.json: Unexpected end of JSON input
 - Toolchain: ok
+
+## Review items
+
+| WP id | File slug | Code | Blocking | Where | What to clarify |
+|---|---|---|---|---|---|
+| 510 | tuiles-sumac | ingredient-missing | yes | 17 g de sumac | ${REVIEW_ITEM_CLARIFY['ingredient-missing']} |
+| 510 | tuiles-sumac | line-missing | yes | Laisser tiédir 13 minutes | ${REVIEW_ITEM_CLARIFY['line-missing']} |
+| 510 | tuiles-sumac | line-missing | yes | Saupoudrer de fenugrec | ${REVIEW_ITEM_CLARIFY['line-missing']} |
+| 517 | chutney-yuzu-fenugrec | gram-parse-error | yes | Unexpected token at line 3 | ${REVIEW_ITEM_CLARIFY['gram-parse-error']} |
+| 517 | chutney-yuzu-fenugrec | toolchain-failed | yes | Unexpected token at line 3 | ${REVIEW_ITEM_CLARIFY['toolchain-failed']} |
+| 518 | chutney-yuzu-fenugrec-518 | item-error | yes | review.json: Unexpected end of JSON input | ${REVIEW_ITEM_CLARIFY['item-error']} |
 `);
+  });
+
+  it('writes None under Review items when no check found anything, and a dash for an item outside the corpus', () => {
+    const items = CLEAN_ITEMS;
+    expect(reportMarkdown(buildReport(input({ items })))).toMatch(/\n## Review items\n\nNone\.\n$/);
+    const excluded = { ...classification, diagnostics: [{ wpId: 902, code: 'unsafe-slug' as const }] };
+    expect(reportMarkdown(buildReport(input({ items, classification: excluded })))).toContain(
+      `| 902 | - | unsafe-slug | no |  | ${REVIEW_ITEM_CLARIFY['unsafe-slug']} |`,
+    );
   });
 
   it('writes None for empty lists and escapes table cells', () => {
@@ -542,9 +785,9 @@ Approved comments on written items: 2
   });
 
   it('counts the diagnostics per code, then lists them per item with their detail', () => {
-    const diagnostics = [
+    const diagnostics: ReportDiagnostic[] = [
       { wpId: 902, code: 'unsafe-slug' },
-      { wpId: 901, code: 'zeste-perdu', detail: 'sumac | yuzu' },
+      { wpId: 901, code: 'list-kind-ambiguous', detail: 'sumac | yuzu' },
       { wpId: 901, code: 'unsafe-slug' },
     ];
     const markdown = reportMarkdown(buildReport(input({ classification: { ...classification, diagnostics } })));
@@ -552,13 +795,13 @@ Approved comments on written items: 2
 
 | Code | Count |
 |---|---|
+| list-kind-ambiguous | 1 |
 | unsafe-slug | 2 |
-| zeste-perdu | 1 |
 
 | WP id | Code | Detail |
 |---|---|---|
+| 901 | list-kind-ambiguous | sumac \\| yuzu |
 | 901 | unsafe-slug |  |
-| 901 | zeste-perdu | sumac \\| yuzu |
 | 902 | unsafe-slug |  |
 
 ## Items

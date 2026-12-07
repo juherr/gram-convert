@@ -28,6 +28,7 @@ import type { DeclaredQuantity } from './attribution.js';
 import { statedDeclaration } from './attribution.js';
 import { documentFrontmatter, oneLine } from './frontmatter.js';
 import { leavesGram } from './leaves-gram.js';
+import { runToolchain } from './toolchain.js';
 
 /** Public post metadata a draft is generated from; `postMetaOf` reads it from the publishable view. */
 export interface PostMeta {
@@ -80,6 +81,12 @@ export const SHARED_METHOD_GROUPS = 'groups kept as sections; their ingredients 
 
 /** The review's reason for an earlier group's declaration line in a method every list shares. */
 export const SHARED_METHOD_DECLARATION = "declaration line holding the group's quantities; the method every list shares references them";
+
+/**
+ * Why a `DAY_OVERFLOW` warning is accepted: Gram's schedule advice on a long rest pushing a
+ * working day back, not a misreading of the recipe. It is the only Gram warning a draft accepts.
+ */
+export const DAY_OVERFLOW_REASON = 'schedule advice on a long rest, not a reading error';
 
 /** Maps an image URL to the file it is written to, or null to keep the URL. */
 export type ImageResolver = (url: string) => string | null;
@@ -503,9 +510,13 @@ export function generateDraft(
   // The article carries the recipe's frontmatter without the yield; an article without content
   // stays empty, so no Markdown file is written for it.
   const articleBody = article.filter(Boolean).join('\n\n');
+  const gram = `${documentFrontmatter(meta, conventions, resolveImage, yields)}\n${body.join('\n\n')}\n`;
+  if (runToolchain(gram).warnings.some((w) => w.code === 'DAY_OVERFLOW')) {
+    review.acceptedWarnings.push({ code: 'DAY_OVERFLOW', reason: DAY_OVERFLOW_REASON });
+  }
 
   return {
-    gram: `${documentFrontmatter(meta, conventions, resolveImage, yields)}\n${body.join('\n\n')}\n`,
+    gram,
     article: articleBody ? `${documentFrontmatter(meta, conventions, resolveImage)}\n${articleBody}\n` : '\n',
     review,
     notes,

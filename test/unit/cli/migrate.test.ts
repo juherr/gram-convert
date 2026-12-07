@@ -10,6 +10,9 @@ import { httpFetcher } from '../../../src/cli/fetch.js';
 import { readState } from '../../../src/cli/fs.js';
 import { migrate } from '../../../src/cli/migrate.js';
 import type { MigrateOptions } from '../../../src/cli/migrate.js';
+import { isInError, REVIEW_ITEM_CLARIFY } from '../../../src/corpus/report.js';
+import type { MigrationReport } from '../../../src/corpus/report.js';
+import { DAY_OVERFLOW_REASON } from '../../../src/gram/generate.js';
 import type { MediaFetcher } from '../../../src/media/acquire.js';
 import { siteConfigFrom } from '../../../src/site/config.js';
 import { countEmailLike, countIpv4, countIpv6, countPresent, decodeHtml } from '../../support/leaks.js';
@@ -72,6 +75,10 @@ const withoutReports = (files: Record<string, string>) =>
 
 const statusOf =(report: { items: { wpId: number; status: string }[] }, wpId: number) =>
   report.items.find((i) => i.wpId === wpId)?.status;
+
+/** The blocking review items of an item, as `[code, location]`. */
+const blockingOf = (report: MigrationReport, wpId: number) =>
+  report.reviewItems.filter((i) => i.wpId === wpId && i.blocking).map((i) => [i.code, i.location]);
 
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), 'wp2gram-migrate-'));
@@ -226,6 +233,7 @@ describe('migrate', () => {
     expect(item.status).toBe('kept (manual)');
     expect(item.error).toMatch(/review\.json/);
     expect(item.faithfulness).toBeNull();
+    expect(blockingOf(report, 510)).toEqual([['review-unreadable', item.error]]);
     expect(await readFile(reviewPath, 'utf8')).toBe('{ "review": { oublié');
     expect(report.items.filter((i) => i.wpId !== 510).every((i) => i.status === 'unchanged')).toBe(true);
   });
@@ -240,6 +248,53 @@ describe('migrate', () => {
     expect(item.status).toBe('kept (manual)');
     expect(item.error).toMatch(/review/);
     expect(item.faithfulness).toBeNull();
+    expect(blockingOf(report, 510)).toEqual([['review-unreadable', 'recipes/tuiles-sumac.review.json has no "review" object']]);
+  });
+
+  it('lists a review file deleted by hand as a blocking missing file', async () => {
+    await migrate(options());
+    await rm(join(out, 'recipes/tuiles-sumac.review.json'));
+
+    const { report } = await migrate(options());
+
+    expect(statusOf(report, 510)).toBe('kept (manual)');
+    expect(blockingOf(report, 510)).toEqual([['file-missing', 'recipes/tuiles-sumac.review.json is missing']]);
+  });
+
+  it('lists the article of a page deleted by hand as a blocking missing file', async () => {
+    await migrate(options());
+    await rm(join(out, 'pages/atelier-yuzu.md'));
+
+    const { report } = await migrate(options());
+
+    expect(statusOf(report, 512)).toBe('kept (manual)');
+    expect(blockingOf(report, 512)).toEqual([['file-missing', 'pages/atelier-yuzu.md is missing']]);
+  });
+
+  it('lists a hand-broken recipe without a review as a toolchain failure and a missing file', async () => {
+    await migrate(options());
+    const gramPath = join(out, 'recipes/tuiles-sumac.gram');
+    await writeFile(gramPath, `${await readFile(gramPath, 'utf8')}\nMix @flour{200 g\n`);
+    await rm(join(out, 'recipes/tuiles-sumac.review.json'));
+
+    const { report } = await migrate(options());
+
+    const item = report.items.find((i) => i.wpId === 510)!;
+    expect(item).toMatchObject({ status: 'kept (manual)', toolchain: 'failed', faithfulness: null });
+    expect(blockingOf(report, 510).map(([code]) => code)).toEqual(['file-missing', 'toolchain-failed']);
+    expect(blockingOf(report, 510)[1]![1]).not.toBe('');
+  });
+
+  it('gives every item in error of a run at least one blocking review item', async () => {
+    await migrate(options());
+    await rm(join(out, 'pages/atelier-yuzu.md'));
+    await writeFile(join(out, 'recipes/tuiles-sumac.review.json'), '{ "review": [');
+
+    const { report } = await migrate(options());
+
+    const inError = report.items.filter(isInError).map((i) => i.wpId);
+    expect(inError).toEqual(expect.arrayContaining([510, 512]));
+    for (const wpId of inError) expect(blockingOf(report, wpId).length, `WP id ${wpId}`).toBeGreaterThan(0);
   });
 
   it('keeps a recipe whose .gram was deleted by hand, reporting the missing file', async () => {
@@ -252,6 +307,7 @@ describe('migrate', () => {
     expect(item.status).toBe('kept (manual)');
     expect(item.error).toMatch(/tuiles-sumac\.gram/);
     expect(item.toolchain).toBeNull();
+    expect(blockingOf(report, 510)).toEqual([['file-missing', 'recipes/tuiles-sumac.gram is missing']]);
     await expect(stat(join(out, 'recipes/tuiles-sumac.gram'))).rejects.toThrow();
   });
 
@@ -378,6 +434,25 @@ describe('migrate', () => {
       const markdown = await readFile(join(out, 'reports/migration.md'), 'utf8');
       expect(markdown).toContain('| 510 | trailing-text-ambiguous | method line 2 of 2 |');
       expect(markdown).not.toContain(CLOSING);
+    });
+
+    it('writes the review items of the run to the JSON report, a manual step blocking first', async () => {
+      const opts = await withTrailingText();
+      await migrate(opts);
+      expect(JSON.parse(await readFile(join(out, 'reports/migration.json'), 'utf8')).reviewItems).toEqual([
+        { wpId: 510, code: 'trailing-text-ambiguous', location: 'method line 2 of 2', clarify: REVIEW_ITEM_CLARIFY['trailing-text-ambiguous'], blocking: false },
+      ]);
+      const gramPath = join(out, 'recipes/tuiles-sumac.gram');
+      await writeFile(gramPath, `${await readFile(gramPath, 'utf8')}\n${NOTE}\n`);
+
+      await migrate(opts);
+
+      const written = JSON.parse(await readFile(join(out, 'reports/migration.json'), 'utf8'));
+      expect(written.reviewItems.map((i: { code: string; blocking: boolean }) => [i.code, i.blocking])).toEqual([
+        ['editorial-in-steps', true],
+      ]);
+      expect(written.reviewItems[0]).toMatchObject({ wpId: 510, location: NOTE, clarify: REVIEW_ITEM_CLARIFY['editorial-in-steps'] });
+      expect(await readFile(join(out, 'reports/migration.md'), 'utf8')).toContain(`| 510 | tuiles-sumac | editorial-in-steps | yes | ${NOTE} |`);
     });
 
     // A corpus written before the outro existed held the note as a Gram step. Its recorded hash
@@ -513,6 +588,126 @@ describe('migrate', () => {
     expect(text).toContain('Écrire à \\[e-mail redacted\\] pour le givre.');
     expect(countEmailLike(text)).toBe(0);
     expect(countEmailLike(decodeHtml(text))).toBe(0);
+  });
+
+  /** Options over corpus.xml whose recipe 510 has two lists and one method shared by both. */
+  const withSharedMethod = async () => {
+    const list = (heading: string, items: string[]) => `<p><strong>${heading}</strong></p><ul>${items.map((i) => `<li>${i}</li>`).join('')}</ul>`;
+    const shared = [
+      list('Pour la pâte :', ['200 g de farine', '100 g de beurre']),
+      list('Pour le crumble :', ['50 g de farine', '30 g de sucre']),
+      '<p>Mélangez la farine et le beurre.</p><p>Ajoutez la farine et le sucre.</p>',
+    ].join('\n');
+    const original = await readFile(wxrPath, 'utf8');
+    const xml = original.replace(/<p><strong>Ingrédients :<\/strong><\/p>[\s\S]*?190 °C\.<\/p>/, shared);
+    expect(xml).not.toBe(original);
+    const path = join(root, 'shared-method.xml');
+    await writeFile(path, xml);
+    return options({ wxrPath: path });
+  };
+
+  it('lists a list line the shared method names ambiguously as a non-blocking review item', async () => {
+    const { report } = await migrate(await withSharedMethod());
+
+    // Two groups declare the flour and no method mention says which: both lines are recorded.
+    expect(report.reviewItems.filter((i) => i.wpId === 510)).toEqual([
+      {
+        wpId: 510,
+        code: 'shared-method-ambiguous',
+        location: '200 g de farine',
+        clarify: REVIEW_ITEM_CLARIFY['shared-method-ambiguous'],
+        blocking: false,
+      },
+      {
+        wpId: 510,
+        code: 'shared-method-ambiguous',
+        location: '50 g de farine',
+        clarify: REVIEW_ITEM_CLARIFY['shared-method-ambiguous'],
+        blocking: false,
+      },
+    ]);
+  });
+
+  it('keeps the review items of the retained review when the recipe is edited by hand', async () => {
+    const opts = await withSharedMethod();
+    const first = await migrate(opts);
+    const gramPath = join(out, 'recipes/tuiles-sumac.gram');
+    const gram = await readFile(gramPath, 'utf8');
+    const edited = gram.replace('Neuf tuiles pourpres', 'Neuf tuiles');
+    expect(edited).not.toBe(gram);
+    await writeFile(gramPath, edited);
+
+    const { report } = await migrate(opts);
+
+    expect(statusOf(report, 510)).toBe('kept (manual)');
+    const before = first.report.reviewItems.filter((i) => i.wpId === 510);
+    expect(before.map((i) => i.code)).toContain('shared-method-ambiguous');
+    expect(report.reviewItems.filter((i) => i.wpId === 510)).toEqual(before);
+  });
+
+  it('ignores a malformed interpretation of a retained review, keeping the well-formed ones', async () => {
+    const opts = await withSharedMethod();
+    await migrate(opts);
+    const reviewPath = join(out, 'recipes/tuiles-sumac.review.json');
+    const file = JSON.parse(await readFile(reviewPath, 'utf8'));
+    file.review.interpretations.push(null, 7, { source: 3, as: 'ambiguous in the method every list shares' }, { as: 'x' });
+    await writeFile(reviewPath, `${JSON.stringify(file, null, 2)}\n`);
+
+    const { report } = await migrate(opts);
+
+    expect(statusOf(report, 510)).toBe('kept (manual)');
+    // The checker refuses such a review: that stays an error on the item, never a crash.
+    expect(report.items.find((i) => i.wpId === 510)?.error).toMatch(/faithfulness check failed/);
+    expect(blockingOf(report, 510).map(([code]) => code)).toEqual(['check-failed']);
+    const shared = report.reviewItems.filter((i) => i.wpId === 510 && i.code === 'shared-method-ambiguous');
+    expect(shared.map((i) => i.location)).toEqual(['200 g de farine', '50 g de farine']);
+  });
+
+  describe('on a long rest the draft review accepts', () => {
+    const withLongRest = async () => {
+      const step = 'enfournez 7 minutes à 190 °C.';
+      const xml = (await readFile(wxrPath, 'utf8')).replace(step, `enfournez 7 minutes à 190 °C. Laissez reposer 30 heures.`);
+      expect(xml).toContain('30 heures');
+      const path = join(root, 'long-rest.xml');
+      await writeFile(path, xml);
+      return options({ wxrPath: path });
+    };
+    const acceptedOf = (report: MigrationReport) =>
+      report.reviewItems.filter((i) => i.code === 'warning-accepted').map((i) => [i.wpId, i.location, i.blocking]);
+    const DAY_OVERFLOW_ITEM = [510, `DAY_OVERFLOW: ${DAY_OVERFLOW_REASON}`, false];
+
+    it('lists the accepted DAY_OVERFLOW warning as a non-blocking review item', async () => {
+      const { report } = await migrate(await withLongRest());
+
+      expect(acceptedOf(report)).toEqual([DAY_OVERFLOW_ITEM]);
+      expect(report.items.find((i) => i.wpId === 510)?.faithfulness?.errors).toEqual([]);
+    });
+
+    it('keeps listing it for a recipe edited by hand, reading the retained review', async () => {
+      const opts = await withLongRest();
+      await migrate(opts);
+      const gramPath = join(out, 'recipes/tuiles-sumac.gram');
+      await writeFile(gramPath, (await readFile(gramPath, 'utf8')).replace('Neuf tuiles pourpres', 'Neuf tuiles'));
+
+      const { report } = await migrate(opts);
+
+      expect(statusOf(report, 510)).toBe('kept (manual)');
+      expect(acceptedOf(report)).toEqual([DAY_OVERFLOW_ITEM]);
+    });
+
+    it('ignores a malformed accepted warning of a retained review', async () => {
+      const opts = await withLongRest();
+      await migrate(opts);
+      const reviewPath = join(out, 'recipes/tuiles-sumac.review.json');
+      const file = JSON.parse(await readFile(reviewPath, 'utf8'));
+      file.review.acceptedWarnings.push({ code: 4, reason: 'x' }, { code: 'INVALID_UNIT' });
+      await writeFile(reviewPath, `${JSON.stringify(file, null, 2)}\n`);
+
+      const { report } = await migrate(opts);
+
+      expect(statusOf(report, 510)).toBe('kept (manual)');
+      expect(acceptedOf(report)).toEqual([DAY_OVERFLOW_ITEM]);
+    });
   });
 
   describe('internal links', () => {

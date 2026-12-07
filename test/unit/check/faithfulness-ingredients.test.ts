@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { compiledAmount, ingredientToken, stepsOf } from '../../../src/check/compiled.js';
 import { aliasRelated, checkFaithfulness, markdownToText } from '../../../src/check/faithfulness.js';
 import type { FaithfulnessErrorCode, FaithfulnessReport } from '../../../src/check/faithfulness.js';
-import { generateDraft } from '../../../src/gram/generate.js';
+import { DAY_OVERFLOW_REASON, generateDraft } from '../../../src/gram/generate.js';
 import { runToolchain } from '../../../src/gram/toolchain.js';
 import type { Draft, ImageResolver, PostMeta } from '../../../src/gram/generate.js';
 import { fr } from '../../../src/language/fr/index.js';
@@ -103,6 +103,25 @@ describe('checkFaithfulness on the faithful draft of recipe-simple', () => {
     expect(report.errors[0]?.detail).toMatch(/^INVALID_UNIT: /);
     const review = { ...draft.review, acceptedWarnings: [{ code: 'INVALID_UNIT', reason: 'test' }] };
     expect(codes(check(html, draft, { gram, review }))).toEqual([]);
+  });
+
+  it('raises no gram-warning for a long rest (DAY_OVERFLOW), which the draft review accepts with its reason', () => {
+    const rest = replaceOnce(html, 'laissez mijoter 23 à 37 minutes', 'laissez reposer 30 heures');
+    const restDraft = draftOf(rest);
+    expect(runToolchain(restDraft.gram).warnings.map((w) => w.code)).toEqual(['DAY_OVERFLOW']);
+    expect(restDraft.review.acceptedWarnings).toEqual([{ code: 'DAY_OVERFLOW', reason: DAY_OVERFLOW_REASON }]);
+    expect(check(rest, restDraft).errors.filter((e) => e.code === 'gram-warning')).toEqual([]);
+  });
+
+  it('accepts no Gram warning in a draft without a long rest', () => {
+    expect(draft.review.acceptedWarnings).toEqual([]);
+  });
+
+  it('still reports gram-warning for ALIAS_AFTER_BLANK next to an accepted DAY_OVERFLOW', () => {
+    const gram = replaceOnce(draft.gram, '@yuzu{1}', '@yuzu: vert{1}');
+    const review = { ...draft.review, acceptedWarnings: [{ code: 'DAY_OVERFLOW', reason: DAY_OVERFLOW_REASON }] };
+    const warnings = check(html, draft, { gram, review }).errors.filter((e) => e.code === 'gram-warning');
+    expect(warnings.map((e) => e.detail?.split(':')[0])).toEqual(['ALIAS_AFTER_BLANK']);
   });
 
   it('reports ingredient-missing for a list line no mention carries', () => {

@@ -87,7 +87,8 @@ export.
   articles/images/<file>
   pages/<slug>.md           published pages
   pages/images/<file>
-  reports/migration.json    per item: status, toolchain, faithfulness codes, losses, missing images
+  reports/migration.json    per item: status, toolchain, faithfulness codes, losses, missing images;
+                            the review items
   reports/migration.md
 ```
 
@@ -136,6 +137,34 @@ rendered in the Diagnostics section of the Markdown report.
 | `link-fragment-dropped` | a link of the item to a recipe whose `#fragment` was dropped, since a Gram recipe has no anchors (no anchor is invented); `detail` is the link as the post shows it |
 | `trailing-text-ambiguous` | a recipe's closing line reads neither as a step nor as editorial text, so it stays a step; the detail gives its place (`method line 9 of 9`), never its text |
 | `list-kind-ambiguous` | an ordered list right after a recipe's ingredient list has lines that read as steps, but not enough to be read as the method, so it stays in the ingredients; the detail gives the number of its lines kept in the ingredients, nested sub-lists included, and its group (`ordered list of 3 lines after ingredient group 1`), never its text |
+
+`reviewItems` turns those findings into a reviewer's to-do list, one entry per faithfulness
+error, per item failure, per diagnostic and per shared-method ambiguity:
+`{ "wpId", "code", "location", "clarify", "blocking" }`. A faithfulness error is `blocking`
+and located by its source line and detail; a diagnostic is not, and is located by its detail.
+Every item in error has at least one blocking entry. Besides its faithfulness errors, a kept
+(manual) item checked from disk gets one per cause of its error, located by that cause:
+`file-missing` (a document or the review file is gone), `review-unreadable` (the review file
+does not parse or has no `review` object), `check-failed` (the faithfulness check threw on
+the files); an error no such cause names is one `item-error`. A recipe the official toolchain
+rejects also gets `toolchain-failed`, located by the parse error, even next to its
+`gram-parse-error`: the two are reported as distinct causes.
+A `shared-method-ambiguous` item is not blocking either: one per list line that a method
+shared by every ingredient list names ambiguously, as the generated review records it
+(`interpretations`), located by that list line. Unlike diagnostics, it stays listed for a kept
+(manual) item: it is read from the review file on disk, ignoring any entry without a string
+`source` and `as`. `clarify` is a fixed English sentence per code
+saying what the reviewer must decide. Items are sorted by WordPress id, blocking first, then
+code, and rendered in the Review items section of the Markdown report (WP id, file slug, code,
+blocking, where, what to clarify); `location` holds only what the report or the item's review
+already shows. The reports are rewritten on every run, so the list always reflects the current
+files.
+
+A Gram `DAY_OVERFLOW` warning (a long rest pushing a working day back) is schedule advice, not a
+reading error: the generated review accepts it in `acceptedWarnings` with its reason, so it
+raises no `gram-warning`. Every other Gram warning still does. Each warning a review accepts,
+as generated or as kept on disk (entries without a string `code` and `reason` are ignored),
+stays visible as a non-blocking `warning-accepted` review item located by its code and reason.
 
 ## Documentation
 
