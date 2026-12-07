@@ -10,6 +10,7 @@
 import { slugify } from '@gram-lang/kitchen';
 
 import type { SegmentedPost } from '../extract/segment.js';
+import { listItems } from '../extract/list-items.js';
 import { segmentPost } from '../extract/segment.js';
 import type { Amount } from '../gram/contradiction.js';
 import { contradictingQuantity, sourceAmount } from '../gram/contradiction.js';
@@ -325,16 +326,25 @@ function checkIngredients(ctx: CheckContext): FaithfulnessReport['ingredients'] 
     const override = review.ingredientQuantities[raw];
     const mapped = review.ingredientIds[raw];
     const ids = mapped === undefined ? [slugify(parsed.name)] : Array.isArray(mapped) ? mapped : [mapped];
-    // A "+" line is checked as a whole: it states no single quantity to pair on.
-    const stated: Quantity = override ?? (parsed.plus.length ? { amount: null, unit: null } : parsed);
-    return { raw, group, parsed, override, ids, stated };
+    // Each id of a split line expects the quantity its own item states (`listItems`, as the
+    // generator reads it), the ids taken in item order; ids the review mapped otherwise expect
+    // the line's. A "+" line is checked as a whole: it states no single quantity to pair on.
+    const items = listItems(parsed, pack);
+    const quantities: Quantity[] = ids.map(
+      (_, i) => override ?? (parsed.plus.length ? { amount: null, unit: null } : ids.length === items.length ? (items[i] ?? parsed) : parsed),
+    );
+    return { raw, group, parsed, override, ids, quantities };
   });
+  /** The quantity a line expects for one of its ids. */
+  const statedFor = (l: (typeof listLines)[number], id: string): Quantity => l.quantities[l.ids.indexOf(id)] ?? { amount: null, unit: null };
   const pick = (id: string, line: number) => {
-    const { group, stated } = listLines[line] ?? { group: -1, stated: { amount: null, unit: null } };
+    const current = listLines[line];
+    const group = current?.group ?? -1;
+    const stated = current ? statedFor(current, id) : { amount: null, unit: null };
     const claims = listLines
       .slice(line + 1)
       .filter((l) => l.group === group && l.ids.includes(id))
-      .map((l) => l.stated);
+      .map((l) => statedFor(l, id));
     const states = (u: CompiledUsage, q: Quantity) => pack.statesQuantity(u.before, q.amount, q.unit);
     const home = homeOf[group] ?? null;
     const tiers: ((u: CompiledUsage) => boolean)[] = [
@@ -354,14 +364,15 @@ function checkIngredients(ctx: CheckContext): FaithfulnessReport['ingredients'] 
   let matched = 0;
   let reinterpreted = 0;
   const failed = new Set<number>();
-  for (const [line, { raw, group, parsed, override, ids }] of listLines.entries()) {
+  for (const [line, { raw, group, parsed, override, ids, quantities }] of listLines.entries()) {
     if (override) reinterpreted++;
-    const expectedAmount = sourceAmount(override ? override.amount : parsed.amount, pack);
-    const expectedUnit = override ? override.unit : parsed.unit;
     let ok = true;
     // A "+" line the review declared a quantity for is an ordinary one.
     const plusLine = parsed.plus.length > 0 && !override;
-    for (const id of ids) {
+    for (const [i, id] of ids.entries()) {
+      const expected = quantities[i] ?? parsed;
+      const expectedAmount = sourceAmount(expected.amount, pack);
+      const expectedUnit = expected.unit;
       const idx = pick(id, line);
       if (idx < 0) {
         errors.push({ code: 'ingredient-missing', source: raw, detail: id });
@@ -390,7 +401,7 @@ function checkIngredients(ctx: CheckContext): FaithfulnessReport['ingredients'] 
         errors.push({
           code: 'ingredient-mismatch',
           source: raw,
-          detail: `${id}: expected ${JSON.stringify([parsed.amount, expectedUnit])}, got ${JSON.stringify([usage.qty, usage.unit])}`,
+          detail: `${id}: expected ${JSON.stringify([override ? parsed.amount : expected.amount, expectedUnit])}, got ${JSON.stringify([usage.qty, usage.unit])}`,
         });
         ok = false;
       }

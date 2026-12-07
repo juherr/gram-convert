@@ -1,0 +1,37 @@
+import { describe, expect, it } from 'vitest';
+
+import { listItems } from '../../../src/extract/list-items.js';
+import { fr } from '../../../src/language/fr/index.js';
+
+const itemsOf = (line: string) => listItems(fr.parseIngredientLine(line), fr);
+const item = (name: string, amount: string | null = null, unit: string | null = null) => ({ name, amount, unit });
+
+describe('listItems with the fr pack', () => {
+  it.each([
+    ['sel, 1 oignon', [item('sel'), item('oignon', '1')]],
+    ['sel, poivre, 1 oignon', [item('sel'), item('poivre'), item('oignon', '1')]],
+    ['sel, poivre, 2 g de piment', [item('sel'), item('poivre'), item('piment', '2', 'g')]],
+    ['1 oignon, 2 échalotes', [item('oignon', '1'), item('échalotes', '2')]],
+  ])('parses each item of %j on its own', (line, expected) => {
+    expect(itemsOf(line)).toEqual(expected);
+  });
+
+  it('splits an unmeasured list into unquantified items', () => {
+    expect(itemsOf('sel, poivre')).toEqual([item('sel'), item('poivre')]);
+  });
+
+  it('gives every item of a distributive line the line quantity', () => {
+    expect(itemsOf('5 g de chacune des épices suivantes : cumin, paprika')).toEqual([item('cumin', '5', 'g'), item('paprika', '5', 'g')]);
+  });
+
+  it.each([
+    ['oignons : 1 oignon, 2 échalotes', item('oignons')],
+    ['200 g de farine, tamisée', item('farine, tamisée', '200', 'g')],
+    ['1 oignon, émincé', item('oignon, émincé', '1')],
+    // One quantified item and one without: splitting would need a guess.
+    ['1 oignon, 2 échalotes, sel', item('oignon, 2 échalotes, sel', '1')],
+    ['cumin, paprika ou curry', item('cumin, paprika ou curry')],
+  ])('keeps %j whole', (line, expected) => {
+    expect(itemsOf(line)).toEqual([expected]);
+  });
+});

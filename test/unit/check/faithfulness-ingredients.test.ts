@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
+import { compiledAmount, ingredientToken, stepsOf } from '../../../src/check/compiled.js';
 import { aliasRelated, checkFaithfulness, markdownToText } from '../../../src/check/faithfulness.js';
 import type { FaithfulnessErrorCode, FaithfulnessReport } from '../../../src/check/faithfulness.js';
 import { generateDraft } from '../../../src/gram/generate.js';
@@ -256,6 +257,99 @@ describe('checkFaithfulness on an unmeasured list line holding an alternative', 
     expect(draft.gram).toContain('@sel{}');
     expect(draft.gram).toContain('@poivre{}');
     expect(draft.review.ingredientIds[line]).toEqual(['sel', 'poivre']);
+    expect(ingredientErrors(check(html, draft))).toEqual([]);
+  });
+});
+
+describe('checkFaithfulness on a list line whose items state their own quantities', () => {
+  const htmlOf = (line: string) =>
+    ['<strong>Ingrédients :</strong>', `- ${line}`, '- 200 g de riz', 'Faites revenir le riz.'].join('\n');
+  /** Every compiled usage of the draft, as id, amount and unit. */
+  const usagesOf = (gram: string) => {
+    const compiled = runToolchain(gram).compiled;
+    return (compiled?.sections ?? []).flatMap((s) =>
+      stepsOf(s).flatMap((step) =>
+        step.content.flatMap((t) => {
+          const u = ingredientToken(t);
+          return u ? [{ id: u.id, amount: compiledAmount(u.qty), unit: u.unit }] : [];
+        }),
+      ),
+    );
+  };
+  const one = (n: number) => ({ min: n, max: n });
+  const noLeadingDigit = (gram: string) => {
+    const ids = Object.keys(runToolchain(gram).compiled?.registry.ingredients ?? {});
+    expect(ids.length).toBeGreaterThan(0);
+    for (const id of ids) expect(id).not.toMatch(/^\d/);
+  };
+
+  it.each([
+    [
+      'sel, 1 oignon',
+      ['@sel{}', '@oignon{1}'],
+      [
+        { id: 'sel', amount: null, unit: null },
+        { id: 'oignon', amount: one(1), unit: null },
+      ],
+    ],
+    [
+      'sel, poivre, 2 g de piment',
+      ['@sel{}', '@poivre{}', '@piment{2 g}'],
+      [
+        { id: 'sel', amount: null, unit: null },
+        { id: 'poivre', amount: null, unit: null },
+        { id: 'piment', amount: one(2), unit: 'g' },
+      ],
+    ],
+    [
+      '1 oignon, 2 échalotes',
+      ['@oignon{1}', '@échalotes{2}'],
+      [
+        { id: 'oignon', amount: one(1), unit: null },
+        { id: 'echalotes', amount: one(2), unit: null },
+      ],
+    ],
+  ])('gives each item of %j its own quantity, with a clean check', (line, markup, usages) => {
+    const html = htmlOf(line);
+    const draft = draftOf(html);
+    for (const m of markup) expect(draft.gram).toContain(m);
+    expect(usagesOf(draft.gram)).toEqual([...usages, { id: 'riz', amount: one(200), unit: 'g' }]);
+    expect(draft.review.ingredientIds[line]).toEqual(usages.map((u) => u.id));
+    noLeadingDigit(draft.gram);
+    expect(ingredientErrors(check(html, draft))).toEqual([]);
+  });
+
+  it('reports a stated quantity left in a split name', () => {
+    const line = 'sel, 1 oignon';
+    const html = htmlOf(line);
+    const draft = draftOf(html);
+    // The draft 153b004 wrote: the quantity sits in the name, the id carries it.
+    const gram = replaceOnce(draft.gram, '@oignon{1}', '@1 oignon{}');
+    const review = { ...draft.review, ingredientIds: { ...draft.review.ingredientIds, [line]: ['sel', '1-oignon'] } };
+    const errors = ingredientErrors(check(html, draft, { gram, review }));
+    expect(errors).toContainEqual(expect.objectContaining({ code: 'ingredient-mismatch', source: line }));
+    expect(errors.find((e) => e.code === 'ingredient-mismatch')?.detail).toContain('1-oignon');
+  });
+
+  it.each([
+    ['oignons : 1 oignon, 2 échalotes', '@oignons{}(1 oignon, 2 échalotes)'],
+    ['200 g de farine, tamisée', '@farine, tamisée{200 g}'],
+    ['5 g de chacune des épices suivantes : cumin, paprika', '@cumin{5 g}, @paprika{5 g}'],
+    ['sel, poivre', '@sel{}, @poivre{}'],
+  ])('keeps %j as before, with a clean check', (line, markup) => {
+    const html = htmlOf(line);
+    const draft = draftOf(html);
+    expect(draft.gram).toContain(markup);
+    noLeadingDigit(draft.gram);
+    expect(ingredientErrors(check(html, draft))).toEqual([]);
+  });
+
+  it('keeps a line mixing quantified and unquantified items whole, flagged for review', () => {
+    const line = '1 oignon, 2 échalotes, sel';
+    const html = htmlOf(line);
+    const draft = draftOf(html);
+    expect(draft.review.ingredientIds[line]).toBeUndefined();
+    expect(draft.notes).toContain(`ingredient needs review (possible-list): ${line}`);
     expect(ingredientErrors(check(html, draft))).toEqual([]);
   });
 });

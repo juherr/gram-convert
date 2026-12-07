@@ -8,6 +8,7 @@
  */
 import { normalizeTypography } from '../../text/typography.js';
 import type { IngredientIssue, IngredientLine, PlusQuantity, QuantityBefore } from '../types.js';
+import { splitList } from './grammar.js';
 
 /** A leading "facultatif :" marks the whole line optional ("facultatif : 20 g d'amandes"). */
 const OPTIONAL = /^facultatifs?\s*:\s*/i;
@@ -218,6 +219,11 @@ export function parseIngredientLine(raw: string): IngredientLine {
     }
     if (unit && UNIT_WORDS_IN_NAME.test(name)) issues.push('conflicting-unit-words');
     if (!name) issues.push('unparsed');
+    // A later item stating its own quantity ("1 oignon, 2 échalotes") makes the line a
+    // possible list; a detail without one ("200 g de farine, tamisée") does not.
+    if (!plus.length && splitList(name).slice(1).some((item) => parseIngredientLine(item).amount !== null)) {
+      issues.push('possible-list');
+    }
   } else {
     issues.push('no-quantity');
     // One note only: with a parenthesised note already there, the colon stays in the name.
