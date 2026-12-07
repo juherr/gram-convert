@@ -294,17 +294,18 @@ function pieceEdits(piece: TextPiece, source: string, cuts: readonly Cut[]): Edi
 
 /** A character reference as the HTML tokenizer reads it, a CRLF pair, or one code point. */
 const SOURCE_TOKEN = /&(?:#[xX][0-9a-fA-F]+;?|#\d+;?|[A-Za-z][A-Za-z0-9]*;?)|\r\n|[\s\S]/gu;
-const decodedReferences = new Map<string, string>();
-
-/** What parse5 decodes a lone token of a text node to. */
-function decodeToken(token: string): string {
+/**
+ * What parse5 decodes a lone token of a text node to. `cache` belongs to one node, so it holds no
+ * more references than that node's source.
+ */
+function decodeToken(token: string, cache: Map<string, string>): string {
   if (token === '\r\n' || token === '\r') return '\n';
   if (token[0] !== '&') return token;
-  let decoded = decodedReferences.get(token);
+  let decoded = cache.get(token);
   if (decoded === undefined) {
     const node = parseFragment(token).childNodes[0];
     decoded = node?.nodeName === '#text' ? (node as DefaultTreeAdapterTypes.TextNode).value : token;
-    decodedReferences.set(token, decoded);
+    cache.set(token, decoded);
   }
   return decoded;
 }
@@ -315,9 +316,10 @@ function decodeToken(token: string): string {
  */
 function sourceSpans(raw: string, decoded: string): { start: number; end: number }[] | null {
   const spans: { start: number; end: number }[] = [];
+  const references = new Map<string, string>();
   let text = '';
   for (const m of raw.matchAll(SOURCE_TOKEN)) {
-    const piece = decodeToken(m[0]);
+    const piece = decodeToken(m[0], references);
     text += piece;
     for (let i = 0; i < piece.length; i += 1) spans.push({ start: m.index, end: m.index + m[0].length });
   }
