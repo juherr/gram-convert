@@ -230,8 +230,13 @@ reaches it by accident.
   read as HTML: an address written with entities (`cook&#64;example.test`) or split across
   inline markup (`cook<span>@example.test</span>`, joined where `htmlToLines` joins text) is
   replaced in the source, the markup and every other character left as written, and entities
-  decoded once (`&amp;#64;` stays). Each item counts its `redactedEmails`
-  (occurrences, `mailto:` targets included); the migration report adds a loss on the item
+  decoded once (`&amp;#64;` stays). Titles and term names are plain text: `parseWxr` decodes
+  every HTML5 character reference in them once, as parse5 decodes body text (`entities`,
+  `DecodingMode.Legacy`), so `cook&commat;example.test` reaches the redaction as an address,
+  `&amp;#64;` becomes the literal text `&#64;`, and no markup is parsed. The frontmatter writes
+  that plain value; a term's redactions count on every item carrying the term. Each item
+  counts its `redactedEmails` (occurrences, `mailto:` targets included); the migration report
+  adds a loss on the item
   (`<n> e-mail address(es) redacted`) and the `emails:redacted` total, never the address. The
   alt text of a featured image is written in the frontmatter of the item that uses it, so its
   redactions count on that item, and on each item when several share the attachment. Since

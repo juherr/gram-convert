@@ -273,6 +273,33 @@ describe('toPublishable', () => {
     expect(JSON.stringify(raw)).toBe(before);
   });
 
+  it('redacts addresses written with HTML5 references from the title and the term names, on the item', () => {
+    const xml = minimal
+      .replace('<![CDATA[Salt &amp; pepper soup]]>', '<![CDATA[Ask cook&#64;example.test or chef&#x40;example.test]]>')
+      .replace(
+        '<category domain="category" nicename="soups-stews"><![CDATA[Soups &amp; stews]]>',
+        '<category domain="category" nicename="soups-stews"><![CDATA[cook&commat;example.test]]>',
+      )
+      .replace('<![CDATA[winter]]></category>', '<![CDATA[cook&commat;example&period;test]]></category>');
+    const item = itemOf(toPublishable(parseWxr(xml)), 102);
+
+    expect(item.title).toBe(`Ask ${REDACTED_EMAIL} or ${REDACTED_EMAIL}`);
+    expect(item.categories).toEqual([{ slug: 'soups-stews', name: REDACTED_EMAIL }]);
+    expect(item.tags).toEqual([{ slug: 'winter', name: REDACTED_EMAIL }]);
+    expect(item.redactedEmails).toBe(4);
+  });
+
+  it('keeps a double-encoded reference as literal text, which is no address', () => {
+    const xml = minimal.replace(
+      '<![CDATA[Salt &amp; pepper soup]]>',
+      '<![CDATA[cook&amp;#64;example.test and cook&amp;commat;example.test]]>',
+    );
+    const item = itemOf(toPublishable(parseWxr(xml)), 102);
+
+    expect(item.title).toBe('cook&#64;example.test and cook&commat;example.test');
+    expect(item.redactedEmails).toBe(0);
+  });
+
   it('redacts addresses written with HTML entities from the content and the excerpt', () => {
     const doc = parseWxr(minimal);
     const [first, ...rest] = doc.items;

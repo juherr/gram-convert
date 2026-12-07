@@ -369,6 +369,58 @@ describe('migrate', () => {
     expect(countEmailLike(decodeHtml(text))).toBe(0);
   });
 
+  it('writes no address of a title or a term name behind any HTML5 reference, updating an existing corpus', async () => {
+    const xml = (await readFile(wxrPath, 'utf8'))
+      .replace('<![CDATA[Tuiles pourpres au sumac du mardi]]>', '<![CDATA[Tuiles de cook&#64;example.test et chef&#x40;example.test]]>')
+      .replace(
+        'nicename="tuiles-biscuits"><![CDATA[Tuiles et biscuits]]>',
+        'nicename="tuiles-biscuits"><![CDATA[Biscuits de cook&commat;example&period;test]]>',
+      )
+      .replace('nicename="sumac"><![CDATA[sumac]]>', 'nicename="sumac"><![CDATA[sumac cook&commat;example.test]]>');
+    expect(xml).not.toContain('Tuiles et biscuits]]></category>');
+    expect(xml).not.toContain('<![CDATA[sumac]]></category>');
+    const leaky = join(root, 'title-leak.xml');
+    await writeFile(leaky, xml);
+    const baseline = await migrate(options());
+
+    const { report } = await migrate(options({ wxrPath: leaky }));
+
+    expect(statusOf(report, 510)).toBe('updated');
+    expect(report.items.find((i) => i.wpId === 510)?.losses).toContain('4 e-mail addresses redacted');
+    expect(report.totals['emails:redacted']).toBe((baseline.report.totals['emails:redacted'] ?? 0) + 4);
+    const gram = await readFile(join(out, 'recipes/tuiles-sumac.gram'), 'utf8');
+    expect(gram).toContain("title: 'Tuiles de [e-mail redacted] et [e-mail redacted]'");
+    expect(gram).toContain("category: 'Biscuits de [e-mail redacted]'");
+    expect(gram).toContain("tags: ['sumac [e-mail redacted]']");
+    const snap = await snapshot(out);
+    const text = (await Promise.all(Object.keys(snap).map((p) => readFile(join(out, p), 'utf8')))).join('\n');
+    expect(countEmailLike(text)).toBe(0);
+    expect(countEmailLike(decodeHtml(text))).toBe(0);
+  });
+
+  it('writes a double-encoded reference of a title as its literal text, which is no address', async () => {
+    const xml = (await readFile(wxrPath, 'utf8')).replace(
+      '<![CDATA[Tuiles pourpres au sumac du mardi]]>',
+      '<![CDATA[Tuiles de cook&amp;#64;example.test et chef&amp;commat;example.test]]>',
+    );
+    const leaky = join(root, 'double-encoded.xml');
+    await writeFile(leaky, xml);
+
+    const { report } = await migrate(options({ wxrPath: leaky }));
+
+    expect(report.items.find((i) => i.wpId === 510)?.losses.some((l) => l.includes('redacted'))).toBe(false);
+    const gram = await readFile(join(out, 'recipes/tuiles-sumac.gram'), 'utf8');
+    expect(gram).toContain("title: 'Tuiles de cook&#64;example.test et chef&commat;example.test'");
+    const snap = await snapshot(out);
+    const files = await Promise.all(Object.keys(snap).map((p) => readFile(join(out, p), 'utf8')));
+    expect(countEmailLike(files.join('\n'))).toBe(0);
+    // A frontmatter value is plain text, not HTML: its `&#64;` is literal and reads as no address.
+    // Every other part of the corpus is Markdown or Gram, where a reference would render, so it is
+    // scanned once decoded.
+    const withoutFrontmatter = files.map((f) => f.replace(/^---\n[\s\S]*?\n---\n/, '')).join('\n');
+    expect(countEmailLike(decodeHtml(withoutFrontmatter))).toBe(0);
+  });
+
   it('writes no address that the line reader joins across a skipped element', async () => {
     const paragraph = '<p>Aucune recette ici, seulement une liste de vœux pour l\'hiver prochain.</p>';
     const xml = (await readFile(wxrPath, 'utf8')).replace(

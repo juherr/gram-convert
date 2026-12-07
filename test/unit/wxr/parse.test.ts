@@ -85,6 +85,26 @@ describe('parseWxr', () => {
     expect(itemById(102).categories).toEqual([{ slug: 'soups-stews', name: 'Soups & stews' }]);
   });
 
+  it('decodes every HTML5 character reference of titles and term names, once', () => {
+    const xml = minimal
+      .replace('<![CDATA[Salt &amp; pepper soup]]>', '<![CDATA[Ask cook&commat;example&period;test &amp; co&#64;example.test]]>')
+      .replace(
+        '<category domain="category" nicename="soups-stews"><![CDATA[Soups &amp; stews]]>',
+        '<category domain="category" nicename="soups-stews"><![CDATA[cat&#x40;example.test &amp;#64; &amp;commat;]]>',
+      )
+      .replace('<wp:cat_name><![CDATA[Soups &amp; stews]]>', '<wp:cat_name><![CDATA[Tarte <maison> &amp; co &eacute;t&eacute;]]>')
+      .replace('<wp:tag_name><![CDATA[winter]]>', '<wp:tag_name><![CDATA[tag&commat;example.test]]>')
+      .replace('<![CDATA[winter]]></category>', '<![CDATA[tag&commat;example.test]]></category>');
+    const doc = parseWxr(xml);
+    const item = doc.items.find((i) => i.id === 102);
+
+    expect(item?.title).toBe('Ask cook@example.test & co@example.test');
+    expect(item?.categories).toEqual([{ slug: 'soups-stews', name: 'cat@example.test &#64; &commat;' }]);
+    expect(item?.tags).toEqual([{ slug: 'winter', name: 'tag@example.test' }]);
+    expect(doc.categories.find((c) => c.slug === 'soups-stews')?.name).toBe('Tarte <maison> & co été');
+    expect(doc.tags.find((t) => t.slug === 'winter')?.name).toBe('tag@example.test');
+  });
+
   it('reads a page and its menu order', () => {
     expect(itemById(103)).toMatchObject({ type: 'page', slug: 'about', menuOrder: 2 });
   });

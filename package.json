@@ -17,6 +17,7 @@
     "@gram-lang/format": "1.6.2",
     "@gram-lang/kitchen": "1.6.2",
     "@gram-lang/parser": "1.6.2",
+    "entities": "9.0.0",
     "fast-xml-parser": "5.12.1",
     "parse5": "8.1.1",
     "yaml": "2.9.1"
