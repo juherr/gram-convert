@@ -232,9 +232,23 @@ const isNotesHeading = (l: Line, pack: LanguagePack) =>
 /** A number: a temperature, a duration or a quantity, facts of the recipe. */
 const statesFact = (l: Line, pack: LanguagePack) => /\d/.test(l.text) || new RegExp(pack.vocabulary.fractionCharacter).test(l.text);
 
+/** The text after the first editorial lead of the line, its separating punctuation dropped. */
+const afterLead = (l: Line, pack: LanguagePack): Line => {
+  const m = EDITORIAL_LEADS(pack)
+    .map((lead) => lead.exec(l.text))
+    .find((found) => found !== null);
+  const rest = m ? l.text.slice(m.index + m[0].length) : l.text;
+  return { ...l, text: rest.replace(/^[\s:,;.)]+/, '') };
+};
+
+/** An instruction (the infinitive lead tested after the lead itself) or a duration. */
+const asksForAction = (l: Line, pack: LanguagePack) =>
+  pack.vocabulary.instruction.test(l.text) || pack.vocabulary.durationMention.test(l.text);
+
 /**
  * How a line after the steps reads, against the lines of its body before it. An ordered list item
- * is a step. A note, tip or variant lead makes it editorial. A first-person marker, or a notes
+ * is a step. A note, tip or variant lead makes it editorial, unless the text after the lead asks
+ * for an action or states a fact (a number): such a line is ambiguous. A first-person marker, or a notes
  * heading above it, makes it editorial, and so does a whole-line aside without a number; with an
  * action, such a line is ambiguous. An emphasis the steps above do not carry, or a paragraph after
  * an ordered list of steps, is too weak alone: such a line is ambiguous. Without any of these, an
@@ -243,9 +257,12 @@ const statesFact = (l: Line, pack: LanguagePack) => /\d/.test(l.text) || new Reg
 function trailingVerdict(body: Line[], k: number, pack: LanguagePack): TrailingVerdict {
   const l = body[k] as Line;
   if (l.list === 'ordered') return 'step';
-  if (opensEditorially(l, pack)) return 'editorial';
+  if (opensEditorially(l, pack)) {
+    const rest = afterLead(l, pack);
+    return asksForAction(rest, pack) || statesFact(rest, pack) ? 'ambiguous' : 'editorial';
+  }
   const before = body.slice(0, k).filter((b) => b.text);
-  const action = pack.vocabulary.instruction.test(l.text) || pack.vocabulary.durationMention.test(l.text);
+  const action = asksForAction(l, pack);
   const editorial =
     pack.vocabulary.firstPerson.test(l.text) ||
     before.some((b) => isNotesHeading(b, pack)) ||

@@ -358,7 +358,7 @@ describe('generateDraft on text after the last step', () => {
   };
   const outro = [
     'Je le prépare toujours la veille de mes randonnées : réchauffé, il est encore meilleur.',
-    'Pour une version plus douce, remplacez le sumac par une pincée de cumin.',
+    'Pour une version plus douce, le cumin remplace très bien le sumac.',
     'Chez moi, ce crumble accompagne très bien une volaille rôtie ou un simple bol de riz.',
   ];
 

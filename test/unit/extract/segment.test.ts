@@ -307,7 +307,7 @@ describe('segmentPost on text after the last step', () => {
     ]);
     expect(texts(post.outro)).toEqual([
       'Je le prépare toujours la veille de mes randonnées : réchauffé, il est encore meilleur.',
-      'Pour une version plus douce, remplacez le sumac par une pincée de cumin.',
+      'Pour une version plus douce, le cumin remplace très bien le sumac.',
       'Chez moi, ce crumble accompagne très bien une volaille rôtie ou un simple bol de riz.',
     ]);
     expect(post.trailingAmbiguous).toBeNull();
@@ -419,10 +419,20 @@ describe('segmentPost on text after the last step', () => {
     },
   );
 
-  it('moves a note that opens with an advice prefix, even when it asks for an action', () => {
-    const post = recipe(line('Mixez les panais.'), line('NB : piquez le flan, la lame doit ressortir sèche.'));
+  it.each([
+    ['a temperature', 'Astuce : cuire impérativement à 180 °C pendant 20 minutes.'],
+    ['a temperature, without an action', 'Remarque : le four doit chauffer à 180 °C.'],
+    ['a duration', 'Notes : la pâte repose 2 heures au frais.'],
+    ['a quantity', 'Conseil : 2 cuillères de miel suffisent.'],
+    ['an imperative', 'NB : piquez le flan, la lame doit ressortir sèche.'],
+    ['an imperative after a variant lead', 'Pour une version plus douce, remplacez le sumac par du cumin.'],
+    ['an infinitive after the colon', 'Astuce : laisser reposer la pâte une nuit.'],
+  ])('keeps a line opening with an editorial lead that carries %s, and reports it', (_, tip) => {
+    const post = recipe(line('Mixez les panais.'), line(tip));
 
-    expect(texts(post.outro)).toEqual(['NB : piquez le flan, la lame doit ressortir sèche.']);
+    expect(steps(post)).toEqual(['Mixez les panais.', tip]);
+    expect(post.outro).toEqual([]);
+    expect(post.trailingAmbiguous).toEqual({ line: line(tip), detail: 'method line 2 of 2' });
   });
 
   it('moves a whole-line aside in parentheses', () => {
