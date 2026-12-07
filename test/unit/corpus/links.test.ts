@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { linkIndex, linkResolverFor, unresolvedLinkDiagnostics } from '../../../src/corpus/links.js';
+import { linkIndex, linkResolverFor, linkDiagnostics } from '../../../src/corpus/links.js';
 import type { LinkIndexInput } from '../../../src/corpus/links.js';
 import { markdownLine, relativeReference } from '../../../src/gram/generate.js';
 import type { Line } from '../../../src/html/lines.js';
@@ -161,6 +161,86 @@ describe('linkIndex.resolve', () => {
   });
 });
 
+describe('linkIndex keys', () => {
+  const at = (url: string, path: string) => linkIndex({ ...INPUT, targets: [...TARGETS, { url, path }] });
+
+  it('never takes an encoded slash, question mark, hash or percent inside a segment for the character itself', () => {
+    const encoded = at(`${SITE}/tarte%2Fsumac/`, 'recipes/tarte-slash.gram');
+    expect(encoded.resolve(`${SITE}/tarte/sumac/`)).toEqual({ kind: 'unresolved', reason: 'unknown' });
+    const plain = at(`${SITE}/tarte/sumac/`, 'recipes/tarte-plain.gram');
+    expect(plain.resolve(`${SITE}/tarte%2Fsumac/`)).toEqual({ kind: 'unresolved', reason: 'unknown' });
+    const question = at(`${SITE}/tarte%3Fsumac`, 'recipes/tarte-question.gram');
+    expect(question.resolve(`${SITE}/tarte?sumac`)).toEqual({ kind: 'unresolved', reason: 'unknown' });
+    const hash = at(`${SITE}/tarte%23sumac/`, 'recipes/tarte-hash.gram');
+    expect(hash.resolve(`${SITE}/tarte#sumac/`)).toEqual({ kind: 'unresolved', reason: 'unknown' });
+    const percent = at(`${SITE}/cent%25-sumac/`, 'recipes/cent.gram');
+    expect(percent.resolve(`${SITE}/cent%2525-sumac/`)).toEqual({ kind: 'unresolved', reason: 'unknown' });
+    const literal = at(`${SITE}/tarte%252Fsumac/`, 'recipes/tarte-literal.gram');
+    expect(literal.resolve(`${SITE}/tarte%2Fsumac/`)).toEqual({ kind: 'unresolved', reason: 'unknown' });
+    expect(literal.resolve(`${SITE}/tarte%252fsumac/`)).toEqual({ kind: 'unresolved', reason: 'unknown' });
+  });
+
+  it('keeps the path apart from the query string', () => {
+    const query = at(`${SITE}/galette?p=30`, 'recipes/galette-p30.gram');
+    expect(query.resolve(`${SITE}/galette%3Fp=30`)).toEqual({ kind: 'unresolved', reason: 'unknown' });
+    expect(query.resolve(`${SITE}/galette?p=30`)).toMatchObject({ kind: 'resolved', path: 'recipes/galette-p30.gram' });
+  });
+
+  it('still matches an encoded character whatever the case of its hex digits', () => {
+    const encoded = at(`${SITE}/tarte%2Fsumac/`, 'recipes/tarte-slash.gram');
+    expect(encoded.resolve(`${SITE}/tarte%2fsumac`)).toMatchObject({ kind: 'resolved', path: 'recipes/tarte-slash.gram' });
+    const question = at(`${SITE}/tarte%3Fsumac`, 'recipes/tarte-question.gram');
+    expect(question.resolve(`${SITE}/tarte%3fsumac/`)).toMatchObject({ kind: 'resolved', path: 'recipes/tarte-question.gram' });
+  });
+
+  it('matches a decomposed (NFD) path to its composed (NFC) form', () => {
+    for (const href of [`${SITE}/crème-brûlée/`, `${SITE}/cre%CC%80me-bru%CC%82le%CC%81e`]) {
+      expect(index.resolve(href), href).toMatchObject({ kind: 'resolved', path: 'recipes/creme-brulee.gram' });
+    }
+  });
+});
+
+describe('ambiguous link targets', () => {
+  const PAIRS: [string, [string, string][]][] = [
+    ['a trailing slash', [[`${SITE}/double/`, 'recipes/double-a.gram'], [`${SITE}/double`, 'articles/double-b.md']]],
+    ['the scheme', [['http://blog.example.test/double/', 'recipes/double-a.gram'], ['https://blog.example.test/double/', 'articles/double-b.md']]],
+    ['a named www. alias', [['https://www.blog.example.test/double/', 'recipes/double-a.gram'], [`${SITE}/double/`, 'articles/double-b.md']]],
+  ];
+  const ambiguous = (pair: [string, string][]) => linkIndex({ ...INPUT, targets: [...TARGETS, ...pair.map(([url, path]) => ({ url, path }))] });
+
+  it.each(PAIRS)('never picks one of two corpus targets that differ only by %s', (_, pair) => {
+    for (const order of [pair, [...pair].reverse()]) {
+      const amb = ambiguous(order);
+      expect(amb.resolve(`${SITE}/double/`)).toEqual({ kind: 'ambiguous' });
+      expect(amb.resolve('http://blog.example.test/double')).toEqual({ kind: 'ambiguous' });
+      expect(amb.resolve(`${SITE}/tarte-sumac/`)).toMatchObject({ kind: 'resolved', path: 'recipes/tarte-sumac.gram' });
+    }
+  });
+
+  it('resolves two targets sharing a key and a path as one', () => {
+    const same = ambiguous([[`${SITE}/double/`, 'recipes/double.gram'], [`${SITE}/double`, 'recipes/double.gram']]);
+    expect(same.resolve(`${SITE}/double/`)).toMatchObject({ kind: 'resolved', path: 'recipes/double.gram' });
+  });
+
+  it('writes an ambiguous link as an unresolved one: unchanged, or as its absolute URL when relative', () => {
+    const resolve = linkResolverFor(ambiguous(PAIRS[0]![1]), 'articles/marche-hiver.md', `${SITE}/marche-hiver/`);
+    expect(resolve(`${SITE}/double/`)).toBeNull();
+    expect(resolve('/double/')).toBe(`${SITE}/double/`);
+  });
+
+  it('reports each distinct ambiguous href of an item once, as written', () => {
+    const hrefs = [`${SITE}/double/`, '/double', ` ${SITE}/double/ `, `${SITE}/tarte-sumac/`];
+    for (const [, pair] of PAIRS.slice(0, 1)) {
+      for (const order of [pair, [...pair].reverse()]) {
+        expect(linkDiagnostics(14, hrefs, ambiguous(order), `${SITE}/marche-hiver/`)).toEqual([
+          { wpId: 14, code: 'ambiguous-internal-link', detail: `${SITE}/double/` },
+          { wpId: 14, code: 'ambiguous-internal-link', detail: '/double' },
+        ]);
+      }
+    }
+  });
+});
+
 describe('linkResolverFor', () => {
   it('writes a cross-directory target relative to the linking document', () => {
     expect(from('articles/marche-hiver.md')(`${SITE}/tarte-sumac/`)).toBe('../recipes/tarte-sumac.gram');
@@ -217,7 +297,7 @@ describe('linkResolverFor', () => {
   });
 });
 
-describe('unresolvedLinkDiagnostics', () => {
+describe('linkDiagnostics', () => {
   it('reports each unresolved blog link of an item once, with its reason then its href', () => {
     const hrefs = [
       `${SITE}/inconnue/`,
@@ -227,7 +307,7 @@ describe('unresolvedLinkDiagnostics', () => {
       `${SITE}/wp-content/uploads/2021/03/tarte.jpg`,
       'https://ailleurs.example.test/',
     ];
-    expect(unresolvedLinkDiagnostics(11, hrefs, index)).toEqual([
+    expect(linkDiagnostics(11, hrefs, index)).toEqual([
       { wpId: 11, code: 'unresolved-internal-link', detail: `unknown ${SITE}/inconnue/` },
       { wpId: 11, code: 'unresolved-internal-link', detail: `excluded ${SITE}/tahini-prive/` },
     ]);
@@ -235,7 +315,7 @@ describe('unresolvedLinkDiagnostics', () => {
 
   it('reports a relative link as the post shows it, resolved against the linking post', () => {
     const hrefs = ['/inconnue/', '/tarte-sumac/', 'photo/', '#etal', '/wp-content/uploads/2021/03/tarte.jpg'];
-    expect(unresolvedLinkDiagnostics(12, hrefs, index, `${SITE}/tarte-sumac/`)).toEqual([
+    expect(linkDiagnostics(12, hrefs, index, `${SITE}/tarte-sumac/`)).toEqual([
       { wpId: 12, code: 'unresolved-internal-link', detail: 'unknown /inconnue/' },
       { wpId: 12, code: 'unresolved-internal-link', detail: 'unknown photo/' },
     ]);
@@ -270,7 +350,7 @@ describe('hostile link targets', () => {
       expect(index.resolve(href, post), JSON.stringify(href)).toEqual({ kind: 'external' });
       expect(resolve(href), JSON.stringify(href)).toBeNull();
     }
-    expect(unresolvedLinkDiagnostics(13, SCHEME_CONFUSED, index, post)).toEqual([]);
+    expect(linkDiagnostics(13, SCHEME_CONFUSED, index, post)).toEqual([]);
   });
 
   it('writes no javascript:, data: or vbscript: target into Markdown', () => {

@@ -9,9 +9,10 @@
  * URL and every item's own `<link>`. A `www.` alias resolves only when one of those names it;
  * otherwise a link to `www.<blog host>` is still reported, never resolved. The scheme is
  * ignored, the host compared case-insensitively, the path on its decoded form (NFC) with or
- * without a trailing slash; no case folding is applied to the path. A relative link (`/x/`,
- * `../x/`, `x/`) is read against the linking post's own link, or the channel link, then resolved
- * like an absolute one.
+ * without a trailing slash (an encoded `%`, `/`, `?` or `#` stays apart from the character
+ * itself); no case folding is applied to the path. A relative link (`/x/`, `../x/`, `x/`) is
+ * read against the linking post's own link, or the channel link, then resolved like an absolute
+ * one. A link matching several corpus items is ambiguous: none is picked, and it is reported.
  */
 import { posix } from 'node:path';
 
@@ -59,7 +60,12 @@ export type LinkResolution =
    * A URL of the blog with no corpus item: kept and reported (a relative link as its absolute
    * URL, or as unknown when the export gives no URL to resolve it against).
    */
-  | { kind: 'unresolved'; reason: UnresolvedReason };
+  | { kind: 'unresolved'; reason: UnresolvedReason }
+  /**
+   * A URL of the blog matching several corpus items whose own links share its key: none is
+   * picked; written and reported like an unresolved link.
+   */
+  | { kind: 'ambiguous' };
 
 export interface LinkIndex {
   /**
@@ -73,6 +79,7 @@ export interface LinkIndex {
 }
 
 export const UNRESOLVED_INTERNAL_LINK = 'unresolved-internal-link';
+export const AMBIGUOUS_INTERNAL_LINK = 'ambiguous-internal-link';
 
 const parse = (raw: string): URL | null => {
   try {
@@ -94,15 +101,17 @@ export function linkIndex(input: LinkIndexInput): LinkIndex {
   const canonicalHost = (host: string): string => (host.startsWith('www.') && hosts.has(host.slice(4)) ? host.slice(4) : host);
 
   /**
-   * Canonical host, decoded path without trailing slash, then the query string as written;
-   * null when a path segment is not valid percent-encoding.
+   * Canonical host, path without trailing slash, then the query string as written; null when a
+   * path segment is not valid percent-encoding. Each segment is decoded and NFC-normalised, then
+   * `%`, `/`, `?` and `#` are encoded again, so an encoded one never matches the character
+   * itself: segment boundaries and the split between path and query survive.
    */
   const keyOf = (url: URL | null): string | null => {
     if (url === null) return null;
     try {
       const path = url.pathname
         .split('/')
-        .map((segment) => decodeURIComponent(segment).normalize('NFC'))
+        .map((segment) => decodeURIComponent(segment).normalize('NFC').replace(/[%/?#]/g, percent))
         .join('/')
         .replace(/\/+$/, '');
       return `${canonicalHost(url.host)}${path}${url.search}`;
@@ -115,12 +124,13 @@ export function linkIndex(input: LinkIndexInput): LinkIndex {
   const site = parse(input.baseSiteUrl) ?? parse(input.channelLink);
   const uploads = site === null ? null : uploadsPrefix(site.href);
 
-  // Sorted by path first, so that two targets sharing a key (which the url map never holds)
-  // still resolve the same way whatever their order.
-  const targets = new Map<string, string>();
-  for (const { url, path } of [...input.targets].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))) {
+  // Every distinct path of each key: a key with more than one is ambiguous, whatever the order.
+  const targets = new Map<string, Set<string>>();
+  for (const { url, path } of input.targets) {
     const key = keyOf(parse(url));
-    if (key !== null && !targets.has(key)) targets.set(key, path);
+    if (key === null) continue;
+    const paths = targets.get(key) ?? new Set<string>();
+    targets.set(key, paths.add(path));
   }
   const excluded = new Set<string>();
   for (const raw of input.excludedUrls) {
@@ -159,8 +169,9 @@ export function linkIndex(input: LinkIndexInput): LinkIndex {
       // The query string is part of the key: a link resolves only when it equals a corpus item's
       // own link, query included (a plain permalink, `?p=<id>`). Any other query is reported,
       // as excluded when it is the own link of an item left out (often `?p=<id>` for a draft).
-      const path = targets.get(key);
-      if (path !== undefined) return { kind: 'resolved', path, fragment: url.hash };
+      const paths = targets.get(key);
+      if (paths !== undefined && paths.size > 1) return { kind: 'ambiguous' };
+      if (paths !== undefined) return { kind: 'resolved', path: [...paths][0]!, fragment: url.hash };
       return { kind: 'unresolved', reason: excluded.has(key) ? 'excluded' : 'unknown' };
     },
   };
@@ -208,11 +219,12 @@ const encodeFragment = (fragment: string): string =>
     : `#${fragment.slice(1).replace(/%(?![0-9A-Fa-f]{2})|[^A-Za-z0-9\-._~!$&*+,;=@:/?%]/gu, (c) => (c === '%' ? '%25' : /[\0-\x7f]/.test(c) ? percent(c) : encodeURIComponent(c)))}`;
 
 /**
- * One `unresolved-internal-link` diagnostic per distinct unresolved href of an item, in the
- * order of `hrefs`: `detail` is the reason, a space, then the href as the published post shows it
- * (never the title or slug of an excluded item).
+ * The link diagnostics of an item, one per distinct href in the order of `hrefs`, each href as
+ * the published post shows it (never the title or slug of an excluded item):
+ * `unresolved-internal-link`, whose `detail` is the reason, a space, then the href; and
+ * `ambiguous-internal-link`, whose `detail` is the href.
  */
-export function unresolvedLinkDiagnostics(
+export function linkDiagnostics(
   wpId: number,
   hrefs: readonly string[],
   index: LinkIndex,
@@ -227,6 +239,8 @@ export function unresolvedLinkDiagnostics(
     const resolution = index.resolve(href, documentUrl);
     if (resolution.kind === 'unresolved') {
       diagnostics.push({ wpId, code: UNRESOLVED_INTERNAL_LINK, detail: `${resolution.reason} ${href}` });
+    } else if (resolution.kind === 'ambiguous') {
+      diagnostics.push({ wpId, code: AMBIGUOUS_INTERNAL_LINK, detail: href });
     }
   }
   return diagnostics;

@@ -132,6 +132,7 @@ rendered in the Diagnostics section of the Markdown report.
 |---|---|
 | `unsafe-slug` | a published item left out because its slug is not safe as a file name; the slug is not repeated |
 | `unresolved-internal-link` | a link of the item to the blog with no corpus target, kept unchanged; `detail` is the reason (`excluded` when it matches an item left out of the corpus, `unknown` otherwise), a space, then the link as the post shows it |
+| `ambiguous-internal-link` | a link of the item to the blog matching several corpus items (their own links differ only by a trailing slash, the scheme or a `www.` alias), kept unchanged: none is picked; `detail` is the link as the post shows it |
 
 ## Documentation
 

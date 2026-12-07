@@ -153,7 +153,11 @@ checked in that one file.
    document's path relative to the linking `.md` (fragment kept toward a `.md`, dropped toward a
    `.gram`; the query string is part of the compared URL, so a plain permalink `?p=<id>`
    resolves); a link to the blog with no corpus target, including any other query string, is
-   kept and reported as `unresolved-internal-link` with the reason `excluded` or `unknown`;
+   kept and reported as `unresolved-internal-link` with the reason `excluded` or `unknown`; a
+   link matching several corpus items (own links differing only by a trailing slash, the scheme
+   or a `www.` alias) is never resolved to one of them, but kept the same way and reported as
+   `ambiguous-internal-link`; an encoded `%`, `/`, `?` or `#` in a path segment never matches
+   the character itself;
    uploads (below the site URL, or the channel link when the site URL is invalid) and other
    sites are left alone. Blog hosts are those the export names (channel link,
    site URL, items' own links), compared without scheme; `www.<host>` resolves only when the

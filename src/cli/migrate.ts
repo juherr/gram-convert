@@ -10,7 +10,7 @@ import { checkFaithfulness } from '../check/faithfulness.js';
 import type { FaithfulnessReport } from '../check/faithfulness.js';
 import { classifyItems, CONTENT_TYPES } from '../corpus/classify.js';
 import type { Classification, CorpusItem } from '../corpus/classify.js';
-import { linkIndex, linkResolverFor, unresolvedLinkDiagnostics } from '../corpus/links.js';
+import { linkIndex, linkResolverFor, linkDiagnostics } from '../corpus/links.js';
 import type { LinkIndex } from '../corpus/links.js';
 import type { Manifest, ManifestItem } from '../corpus/manifest.js';
 import { markdownDocument } from '../corpus/markdown.js';
@@ -183,7 +183,7 @@ export async function migrate(options: MigrateOptions): Promise<{ report: Migrat
     const { files, check } = generateItem(c, metaOf(c), conventions, resolveImage, links);
     generated.push({ corpus: c, files });
     checks.set(c.item.id, check);
-    diagnostics.push(...unresolvedLinkDiagnostics(c.item.id, hrefsOf(c.item.contentHtml), links, c.item.link));
+    diagnostics.push(...linkDiagnostics(c.item.id, hrefsOf(c.item.contentHtml), links, c.item.link));
   }
 
   const plan = planCorpus({ generated, media, previous, diskHashes, regenerate });
