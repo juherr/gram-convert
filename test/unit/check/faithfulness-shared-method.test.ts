@@ -51,6 +51,9 @@ const list = (heading: string, items: string[]) => `<p><strong>${heading}</stron
 const steps = (...lines: string[]) => lines.map((l) => `<p>${l}</p>`).join('');
 const dough = (items = ['200 g de farine', '100 g de beurre']) => list('Pour la pâte :', items);
 const topping = (items = ['50 g de farine', '30 g de sucre']) => list('Pour le crumble :', items);
+/** The detail of a `group-without-steps` error naming the list lines no later method step references. */
+const unreferenced = (...lines: string[]) => `no later step references: ${lines.join('; ')}`;
+const UNREFERENCED_BUTTER = unreferenced('100 g de beurre');
 
 describe('checkFaithfulness group-without-steps in a method shared by every list', () => {
   const html = dough() + topping() + steps('Mélangez la farine et le beurre.', 'Ajoutez la farine et le sucre.');
@@ -73,7 +76,7 @@ describe('checkFaithfulness group-without-steps in a method shared by every list
     const body = referenced.replace('le @&beurre{}', 'le beurre');
     expect(body).not.toBe(referenced);
 
-    expect(groupErrors(check(html, draft, `${body}\n`))).toEqual([{ code: 'group-without-steps', source: 'Pour la pâte :' }]);
+    expect(groupErrors(check(html, draft, `${body}\n`))).toEqual([{ code: 'group-without-steps', source: 'Pour la pâte :', detail: UNREFERENCED_BUTTER }]);
   });
 
   it('accepts an unreferenced ingredient the review records as ambiguous in the shared method', () => {
@@ -89,7 +92,7 @@ describe('checkFaithfulness group-without-steps in a method shared by every list
     const review = structuredClone(draft.review);
     review.interpretations.push({ source: '100 g de beurre', as: 'some other reading', reason: 'synthetic' });
 
-    expect(groupErrors(check(html, draft, `${body}\n`, review))).toEqual([{ code: 'group-without-steps', source: 'Pour la pâte :' }]);
+    expect(groupErrors(check(html, draft, `${body}\n`, review))).toEqual([{ code: 'group-without-steps', source: 'Pour la pâte :', detail: UNREFERENCED_BUTTER }]);
   });
 
   it('still reports it when no method text left as text names that line', () => {
@@ -98,7 +101,7 @@ describe('checkFaithfulness group-without-steps in a method shared by every list
     const review = structuredClone(draft.review);
     review.interpretations.push({ source: '100 g de beurre', as: SHARED_METHOD_AMBIGUOUS, reason: 'synthetic' });
 
-    expect(groupErrors(check(html, draft, `${body}\n`, review))).toEqual([{ code: 'group-without-steps', source: 'Pour la pâte :' }]);
+    expect(groupErrors(check(html, draft, `${body}\n`, review))).toEqual([{ code: 'group-without-steps', source: 'Pour la pâte :', detail: UNREFERENCED_BUTTER }]);
   });
 
   it('still reports it when the review records another line as ambiguous', () => {
@@ -106,7 +109,7 @@ describe('checkFaithfulness group-without-steps in a method shared by every list
     const review = structuredClone(draft.review);
     review.interpretations.push({ source: '30 g de sucre', as: SHARED_METHOD_AMBIGUOUS, reason: 'synthetic' });
 
-    expect(groupErrors(check(html, draft, `${body}\n`, review))).toEqual([{ code: 'group-without-steps', source: 'Pour la pâte :' }]);
+    expect(groupErrors(check(html, draft, `${body}\n`, review))).toEqual([{ code: 'group-without-steps', source: 'Pour la pâte :', detail: UNREFERENCED_BUTTER }]);
   });
 
   describe('when two earlier groups hold the same list line', () => {
@@ -125,7 +128,9 @@ describe('checkFaithfulness group-without-steps in a method shared by every list
     });
 
     it('still reports one group when the review records the line once', () => {
-      expect(groupErrors(check(html2, draft2, `${body}\n`, recorded(1)))).toEqual([{ code: 'group-without-steps', source: 'Pour la garniture :' }]);
+      expect(groupErrors(check(html2, draft2, `${body}\n`, recorded(1)))).toEqual([
+        { code: 'group-without-steps', source: 'Pour la garniture :', detail: unreferenced('50 g de beurre') },
+      ]);
     });
   });
 
@@ -138,8 +143,8 @@ describe('checkFaithfulness group-without-steps in a method shared by every list
     unrecorded.interpretations = unrecorded.interpretations.filter((x) => x.as !== SHARED_METHOD_AMBIGUOUS);
 
     const bothGroups = [
-      { code: 'group-without-steps', source: 'Pour la pâte :' },
-      { code: 'group-without-steps', source: 'Pour la garniture :' },
+      { code: 'group-without-steps', source: 'Pour la pâte :', detail: UNREFERENCED_BUTTER },
+      { code: 'group-without-steps', source: 'Pour la garniture :', detail: unreferenced('50 g de beurre') },
     ];
 
     it('reports both groups when unqualified references cannot say which declaration each names', () => {
@@ -163,7 +168,7 @@ describe('checkFaithfulness group-without-steps in a method shared by every list
     it('credits a reference only to the declaration whose quantity its text states', () => {
       const body = [...declared, 'Mélangez la @&farine{} et les 50 g de @&beurre{}.', 'Ajoutez les 50 g de @&beurre{} et le @sucre{30 g}.'].join('\n\n');
 
-      expect(groupErrors(check(html2, draft2, `${body}\n`, unrecorded))).toEqual([{ code: 'group-without-steps', source: 'Pour la pâte :' }]);
+      expect(groupErrors(check(html2, draft2, `${body}\n`, unrecorded))).toEqual([{ code: 'group-without-steps', source: 'Pour la pâte :', detail: UNREFERENCED_BUTTER }]);
     });
 
     it('reports both groups when the stated quantity is the one both declarations hold', () => {
@@ -173,7 +178,10 @@ describe('checkFaithfulness group-without-steps in a method shared by every list
       review.interpretations = review.interpretations.filter((x) => x.as !== SHARED_METHOD_AMBIGUOUS);
       const body = ['## pâte', '@farine{200 g}, @beurre{50 g}', '## garniture', '@beurre{50 g}', '## crumble', 'Mélangez la @&farine{} et les 50 g de @&beurre{}.', 'Ajoutez les 50 g de @&beurre{} et le @sucre{30 g}.'].join('\n\n');
 
-      expect(groupErrors(check(html3, draft3, `${body}\n`, review))).toEqual(bothGroups);
+      expect(groupErrors(check(html3, draft3, `${body}\n`, review))).toEqual([
+        { code: 'group-without-steps', source: 'Pour la pâte :', detail: unreferenced('50 g de beurre') },
+        { code: 'group-without-steps', source: 'Pour la garniture :', detail: unreferenced('50 g de beurre') },
+      ]);
     });
   });
 
@@ -181,7 +189,28 @@ describe('checkFaithfulness group-without-steps in a method shared by every list
     const html2 = dough() + topping(['50 g de farine', '30 g de sucre', '1 pincée de sel']) + steps('Mélangez la farine et le beurre.', 'Ajoutez la farine.');
     const body = ['## pâte', '@farine{200 g}, @beurre{100 g}', '## crumble', '@farine{50 g}, @sucre{30 g}, @sel{1 pincée}', 'Mélangez les 200 g de @&farine{} et le @&beurre{}.', 'Ajoutez la @&farine{}.'].join('\n\n');
 
-    expect(groupErrors(check(html2, draftOf(html2), `${body}\n`))).toEqual([{ code: 'group-without-steps', source: 'Pour le crumble :' }]);
+    expect(groupErrors(check(html2, draftOf(html2), `${body}\n`))).toEqual([
+      { code: 'group-without-steps', source: 'Pour le crumble :', detail: unreferenced('50 g de farine', '30 g de sucre', '1 pincée de sel') },
+    ]);
+  });
+
+  it('names only the line neither referenced nor recorded, not the referenced or recorded ones', () => {
+    const html2 = dough(['200 g de farine', '100 g de beurre', '1 pincée de sel']) + topping() + steps('Mélangez la farine et le beurre.', 'Ajoutez la farine et le sucre.');
+    const draft2 = draftOf(html2);
+    const body = [
+      '## pâte',
+      '@farine{200 g}, @beurre{100 g}, @sel{1 pincée}',
+      '## crumble',
+      '@farine{50 g}',
+      'Mélangez les 200 g de @&farine{} et le beurre.',
+      'Ajoutez la @&farine{} et le @sucre{30 g}.',
+    ].join('\n\n');
+    const review = structuredClone(draft2.review);
+    review.interpretations.push({ source: '100 g de beurre', as: SHARED_METHOD_AMBIGUOUS, reason: 'synthetic' });
+
+    expect(groupErrors(check(html2, draft2, `${body}\n`, review))).toEqual([
+      { code: 'group-without-steps', source: 'Pour la pâte :', detail: unreferenced('1 pincée de sel') },
+    ]);
   });
 });
 
@@ -190,7 +219,9 @@ describe('checkFaithfulness group-without-steps outside a shared method', () => 
     const html = dough() + steps('Mélangez la farine et le beurre.') + topping(['30 g de sucre']) + steps('Ajoutez le sucre.');
     const body = ['## pâte', '@farine{200 g}, @beurre{100 g}', '## crumble', 'Mélangez la @&farine{} et le @&beurre{}.', 'Ajoutez le @sucre{30 g}.'].join('\n\n');
 
-    expect(groupErrors(check(html, draftOf(html), `${body}\n`))).toEqual([{ code: 'group-without-steps', source: 'Pour la pâte :' }]);
+    expect(groupErrors(check(html, draftOf(html), `${body}\n`))).toEqual([
+      { code: 'group-without-steps', source: 'Pour la pâte :', detail: 'no step uses: 200 g de farine; 100 g de beurre' },
+    ]);
   });
 
   it('accepts a final list no instruction follows', () => {

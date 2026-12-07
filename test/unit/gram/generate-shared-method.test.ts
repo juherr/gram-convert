@@ -142,7 +142,9 @@ describe('generateDraft for a method every list shares', () => {
     expect(bodyOf(draft)).toContain('## crumble\n\n@farine{50 g}\n\nMélangez 50 g de @&farine{} et le @&beurre{}.');
     expect(ambiguousOf(draft).map((i) => i.source)).toEqual(['50 g de farine']);
     // Both mentions state the last group's quantity: none names the first group's flour.
-    expect(check(html, draft).errors).toEqual([{ code: 'group-without-steps', source: 'Pour la pâte :' }]);
+    expect(check(html, draft).errors).toEqual([
+      { code: 'group-without-steps', source: 'Pour la pâte :', detail: 'no later step references: 200 g de farine' },
+    ]);
   });
 
   it('still reports a group ingredient the method never mentions', () => {
@@ -154,7 +156,7 @@ describe('generateDraft for a method every list shares', () => {
     expect(bodyOf(draft)).not.toContain('@&cannelle');
     expect(ambiguousOf(draft).map((i) => i.source)).toEqual(['200 g de farine', '50 g de farine']);
     expect(check(html, draft).errors.filter((e) => e.code === 'group-without-steps')).toEqual([
-      { code: 'group-without-steps', source: 'Pour la pâte :' },
+      { code: 'group-without-steps', source: 'Pour la pâte :', detail: 'no later step references: 1 cuillère à café de cannelle' },
     ]);
   });
 
@@ -324,7 +326,7 @@ describe('generateDraft for a method every list shares', () => {
         },
       ]);
       expect(check(html, draft).errors.filter((e) => e.code === 'group-without-steps')).toEqual([
-        { code: 'group-without-steps', source: 'Pour la pâte :' },
+        { code: 'group-without-steps', source: 'Pour la pâte :', detail: 'no later step references: 30 g de beurre' },
       ]);
     });
   });

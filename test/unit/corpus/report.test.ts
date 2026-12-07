@@ -487,6 +487,16 @@ describe('review items', () => {
     expect(blockingOf(withItem518(item))).toEqual([['toolchain-failed', 'Unexpected token at line 9', true]]);
   });
 
+  it('tells the reviewer to place what the location names on a "+" line or an unused group', () => {
+    expect(clarify('ingredient-mismatch')).toBe(
+      'Decide which quantity, unit or name is right for this ingredient: the source line or the Gram declaration. ' +
+        'For a part of a "+" line that the location names, put that part on the mention of the step that uses it.',
+    );
+    expect(clarify('group-without-steps')).toBe(
+      'Decide which steps use this ingredient group, and use in one of them each list line the location names.',
+    );
+  });
+
   it('gives every item in error at least one blocking review item on its WP id', () => {
     const items = [
       ITEMS[0]!,

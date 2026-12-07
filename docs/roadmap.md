@@ -52,10 +52,49 @@ Status: done. Design:
 - `<ul><li>` items read as list items (#24); `c. à soupe` read as a unit (#23); a hand-written
   fixture for the fourth pilot shape (#2).
 
+### M4 — Reliable migration of the real export
+
+Status: final batch in review (#35, #56, #57, #66 and the last #29 round); the rest is done.
+Each round of #29 triaged the faithfulness errors and review items of the whole real export,
+then fixed the generic causes behind them.
+
+- Segmentation: editorial text left as a trailing step moves to the article, and an
+  undecidable closing line is reported (#26); an ordered step list is told from the ingredient
+  list (#27); redundant segmentation diagnostics are dropped (#38); a list inside the steps, a
+  list without a heading and a post without an ingredient group are reported as diagnostics
+  (#56), kept on a resume of a hand-edited recipe (#66).
+- Ingredients: alternatives of an unmeasured list line are kept (#52); the items of a split
+  list line are parsed one by one (#53); the second name of an "A ou B" line is matched in the
+  steps (#57).
+- Corpus: an unsafe slug is reported on the item instead of stopping the run (#28); internal
+  links to the source blog become corpus paths (#32); the date keys astro-gram reads are
+  emitted (#31); HTML5 character references are decoded in titles and term names (#34).
+- Privacy: e-mail redactions from a featured image's alt text are reported (#25), entity-encoded
+  addresses are redacted in allow-listed post meta (#30), and in the category names `inventory`
+  prints (#35).
+- Review: the migration report lists every point to decide as a review item, blocking or not,
+  each with its location and a fixed sentence saying what to decide; a blocking item names the
+  list line or the part of a "+" line to place (#29).
+
+Accepted limitations of the milestone:
+
+- A part of a "+" list line that no step states is left out of the Gram rather than guessed:
+  the `ingredient-mismatch` review item names that part, and the reviewer places it. Placing it
+  without a reviewer is #68 (Later).
+- Gram 1.6.2 has no step alternatives (`AlternativeAST.options` holds ingredients or cookware
+  only), so a list of alternative steps left among the steps (`list-in-steps`) stays text for a
+  reviewer to rewrite.
+
+Deferred heuristic improvements (#45, #47, #54, #55, #58) and the Gram 1.6.3 upgrade (#67) are
+outside this milestone: none of them loses a quantity, an ingredient or a step. The upstream Gram
+defects met during the migration are reported in #48 (filing upstream pending); taking their fixes
+is part of the upgrade (#67).
+
 ### Later
 
 - Recipe-plugin structured data and Schema.org JSON-LD as extraction sources (#15).
 - AI-assisted extraction, bound by the "never invent" rule (#16).
+- Placing the part of a "+" list line that no step states, today left to the reviewer (#68).
 - A second language pack (#18).
 
 ## MVP acceptance criteria
@@ -95,10 +134,15 @@ rerun resumes by content hashes (#13).
 - Non-Celsius temperatures: the generator assumes Celsius for a bare degree sign (#19).
 - Typed access to Gram's compiled model instead of casts (`src/check/compiled.ts`), to revisit on
   a Gram upgrade (#20).
-- Faithfulness errors remain on 6 of the 229 recipes of the real export (2 `group-without-steps`,
-  3 `ingredient-mismatch`, 1 `quantity-contradicts-text`); the migration report lists them with
-  every other point to decide as review items (`reviewItems`). Some are source ambiguities, the
-  rest are tracked in #29, #54, #55, #57 and #58.
+- Faithfulness errors remain on 5 of the 229 recipes of the real export, once the M4 batch is
+  merged: 1 `group-without-steps` (a listed ingredient the method never uses), 3
+  `ingredient-mismatch` (a part of a "+" line, left unlinked because which mention it
+  belongs to is never guessed, an accepted limitation tracked in #68) and 1
+  `quantity-contradicts-text` (the source contradicts itself). Each is a blocking review item
+  naming what to place. The non-blocking review items
+  are `shared-method-ambiguous` (32), `trailing-text-ambiguous` (11), `list-in-steps` (10),
+  `unresolved-internal-link` (1) and `warning-accepted` (1); the heuristics that would settle
+  part of them are #45, #47, #54, #55 and #58.
 - Editorial text after the last step of a recipe: closing variants, options, asides and link
   lists now move to the article, and an undecidable closing line is reported
   (`trailing-text-ambiguous`); detecting the remaining editorial lines is #45.

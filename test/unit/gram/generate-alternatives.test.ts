@@ -336,6 +336,12 @@ describe('generateDraft for alternatives in a method every list shares', () => {
     const html = dough(['100 g de beurre ou margarine']) + topping(['30 g de sucre']) + steps('Ajoutez le sucre.');
     const draft = draftOf(html);
 
-    expect(check(html, draft).errors).toEqual([{ code: 'group-without-steps', source: 'Pour la pâte :' }]);
+    expect(check(html, draft).errors).toEqual([
+      {
+        code: 'group-without-steps',
+        source: 'Pour la pâte :',
+        detail: 'no later step references: 100 g de beurre ou margarine',
+      },
+    ]);
   });
 });

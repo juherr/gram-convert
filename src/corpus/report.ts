@@ -81,7 +81,9 @@ export const REVIEW_ITEM_CLARIFY: Readonly<Record<ReviewItemCode, string>> = {
   'gram-not-formatted': 'Apply the official Gram formatting, or say why the layout must differ.',
   'gram-warning': 'Fix what the Gram warning points at, or accept the warning in the review with a reason.',
   'ingredient-missing': 'Decide where this source ingredient line goes in the Gram recipe, or declare it dropped.',
-  'ingredient-mismatch': 'Decide which quantity, unit or name is right for this ingredient: the source line or the Gram declaration.',
+  'ingredient-mismatch':
+    'Decide which quantity, unit or name is right for this ingredient: the source line or the Gram declaration. ' +
+    'For a part of a "+" line that the location names, put that part on the mention of the step that uses it.',
   'ingredient-added': 'Decide whether the source names this Gram ingredient; otherwise remove it or declare it as an extra ingredient.',
   'group-split': 'Decide whether this source ingredient group really spans several Gram sections.',
   'groups-merged': 'Decide whether these source ingredient groups must stay in separate Gram sections.',
@@ -95,7 +97,7 @@ export const REVIEW_ITEM_CLARIFY: Readonly<Record<ReviewItemCode, string>> = {
   'note-not-in-source': 'Decide whether the source states this preparation note; otherwise remove it or declare it.',
   'alias-unrelated': 'Decide whether this alias names the same ingredient; otherwise fix the mention.',
   'quantity-contradicts-text': 'Decide which quantity is right: the one in the list or the one the step text states.',
-  'group-without-steps': 'Decide which steps use this ingredient group.',
+  'group-without-steps': 'Decide which steps use this ingredient group, and use in one of them each list line the location names.',
   'ingredient-cross-group': "Decide which group's ingredient this step uses: the quantity sits on a mention another group also lists.",
   'timer-back-reference': 'Decide whether this duration repeats an earlier one and must not add to the total time.',
   'timer-rate': 'Decide how to write this rate (per unit of mass or length) without timing it as a duration.',
