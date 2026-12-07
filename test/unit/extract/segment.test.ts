@@ -146,3 +146,148 @@ describe('segmentPost', () => {
     expect(texts(post.groups[0]?.ingredients ?? [])).toEqual(['85 g de tahini']);
   });
 });
+
+describe('segmentPost on an ordered list after an unordered ingredient list', () => {
+  const steps = [
+    'Épluchez les panais et coupez-les en tronçons.',
+    'Faites cuire les panais 23 minutes dans le lait d\'avoine.',
+    'Mixez le tout et servez tiède.',
+  ];
+  const ordered = (text: string): Line => ({ ...line(text, [], true), list: 'ordered' });
+  const unordered = (text: string): Line => ({ ...line(text, [], true), list: 'unordered' });
+
+  it('ends the ingredient group when an ordered list of steps follows it directly', () => {
+    const post = segment('ol-steps-after-ul.html');
+
+    expect(post.groups).toHaveLength(1);
+    expect(texts(post.groups[0]?.ingredients ?? [])).toEqual(['3 panais', '25 cl de lait d\'avoine']);
+    expect(texts(post.groups[0]?.body ?? [])).toEqual(steps);
+    expect(post.diagnostics).toEqual([{ code: 'list-in-steps', lines: steps }]);
+  });
+
+  it('keeps an emphasised method heading before an ordered list of steps as a step, not a group', () => {
+    const post = segment('ol-steps-after-method-heading.html');
+
+    expect(post.groups).toHaveLength(1);
+    expect(post.groups[0]?.heading?.text).toBe('Ingrédients :');
+    expect(texts(post.groups[0]?.ingredients ?? [])).toEqual(['3 panais', '25 cl de lait d\'avoine']);
+    expect(texts(post.groups[0]?.body ?? [])).toEqual(['Préparation :', ...steps]);
+    expect(post.diagnostics).toEqual([{ code: 'list-in-steps', lines: steps }]);
+  });
+
+  it('keeps steps written in an unordered list after a method heading in the body, as before', () => {
+    const post = segment('ul-steps.html');
+
+    expect(post.groups).toHaveLength(1);
+    expect(texts(post.groups[0]?.ingredients ?? [])).toEqual(['5 coings', '11 cl de sirop d\'érable']);
+    expect(texts(post.groups[0]?.body ?? [])).toEqual([
+      'Préparation',
+      'Pelez les coings et coupez-les en quartiers.',
+      'Faites-les compoter 37 minutes dans le sirop d\'érable.',
+    ]);
+  });
+
+  it('keeps a numbered ingredient list followed by prose steps as the ingredient list', () => {
+    const post = segment('ol-ingredients.html');
+
+    expect(texts(post.groups[0]?.ingredients ?? [])).toEqual(['5 coings', '11 cl de sirop d\'érable']);
+    expect(texts(post.groups[0]?.body ?? [])).toEqual([
+      'Pelez les coings et coupez-les en quartiers.',
+      'Faites-les compoter 37 minutes dans le sirop d\'érable.',
+    ]);
+    expect(post.diagnostics).toEqual([]);
+  });
+
+  it('keeps a measured numbered sub-list inside an ingredient item and ends the group at the steps', () => {
+    const post = segment('nested-lists.html');
+
+    expect(post.groups).toHaveLength(1);
+    expect(texts(post.groups[0]?.ingredients ?? [])).toEqual([
+      '4 coings',
+      '19 cl de lait d\'amande',
+      '2 jaunes d\'œufs',
+      '12 g de sucre roux',
+      '1 yuzu',
+    ]);
+    expect(texts(post.groups[0]?.body ?? [])).toEqual([
+      'Préparez la crème en deux temps.',
+      'Fouettez les jaunes d\'œufs et le sucre roux avec le lait d\'amande.',
+      'Épaississez la crème 7 minutes à feu doux.',
+      'Coupez les coings en lamelles et râpez le zeste du yuzu.',
+      'Nappez les coings de crème et servez.',
+    ]);
+  });
+
+  it('keeps a second unordered list right after the ingredient list in the ingredients, as before', () => {
+    const post = segmentPost(
+      [line('Ingrédients :'), unordered('3 panais'), unordered('Pelez les panais.'), unordered('Servez tiède.')],
+      fr,
+    );
+
+    expect(texts(post.groups[0]?.ingredients ?? [])).toEqual(['3 panais', 'Pelez les panais.', 'Servez tiède.']);
+  });
+
+  it('keeps sentences inside a numbered ingredient list in the ingredients, as before', () => {
+    const post = segmentPost(
+      [line('Ingrédients :'), ordered('3 panais'), ordered('Pelez les panais.'), ordered('Servez tiède.')],
+      fr,
+    );
+
+    expect(texts(post.groups[0]?.ingredients ?? [])).toEqual(['3 panais', 'Pelez les panais.', 'Servez tiède.']);
+  });
+
+  it('keeps an ordered list as ingredients when one of its items starts with a quantity', () => {
+    const post = segmentPost(
+      [line('Ingrédients :'), unordered('3 panais'), ordered('Pelez les panais.'), ordered('2 heures avant, sortez le beurre.')],
+      fr,
+    );
+
+    expect(texts(post.groups[0]?.ingredients ?? [])).toEqual(['3 panais', 'Pelez les panais.', '2 heures avant, sortez le beurre.']);
+    expect(post.groups[0]?.body).toEqual([]);
+  });
+
+  it('keeps an ordered list as ingredients when a sub-list nested in it starts with a quantity', () => {
+    const post = segmentPost(
+      [
+        line('Ingrédients :'),
+        unordered('3 panais'),
+        ordered('Préparez la sauce avec le reste.'),
+        unordered('12 g de sumac'),
+        ordered('Servez tiède.'),
+      ],
+      fr,
+    );
+
+    expect(texts(post.groups[0]?.ingredients ?? [])).toEqual([
+      '3 panais',
+      'Préparez la sauce avec le reste.',
+      '12 g de sumac',
+      'Servez tiède.',
+    ]);
+  });
+
+  it('keeps an ordered list as ingredients when one of its items reads as a short label', () => {
+    const post = segmentPost(
+      [line('Ingrédients :'), unordered('3 panais'), ordered('Pelez les panais.'), ordered('sel et poivre')],
+      fr,
+    );
+
+    expect(texts(post.groups[0]?.ingredients ?? [])).toEqual(['3 panais', 'Pelez les panais.', 'sel et poivre']);
+  });
+
+  it('keeps an emphasised heading before an ordered list as a group heading when the list is measured', () => {
+    const post = segmentPost(
+      [
+        line('Ingrédients :', ['strong']),
+        unordered('3 panais'),
+        line('Pour la sauce :', ['strong']),
+        ordered('le jus d\'un yuzu'),
+        ordered('12 g de sumac'),
+      ],
+      fr,
+    );
+
+    expect(post.groups.map((g) => g.heading?.text)).toEqual(['Ingrédients :', 'Pour la sauce :']);
+    expect(texts(post.groups[1]?.ingredients ?? [])).toEqual(['le jus d\'un yuzu', '12 g de sumac']);
+  });
+});

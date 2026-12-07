@@ -79,6 +79,11 @@ keeps its remote URL.
 
 - `extract/segment` splits a post's lines into an intro and ingredient groups (heading,
   ingredient lines, instructions), with diagnostics for posts it cannot read as a recipe.
+  `html/lines` records the kind of the nearest list around each list item (`list`: `ordered`
+  or `unordered`). An ordered list right after an unordered ingredient list, with or without
+  an emphasised method heading between them, ends the ingredient list when every line of its
+  run reads as a sentence without a leading quantity; a numbered ingredient list, or a run
+  whose signals disagree, stays where it was. The steps keep the `list-in-steps` diagnostic.
 - `extract/inventory` builds content-free statistics over a WXR document: counts, public slugs
   and public permalinks only.
 - `gram/annotate` marks durations, temperatures and ingredient mentions in the instruction text.

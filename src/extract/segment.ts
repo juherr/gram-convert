@@ -47,6 +47,23 @@ function startsMeasuredList(next: Line | undefined, pack: LanguagePack): boolean
   return next !== undefined && isListItem(next) && pack.parseIngredientLine(stripBullet(next).text).amount !== null;
 }
 
+/**
+ * Whether the ordered list starting at `i` follows an unordered list item at `before` and
+ * reads as steps: no list line from `i` to the next line outside a list starts with a
+ * quantity, and each reads as a sentence. Nested sub-lists count, so a measured sub-list
+ * keeps the whole run where it was. A numbered ingredient list, or a run whose signals
+ * disagree, does not read as steps.
+ */
+/** A sentence that does not start with a quantity. */
+const readsAsStep = (l: Line, pack: LanguagePack) => !isShortLabel(l) && pack.parseIngredientLine(l.text).amount === null;
+
+function opensStepListAfterUnorderedList(lines: Line[], before: number, i: number, pack: LanguagePack): boolean {
+  if (lines[before]?.list !== 'unordered' || lines[i]?.list !== 'ordered') return false;
+  const items: Line[] = [];
+  for (let j = i; lines[j]?.listItem; j++) items.push(lines[j] as Line);
+  return items.every((l) => readsAsStep(l, pack));
+}
+
 function isHeading(lines: Line[], i: number, pack: LanguagePack): boolean {
   const line = lines[i];
   const next = lines[i + 1];
@@ -74,6 +91,8 @@ function continuesHeadingStyle(lines: Line[], i: number, groups: IngredientGroup
   if (!endsWithColon(line) || pack.isInstructionLead(line.text) || !isShortLabel(line) || line.marks.length === 0) {
     return false;
   }
+  // A method heading between an ingredient list and an ordered list of steps.
+  if (opensStepListAfterUnorderedList(lines, i - 1, i + 1, pack)) return false;
   return groups.some((g) => g.heading?.marks.some((m) => line.marks.includes(m)));
 }
 
@@ -134,6 +153,17 @@ export function segmentPost(source: Line[], pack: LanguagePack): SegmentedPost {
       return;
     }
     if (isListItem(line)) {
+      // An ordered list of steps right after the ingredient list ends it: its items go to the
+      // steps, like a list after a step line. Once a step-like ordered item was kept among the
+      // ingredients (its run disagreed), the rest of the list stays there too.
+      if (
+        current &&
+        inIngredientList &&
+        opensStepListAfterUnorderedList(lines, i - 1, i, pack) &&
+        !current.ingredients.some((l) => l.list === 'ordered' && readsAsStep(l, pack))
+      ) {
+        inIngredientList = false;
+      }
       if (current && inIngredientList) {
         current.ingredients.push(stripBullet(line));
         return;

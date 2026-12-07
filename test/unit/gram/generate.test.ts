@@ -319,6 +319,29 @@ describe('generateDraft on a pastry post with editorial text around one preparat
   });
 });
 
+describe('generateDraft on an ordered list of steps after an unordered ingredient list', () => {
+  const cases: [string, string[]][] = [
+    ['ol-steps-after-ul.html', ['lait-d-avoine', 'panais']],
+    ['ol-steps-after-method-heading.html', ['lait-d-avoine', 'panais']],
+    ['nested-lists.html', ['coings', 'jaunes-d-oeufs', 'lait-d-amande', 'sucre-roux', 'yuzu']],
+  ];
+
+  it.each(cases)('declares only the list ingredients of %s and passes the toolchain and the faithfulness check', (name, ids) => {
+    const html = fixture(name);
+    const result = draft(html, meta({ featuredImage: null }));
+    const toolchain = runToolchain(result.gram);
+    const report = checkFaithfulness(
+      { sourceHtml: html, gramSource: result.gram, articleMarkdown: result.article, review: result.review },
+      { pack: fr, resolveImage: noImage },
+    );
+
+    expect(toolchain.parseError).toBeNull();
+    expect(toolchain.formatted).toBe(true);
+    expect(ingredientNames(result.gram).sort()).toEqual(ids);
+    expect(report.errors).toEqual([]);
+  });
+});
+
 describe('markdownLine', () => {
   const line = (overrides: Partial<Line>): Line => ({ text: '', marks: [], links: [], images: [], paragraph: 0, listItem: false, ...overrides });
 
