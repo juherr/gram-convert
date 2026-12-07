@@ -169,7 +169,9 @@ error, under one of 23 codes, checked in this order:
   the method whose text states the quantity. In such a method, a group whose ingredients all
   sit on a declaration line is not `group-without-steps` when each of its list lines is
   referenced (`@&`) by a later method step or recorded in the review's `interpretations` as
-  `SHARED_METHOD_AMBIGUOUS`;
+  `SHARED_METHOD_AMBIGUOUS`. A reference of an id several groups declare counts for a
+  declaration only when its text states that declaration's quantity and no other's
+  (`statedDeclaration`, the generator's rule);
 - **timers**: a duration pointing back to one already timed is not timed again
   (`timer-back-reference`), and a duration per unit of mass or length is a rate, never timed,
   so it never counts in the total time (`timer-rate`);

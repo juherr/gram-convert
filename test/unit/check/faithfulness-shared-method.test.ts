@@ -55,12 +55,13 @@ const topping = (items = ['50 g de farine', '30 g de sucre']) => list('Pour le c
 describe('checkFaithfulness group-without-steps in a method shared by every list', () => {
   const html = dough() + topping() + steps('Mélangez la farine et le beurre.', 'Ajoutez la farine et le sucre.');
   const draft = draftOf(html);
+  // Both groups declare the flour: the reference naming the first group's states its quantity.
   const referenced = [
     '## pâte',
     '@farine{200 g}, @beurre{100 g}',
     '## crumble',
     '@farine{50 g}',
-    'Mélangez la @&farine{} et le @&beurre{}.',
+    'Mélangez les 200 g de @&farine{} et le @&beurre{}.',
     'Ajoutez la @&farine{} et le @sucre{30 g}.',
   ].join('\n\n');
 
@@ -136,22 +137,49 @@ describe('checkFaithfulness group-without-steps in a method shared by every list
     const unrecorded = structuredClone(draft2.review);
     unrecorded.interpretations = unrecorded.interpretations.filter((x) => x.as !== SHARED_METHOD_AMBIGUOUS);
 
-    it('accepts both groups when each declaration has its own reference', () => {
+    const bothGroups = [
+      { code: 'group-without-steps', source: 'Pour la pâte :' },
+      { code: 'group-without-steps', source: 'Pour la garniture :' },
+    ];
+
+    it('reports both groups when unqualified references cannot say which declaration each names', () => {
       const body = [...declared, 'Mélangez la @&farine{} et le @&beurre{}.', 'Ajoutez le @&beurre{} et le @sucre{30 g}.'].join('\n\n');
+
+      expect(groupErrors(check(html2, draft2, `${body}\n`, unrecorded))).toEqual(bothGroups);
+    });
+
+    it('reports both groups when a single unqualified reference may name either declaration', () => {
+      const body = [...declared, 'Mélangez la @&farine{} et le @&beurre{}.', 'Ajoutez le beurre et le @sucre{30 g}.'].join('\n\n');
+
+      expect(groupErrors(check(html2, draft2, `${body}\n`, unrecorded))).toEqual(bothGroups);
+    });
+
+    it("accepts both groups when each reference's text states one declaration's quantity", () => {
+      const body = [...declared, 'Mélangez la @&farine{} et les 50 g de @&beurre{}.', 'Ajoutez les 100 g de @&beurre{} et le @sucre{30 g}.'].join('\n\n');
 
       expect(groupErrors(check(html2, draft2, `${body}\n`, unrecorded))).toEqual([]);
     });
 
-    it('still reports the group whose declaration one reference cannot also cover', () => {
-      const body = [...declared, 'Mélangez la @&farine{} et le @&beurre{}.', 'Ajoutez le beurre et le @sucre{30 g}.'].join('\n\n');
+    it('credits a reference only to the declaration whose quantity its text states', () => {
+      const body = [...declared, 'Mélangez la @&farine{} et les 50 g de @&beurre{}.', 'Ajoutez les 50 g de @&beurre{} et le @sucre{30 g}.'].join('\n\n');
 
-      expect(groupErrors(check(html2, draft2, `${body}\n`, unrecorded))).toEqual([{ code: 'group-without-steps', source: 'Pour la garniture :' }]);
+      expect(groupErrors(check(html2, draft2, `${body}\n`, unrecorded))).toEqual([{ code: 'group-without-steps', source: 'Pour la pâte :' }]);
+    });
+
+    it('reports both groups when the stated quantity is the one both declarations hold', () => {
+      const html3 = dough(['200 g de farine', '50 g de beurre']) + list('Pour la garniture :', ['50 g de beurre']) + topping(['30 g de sucre']) + steps('Mélangez la farine et le beurre.', 'Ajoutez le beurre et le sucre.');
+      const draft3 = draftOf(html3);
+      const review = structuredClone(draft3.review);
+      review.interpretations = review.interpretations.filter((x) => x.as !== SHARED_METHOD_AMBIGUOUS);
+      const body = ['## pâte', '@farine{200 g}, @beurre{50 g}', '## garniture', '@beurre{50 g}', '## crumble', 'Mélangez la @&farine{} et les 50 g de @&beurre{}.', 'Ajoutez les 50 g de @&beurre{} et le @sucre{30 g}.'].join('\n\n');
+
+      expect(groupErrors(check(html3, draft3, `${body}\n`, review))).toEqual(bothGroups);
     });
   });
 
   it('still reports the last group when its declared ingredient is never referenced', () => {
     const html2 = dough() + topping(['50 g de farine', '30 g de sucre', '1 pincée de sel']) + steps('Mélangez la farine et le beurre.', 'Ajoutez la farine.');
-    const body = ['## pâte', '@farine{200 g}, @beurre{100 g}', '## crumble', '@farine{50 g}, @sucre{30 g}, @sel{1 pincée}', 'Mélangez la @&farine{} et le @&beurre{}.', 'Ajoutez la @&farine{}.'].join('\n\n');
+    const body = ['## pâte', '@farine{200 g}, @beurre{100 g}', '## crumble', '@farine{50 g}, @sucre{30 g}, @sel{1 pincée}', 'Mélangez les 200 g de @&farine{} et le @&beurre{}.', 'Ajoutez la @&farine{}.'].join('\n\n');
 
     expect(groupErrors(check(html2, draftOf(html2), `${body}\n`))).toEqual([{ code: 'group-without-steps', source: 'Pour le crumble :' }]);
   });

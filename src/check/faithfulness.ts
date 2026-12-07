@@ -17,6 +17,7 @@ import { contradictingQuantity, sourceAmount } from '../gram/contradiction.js';
 import type { ImageResolver, LinkResolver } from '../gram/generate.js';
 import { mentionSpans, mentionsOf, sharesMentionPhrase } from '../gram/annotate.js';
 import { relativeReference, SHARED_METHOD_AMBIGUOUS } from '../gram/generate.js';
+import { statedDeclaration } from '../gram/attribution.js';
 import { readingOrder } from '../gram/step-text.js';
 import type { Compiled } from '../gram/toolchain.js';
 import { runToolchain } from '../gram/toolchain.js';
@@ -353,6 +354,8 @@ function checkIngredients(ctx: CheckContext): FaithfulnessReport['ingredients'] 
   const groupsInSteps = new Set<number>();
   /** Per group, each list line's id and the usage it paired with (null when missing). */
   const pairedOf = seg.groups.map((): { raw: string; id: string; usage: CompiledUsage | null }[] => []);
+  /** The quantity the list line a usage paired with expects of it. */
+  const listedQuantity = new Map<CompiledUsage, Quantity>();
 
   const { usages: allUsages, method } = compiled ? ingredientUsages(compiled, pack) : { usages: [], method: [] };
   // The definitions no list line has paired with yet.
@@ -444,6 +447,7 @@ function checkIngredients(ctx: CheckContext): FaithfulnessReport['ingredients'] 
       const [usage] = remaining.splice(idx, 1);
       pairedOf[group]?.push({ raw, id, usage: usage ?? null });
       if (usage) {
+        listedQuantity.set(usage, { amount: expected.amount, unit: expected.unit });
         sectionsByGroup[group]?.add(usage.section);
         if (!usage.declaration) groupsInSteps.add(group);
         if (!plusLine) consumed.add(usage);
@@ -516,9 +520,12 @@ function checkIngredients(ctx: CheckContext): FaithfulnessReport['ingredients'] 
     // the method's text does not say which group's ingredient it names.
     //
     // Gram ties a reference to an id, never to one of its definitions: two groups may declare
-    // the same id, and each declaration then needs a reference of its own. Declarations take
-    // the method's references in reading order, each the first later one no earlier
-    // declaration took.
+    // the same id, and each declaration then needs a reference of its own. A reference of an id
+    // a single declaration line holds before it goes to that declaration, each declaration
+    // taking the first later reference no earlier one took. A reference of an id several
+    // declaration lines hold before it names only the one whose quantity its text states
+    // (`statedDeclaration`, the generator's rule), and none when its text states no single one:
+    // reading order is no evidence of which group it names.
     //
     // A review entry exempts one unreferenced list line, and only when the method leaves a
     // mention of one of its names as text: the generator records a line once per group holding
@@ -529,9 +536,17 @@ function checkIngredients(ctx: CheckContext): FaithfulnessReport['ingredients'] 
     const leftAsText = mentionedAsText(method, allUsages, listLines.flatMap((l) => listItems(l.parsed, pack).map((item) => item.name)), pack);
     const referenced = new Set<CompiledUsage>();
     const taken = new Set<CompiledUsage>();
+    /** Whether the reference at `k` may name the declaration `usage`. */
+    const names = (reference: CompiledUsage, k: number, usage: CompiledUsage) => {
+      const candidates = allUsages.filter((d, j) => j < k && !d.reference && d.declaration && d.id === reference.id);
+      if (candidates.length < 2) return true;
+      const quantities = candidates.map((d) => listedQuantity.get(d) ?? { amount: null, unit: null });
+      const owner = statedDeclaration(reference.before, quantities, pack);
+      return owner !== null && candidates[owner] === usage;
+    };
     for (const [at, usage] of allUsages.entries()) {
       if (usage.reference || !usage.declaration) continue;
-      const reference = allUsages.find((u, k) => k > at && u.reference && u.id === usage.id && u.step !== null && !taken.has(u));
+      const reference = allUsages.find((u, k) => k > at && u.reference && u.id === usage.id && u.step !== null && !taken.has(u) && names(u, k, usage));
       if (reference === undefined) continue;
       taken.add(reference);
       referenced.add(usage);

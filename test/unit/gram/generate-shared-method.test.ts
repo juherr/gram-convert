@@ -141,7 +141,8 @@ describe('generateDraft for a method every list shares', () => {
 
     expect(bodyOf(draft)).toContain('## crumble\n\n@farine{50 g}\n\nMélangez 50 g de @&farine{} et le @&beurre{}.');
     expect(ambiguousOf(draft).map((i) => i.source)).toEqual(['50 g de farine']);
-    expect(check(html, draft).errors).toEqual([]);
+    // Both mentions state the last group's quantity: none names the first group's flour.
+    expect(check(html, draft).errors).toEqual([{ code: 'group-without-steps', source: 'Pour la pâte :' }]);
   });
 
   it('still reports a group ingredient the method never mentions', () => {
