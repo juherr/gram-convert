@@ -115,8 +115,9 @@ export interface ReportItemInput {
   /** Diagnostics of the item's generation, e.g. `trailing-text-ambiguous`; listed on its WP id. */
   diagnostics?: Omit<ReportDiagnostic, 'wpId'>[];
   /**
-   * The readings of the generated review (`interpretations`); each one reading
-   * `SHARED_METHOD_AMBIGUOUS` becomes a non-blocking review item located on its list line.
+   * The readings of the item's review (`interpretations`), as generated or, for a kept (manual)
+   * item, as retained on disk; each one reading `SHARED_METHOD_AMBIGUOUS` becomes a non-blocking
+   * review item located on its list line.
    */
   interpretations?: readonly Pick<ConversionReview['interpretations'][number], 'source' | 'as'>[];
 }

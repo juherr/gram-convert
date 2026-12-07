@@ -144,8 +144,9 @@ error, per diagnostic and per shared-method ambiguity:
 and located by its source line and detail; a diagnostic is not, and is located by its detail.
 A `shared-method-ambiguous` item is not blocking either: one per list line that a method
 shared by every ingredient list names ambiguously, as the generated review records it
-(`interpretations`), located by that list line; like diagnostics, it is reported for what the
-run generated, not for a kept (manual) item. `clarify` is a fixed English sentence per code
+(`interpretations`), located by that list line. Unlike diagnostics, it stays listed for a kept
+(manual) item: it is read from the review file on disk, ignoring any entry without a string
+`source` and `as`. `clarify` is a fixed English sentence per code
 saying what the reviewer must decide. Items are sorted by WordPress id, blocking first, then
 code, and rendered in the Review items section of the Markdown report (WP id, file slug, code,
 blocking, where, what to clarify); `location` holds only what the report or the item's review

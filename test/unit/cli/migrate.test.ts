@@ -535,7 +535,8 @@ describe('migrate', () => {
     expect(countEmailLike(decodeHtml(text))).toBe(0);
   });
 
-  it('lists a list line the shared method names ambiguously as a non-blocking review item', async () => {
+  /** Options over corpus.xml whose recipe 510 has two lists and one method shared by both. */
+  const withSharedMethod = async () => {
     const list = (heading: string, items: string[]) => `<p><strong>${heading}</strong></p><ul>${items.map((i) => `<li>${i}</li>`).join('')}</ul>`;
     const shared = [
       list('Pour la pâte :', ['200 g de farine', '100 g de beurre']),
@@ -547,8 +548,11 @@ describe('migrate', () => {
     expect(xml).not.toBe(original);
     const path = join(root, 'shared-method.xml');
     await writeFile(path, xml);
+    return options({ wxrPath: path });
+  };
 
-    const { report } = await migrate(options({ wxrPath: path }));
+  it('lists a list line the shared method names ambiguously as a non-blocking review item', async () => {
+    const { report } = await migrate(await withSharedMethod());
 
     expect(report.reviewItems.filter((i) => i.wpId === 510)).toEqual([
       {
@@ -559,6 +563,40 @@ describe('migrate', () => {
         blocking: false,
       },
     ]);
+  });
+
+  it('keeps the review items of the retained review when the recipe is edited by hand', async () => {
+    const opts = await withSharedMethod();
+    const first = await migrate(opts);
+    const gramPath = join(out, 'recipes/tuiles-sumac.gram');
+    const gram = await readFile(gramPath, 'utf8');
+    const edited = gram.replace('Neuf tuiles pourpres', 'Neuf tuiles');
+    expect(edited).not.toBe(gram);
+    await writeFile(gramPath, edited);
+
+    const { report } = await migrate(opts);
+
+    expect(statusOf(report, 510)).toBe('kept (manual)');
+    const before = first.report.reviewItems.filter((i) => i.wpId === 510);
+    expect(before.map((i) => i.code)).toContain('shared-method-ambiguous');
+    expect(report.reviewItems.filter((i) => i.wpId === 510)).toEqual(before);
+  });
+
+  it('ignores a malformed interpretation of a retained review, keeping the well-formed ones', async () => {
+    const opts = await withSharedMethod();
+    await migrate(opts);
+    const reviewPath = join(out, 'recipes/tuiles-sumac.review.json');
+    const file = JSON.parse(await readFile(reviewPath, 'utf8'));
+    file.review.interpretations.push(null, 7, { source: 3, as: 'ambiguous in the method every list shares' }, { as: 'x' });
+    await writeFile(reviewPath, `${JSON.stringify(file, null, 2)}\n`);
+
+    const { report } = await migrate(opts);
+
+    expect(statusOf(report, 510)).toBe('kept (manual)');
+    // The checker refuses such a review: that stays an error on the item, never a crash.
+    expect(report.items.find((i) => i.wpId === 510)?.error).toMatch(/faithfulness check failed/);
+    const shared = report.reviewItems.filter((i) => i.wpId === 510 && i.code === 'shared-method-ambiguous');
+    expect(shared.map((i) => i.location)).toEqual(['50 g de farine']);
   });
 
   describe('internal links', () => {
