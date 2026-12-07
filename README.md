@@ -137,6 +137,12 @@ rendered in the Diagnostics section of the Markdown report.
 | `link-fragment-dropped` | a link of the item to a recipe whose `#fragment` was dropped, since a Gram recipe has no anchors (no anchor is invented); `detail` is the link as the post shows it |
 | `trailing-text-ambiguous` | a recipe's closing line reads neither as a step nor as editorial text, so it stays a step; the detail gives its place (`method line 9 of 9`), never its text |
 | `list-kind-ambiguous` | an ordered list right after a recipe's ingredient list has lines that read as steps, but not enough to be read as the method, so it stays in the ingredients; the detail gives the number of its lines kept in the ingredients, nested sub-lists included, and its group (`ordered list of 3 lines after ingredient group 1`), never its text |
+| `list-in-steps` | a list left among a recipe's steps (neither its ingredient list nor an ordered list read as the method), kept as steps; the detail gives its number of lines, its group and its place in the method (`list of 2 lines in the steps of ingredient group 1, method lines 3-4 of 5`), never its text |
+| `list-without-heading` | a list before any heading of a recipe, read as its ingredient list; the detail gives its number of lines (`list of 2 lines before any heading, read as ingredient group 1`), never its text |
+
+The generator's diagnostics (`trailing-text-ambiguous`, `list-kind-ambiguous`, `list-in-steps`,
+`list-without-heading`) are reported for what the run generated: a kept (manual) item, checked
+from its files on disk, does not carry them.
 
 `reviewItems` turns those findings into a reviewer's to-do list, one entry per faithfulness
 error, per item failure, per diagnostic and per shared-method ambiguity:
@@ -146,7 +152,9 @@ Every item in error has at least one blocking entry. Besides its faithfulness er
 (manual) item checked from disk gets one per cause of its error, located by that cause:
 `file-missing` (a document or the review file is gone), `review-unreadable` (the review file
 does not parse or has no `review` object), `check-failed` (the faithfulness check threw on
-the files); an error no such cause names is one `item-error`. A recipe the official toolchain
+the files); an error no such cause names is one `item-error`. A generated recipe in which the
+segmentation finds no ingredient list gets a blocking `no-ingredient-group`; classification
+reads such a post as an article, so it is a safeguard, not an expected item. A recipe the official toolchain
 rejects also gets `toolchain-failed`, located by the parse error, even next to its
 `gram-parse-error`: the two are reported as distinct causes.
 A `shared-method-ambiguous` item is not blocking either: one per list line that a method

@@ -8,13 +8,18 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { httpFetcher } from '../../../src/cli/fetch.js';
 import { readState } from '../../../src/cli/fs.js';
-import { migrate } from '../../../src/cli/migrate.js';
+import { generateItem, migrate } from '../../../src/cli/migrate.js';
 import type { MigrateOptions } from '../../../src/cli/migrate.js';
+import { classifyItems } from '../../../src/corpus/classify.js';
+import type { LinkIndex } from '../../../src/corpus/links.js';
 import { isInError, REVIEW_ITEM_CLARIFY } from '../../../src/corpus/report.js';
 import type { MigrationReport } from '../../../src/corpus/report.js';
 import { DAY_OVERFLOW_REASON } from '../../../src/gram/generate.js';
+import { postMetaOf } from '../../../src/gram/post-meta.js';
 import type { MediaFetcher } from '../../../src/media/acquire.js';
 import { siteConfigFrom } from '../../../src/site/config.js';
+import { parseWxr } from '../../../src/wxr/parse.js';
+import { toPublishable } from '../../../src/wxr/privacy.js';
 import { countEmailLike, countIpv4, countIpv6, countPresent, decodeHtml } from '../../support/leaks.js';
 
 const wxrPath = fileURLToPath(new URL('../../fixtures/wxr/corpus.xml', import.meta.url));
@@ -588,6 +593,65 @@ describe('migrate', () => {
     expect(text).toContain('Écrire à \\[e-mail redacted\\] pour le givre.');
     expect(countEmailLike(text)).toBe(0);
     expect(countEmailLike(decodeHtml(text))).toBe(0);
+  });
+
+  describe('with a list left in the steps of a recipe', () => {
+    const STRAY = 'une pincée de sumac pour la dernière fournée';
+    const LOCATION = 'list of 1 line in the steps of ingredient group 1, method line 2 of 3';
+    const withStrayList = async () => {
+      const original = await readFile(wxrPath, 'utf8');
+      const xml = original.replace(
+        '<p>Étalez la pâte en disques fins et enfournez 7 minutes à 190 °C.</p>',
+        `<p>Étalez la pâte en disques fins.</p>\n<ul><li>${STRAY}</li></ul>\n<p>Enfournez 7 minutes à 190 °C.</p>`,
+      );
+      expect(xml).not.toBe(original);
+      const path = join(root, 'stray-list.xml');
+      await writeFile(path, xml);
+      return options({ wxrPath: path });
+    };
+
+    it('lists it as a non-blocking review item located without its text, in both reports', async () => {
+      await migrate(await withStrayList());
+
+      const json = JSON.parse(await readFile(join(out, 'reports/migration.json'), 'utf8')) as MigrationReport;
+      expect(json.reviewItems.filter((i) => i.wpId === 510 && i.code === 'list-in-steps')).toEqual([
+        { wpId: 510, code: 'list-in-steps', location: LOCATION, clarify: REVIEW_ITEM_CLARIFY['list-in-steps'], blocking: false },
+      ]);
+      expect(json.diagnostics).toContainEqual({ wpId: 510, code: 'list-in-steps', detail: LOCATION });
+      expect(json.totals['diagnostic:list-in-steps']).toBe(1);
+      const markdown = await readFile(join(out, 'reports/migration.md'), 'utf8');
+      expect(markdown).toContain(`| 510 | tuiles-sumac | list-in-steps | no | ${LOCATION} | ${REVIEW_ITEM_CLARIFY['list-in-steps']} |`);
+      expect(markdown).not.toContain(STRAY);
+      expect(JSON.stringify(json)).not.toContain(STRAY);
+    });
+  });
+
+  it('classifies no post without an ingredient group as a recipe, so no recipe fails on it', async () => {
+    const { report } = await migrate(options());
+
+    expect(report.items.some((i) => i.kind === 'recipe')).toBe(true);
+    expect(report.items.some((i) => i.kind === 'article')).toBe(true);
+    expect(report.reviewItems.filter((i) => i.code === 'no-ingredient-group')).toEqual([]);
+    expect(report.diagnostics.map((d) => d.code)).not.toContain('no-ingredient-group');
+  });
+
+  it('fails a recipe draft without an ingredient group, should one ever reach generation', async () => {
+    const config = siteConfigFrom(CONFIG);
+    const doc = toPublishable(parseWxr(await readFile(wxrPath, 'utf8')));
+    const article = classifyItems(doc, config.conventions).items.find((c) => c.kind === 'article');
+    if (article === undefined) throw new Error('corpus.xml holds no article');
+    const noLinks: LinkIndex = {
+      absolute: () => null,
+      resolve: () => {
+        throw new Error('no link expected');
+      },
+    };
+
+    const { check } = generateItem({ ...article, kind: 'recipe' }, postMetaOf(article.item, doc), config.conventions, () => null, noLinks);
+
+    expect(check.failures).toEqual([{ code: 'no-ingredient-group', detail: 'no ingredient list in the post' }]);
+    expect(check.error).toBe('no ingredient list in the post');
+    expect(check.diagnostics).toEqual([]);
   });
 
   /** Options over corpus.xml whose recipe 510 has two lists and one method shared by both. */

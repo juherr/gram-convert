@@ -96,7 +96,16 @@ keeps its remote URL.
   A list left among the steps raises the `list-in-steps` diagnostic, except an ordered list
   that opens after a line outside a list (a method heading) and reads as steps by the same
   test: it is steps already. A listed line that moves to the outro (below) leaves the
-  diagnostic, which is dropped once it has no line left.
+  diagnostic, which is dropped once it has no line left, so no line is both a list left in
+  the steps and editorial text kept in them (`editorial-in-steps`). A list before any heading
+  is read as the ingredient list and raises `list-without-heading`; a post without any group
+  raises `no-ingredient-group`. Each segmentation diagnostic carries its lines, for the
+  generator's notes only, and a `detail` without recipe text (`list of 2 lines in the steps of
+  ingredient group 1, method lines 3-4 of 5`). The generator turns `list-in-steps` and
+  `list-without-heading` into diagnostics of the draft, reported like `list-kind-ambiguous`,
+  and `no-ingredient-group` into a `DraftFailure`, a blocking item error: classification
+  reads a post as a recipe only when the same segmentation finds a group, so a recipe never
+  carries it, and an article or a page is never reported for it.
 - Text after the last step is split off the last group's body into an **outro** when it reads
   as editorial: a note, a variant, a serving suggestion, an aside. Lines are read from the end,
   and each one is:
@@ -248,7 +257,8 @@ checked in that one file.
    the hashes of the files on disk, then write it (`writeCorpus`, `src/cli/fs.ts`), followed by
    `manifest.json`, `url-map.json` and the reports (`src/corpus/report.ts`). The reports list
    `reviewItems`, derived from what they already carry: each faithfulness error, each cause of
-   an item error (`ReportItemInput.failures`, else one `item-error`) and each toolchain
+   an item error (`ReportItemInput.failures`, a draft's `no-ingredient-group` included, else
+   one `item-error`) and each toolchain
    failure (blocking: every item `isInError` holds for has one), each diagnostic, each
    `SHARED_METHOD_AMBIGUOUS` reading and each accepted warning of the item's review (not
    blocking; a kept (manual) item's are read from its review on disk), with its location and

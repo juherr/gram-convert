@@ -278,6 +278,31 @@ describe('generateDraft', () => {
     expect(notes.some((n) => n.startsWith('segmentation: no-ingredient-group'))).toBe(true);
   });
 
+  it('fails a post without ingredients rather than reporting it as a diagnostic', () => {
+    const { diagnostics, failures } = draft(fixture('no-ingredients.html'));
+
+    expect(failures).toEqual([{ code: 'no-ingredient-group', detail: 'no ingredient list in the post' }]);
+    expect(diagnostics).toEqual([]);
+  });
+
+  it('reports a list left in the steps as a diagnostic located without its text, and keeps its note', () => {
+    const { diagnostics, failures, notes } = draft(fixture('list-in-steps.html'), meta({ featuredImage: null }));
+
+    expect(diagnostics).toEqual([
+      { code: 'list-in-steps', detail: 'list of 2 lines in the steps of ingredient group 1, method lines 3-4 of 5' },
+    ]);
+    expect(failures).toEqual([]);
+    expect(notes.some((n) => n.startsWith('segmentation: list-in-steps') && n.includes('15 g de beurre noisette'))).toBe(true);
+  });
+
+  it('reports a list before any heading as a diagnostic located without its text', () => {
+    const { diagnostics } = draft(fixture('list-without-heading.html'), meta({ featuredImage: null }));
+
+    expect(diagnostics).toEqual([
+      { code: 'list-without-heading', detail: 'list of 2 lines before any heading, read as ingredient group 1' },
+    ]);
+  });
+
   it('titles the sections of a two-preparation post and reads the yield of a heading', () => {
     const html = [
       '<strong>Pour la pâte (pour 6 personnes) :</strong>',

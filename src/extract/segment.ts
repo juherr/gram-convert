@@ -20,8 +20,14 @@ export interface IngredientGroup {
 
 export interface SegmentDiagnostic {
   code: 'no-ingredient-group' | 'list-in-steps' | 'list-without-heading';
-  /** Texts of the lines concerned, bullets included. */
+  /** Texts of the lines concerned, bullets included; for the generator's notes only. */
   lines: string[];
+  /**
+   * Where the diagnostic sits, no recipe text: `list of 2 lines in the steps of ingredient group
+   * 1, method lines 3-4 of 5`, `list of 2 lines before any heading, read as ingredient group 1`
+   * or `no ingredient list in the post`.
+   */
+  detail: string;
 }
 
 /** A line after the last step that reads neither as a step nor as editorial text. */
@@ -200,14 +206,17 @@ export function segmentPost(source: Line[], pack: LanguagePack): SegmentedPost {
   let ambiguousList: { group: IngredientGroup; number: number; from: number } | null = null;
   const keptLines = (list: NonNullable<typeof ambiguousList>) => list.group.ingredients.slice(list.from);
 
-  /** Each `list-in-steps` diagnostic with its lines, so the lines moved to the outro leave it. */
-  const strayDiagnostics: { diagnostic: SegmentDiagnostic; lines: Line[] }[] = [];
+  /**
+   * Each `list-in-steps` diagnostic with its lines and its group, numbered, so the lines moved
+   * to the outro leave it before its detail is written.
+   */
+  const strayDiagnostics: { diagnostic: SegmentDiagnostic; lines: Line[]; group: number }[] = [];
 
   const flushStray = () => {
     if (strayList.length > 0) {
-      const diagnostic: SegmentDiagnostic = { code: 'list-in-steps', lines: strayList.map((l) => l.text) };
+      const diagnostic: SegmentDiagnostic = { code: 'list-in-steps', lines: strayList.map((l) => l.text), detail: '' };
       diagnostics.push(diagnostic);
-      strayDiagnostics.push({ diagnostic, lines: strayList });
+      strayDiagnostics.push({ diagnostic, lines: strayList, group: groups.length });
       strayList = [];
     }
     if (ambiguousList !== null) {
@@ -261,7 +270,7 @@ export function segmentPost(source: Line[], pack: LanguagePack): SegmentedPost {
         current = { heading: null, ingredients: [stripBullet(line)], body: [] };
         groups.push(current);
         inIngredientList = true;
-        diagnostics.push({ code: 'list-without-heading', lines: [line.text] });
+        diagnostics.push({ code: 'list-without-heading', lines: [line.text], detail: '' });
         return;
       }
       // An ordered list in the steps that opens after a line outside a list (a method heading)
@@ -284,17 +293,37 @@ export function segmentPost(source: Line[], pack: LanguagePack): SegmentedPost {
   });
   flushStray();
 
-  if (groups.length === 0) diagnostics.push({ code: 'no-ingredient-group', lines: [] });
+  if (groups.length === 0) diagnostics.push({ code: 'no-ingredient-group', lines: [], detail: 'no ingredient list in the post' });
+  const unheaded = diagnostics.find((d) => d.code === 'list-without-heading');
+  if (unheaded) {
+    unheaded.detail = `${listOf(groups[0]?.ingredients.length ?? 0)} before any heading, read as ingredient group 1`;
+  }
   const { outro, ambiguous } = splitOutro(groups, pack);
+  const method = groups.flatMap((g) => g.body).filter((l) => l.text);
   // A line moved to the outro is no longer in the steps: it leaves its `list-in-steps`, and a
   // diagnostic left without lines is dropped.
-  for (const { diagnostic, lines: stray } of strayDiagnostics) {
-    diagnostic.lines = stray.filter((l) => !outro.includes(l)).map((l) => l.text);
-    if (diagnostic.lines.length === 0) diagnostics.splice(diagnostics.indexOf(diagnostic), 1);
+  for (const { diagnostic, lines: stray, group } of strayDiagnostics) {
+    const kept = stray.filter((l) => !outro.includes(l));
+    diagnostic.lines = kept.map((l) => l.text);
+    if (kept.length === 0) diagnostics.splice(diagnostics.indexOf(diagnostic), 1);
+    else diagnostic.detail = `${listOf(kept.length)} in the steps of ingredient group ${group}${methodLines(kept, method)}`;
   }
-  const method = groups.flatMap((g) => g.body).filter((l) => l.text);
   const trailingAmbiguous = ambiguous && { line: ambiguous, detail: `method line ${method.indexOf(ambiguous) + 1} of ${method.length}` };
   return { intro, groups, outro, trailingAmbiguous, listKindAmbiguous, sharedMethod: sharesOneMethod(groups), diagnostics };
+}
+
+const listOf = (n: number) => `list of ${n} line${n === 1 ? '' : 's'}`;
+
+/**
+ * `, method line 3 of 6` or `, method lines 3-4 of 6`: where the lines sit among the method's
+ * lines with text; empty when none of them has text (an image-only list).
+ */
+function methodLines(lines: Line[], method: Line[]): string {
+  const at = lines.map((l) => method.indexOf(l) + 1).filter((n) => n > 0);
+  const first = at[0];
+  const last = at.at(-1);
+  if (first === undefined || last === undefined) return '';
+  return first === last ? `, method line ${first} of ${method.length}` : `, method lines ${first}-${last} of ${method.length}`;
 }
 
 /** Whether the groups read as `SegmentedPost.sharedMethod`; image-only lines are no step. */

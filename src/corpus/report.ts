@@ -1,6 +1,6 @@
 import type { FaithfulnessError, FaithfulnessErrorCode, FaithfulnessReport } from '../check/faithfulness.js';
 import { SHARED_METHOD_AMBIGUOUS } from '../gram/generate.js';
-import type { DraftDiagnostic } from '../gram/generate.js';
+import type { DraftDiagnostic, DraftFailure } from '../gram/generate.js';
 import type { ToolchainResult } from '../gram/toolchain.js';
 import type { AcquiredMedia } from '../media/acquire.js';
 import { localImageRefs } from '../media/resolve.js';
@@ -46,10 +46,11 @@ export type ReportDiagnosticCode =
 export const SHARED_METHOD_AMBIGUOUS_ITEM = 'shared-method-ambiguous';
 
 /**
- * Why an item could not be checked as it stands on disk: a missing document, a review file that
- * cannot be read, or a faithfulness check that threw on the files.
+ * Why an item could not be checked as it stands on disk (a missing document, a review file that
+ * cannot be read, or a faithfulness check that threw on the files), or why its draft is no
+ * recipe (`DraftFailure`).
  */
-export type ItemFailureCode = 'file-missing' | 'review-unreadable' | 'check-failed';
+export type ItemFailureCode = 'file-missing' | 'review-unreadable' | 'check-failed' | DraftFailure['code'];
 
 /** The review item of a recipe the official toolchain rejects; blocking. */
 export const TOOLCHAIN_FAILED_ITEM = 'toolchain-failed';
@@ -105,6 +106,10 @@ export const REVIEW_ITEM_CLARIFY: Readonly<Record<ReviewItemCode, string>> = {
   'link-fragment-dropped': 'Decide whether the link may lose its fragment, or where in the recipe it must point.',
   'trailing-text-ambiguous': 'Decide whether the text after the last step is a step or editorial text.',
   'list-kind-ambiguous': 'Decide whether this list holds ingredients or steps.',
+  'list-in-steps':
+    'Decide whether this list left among the steps holds steps, ingredients or editorial text, and move it there if it is not steps.',
+  'list-without-heading': 'Decide whether this list before any heading is the ingredient list, and give it a heading if it is.',
+  'no-ingredient-group': 'Find the ingredient list of this recipe: none was read, so the post may be an article rather than a recipe.',
   'shared-method-ambiguous': "Decide which group's step uses this ingredient: the method every list shares does not say.",
   'file-missing': 'Restore this file of the item, or regenerate the item.',
   'review-unreadable': 'Fix the review file so that it parses and holds a "review" object, or regenerate the item.',
