@@ -12,6 +12,7 @@ import { slugify } from '@gram-lang/kitchen';
 import type { SegmentedPost } from '../extract/segment.js';
 import { segmentPost } from '../extract/segment.js';
 import type { ImageResolver, LinkResolver } from '../gram/generate.js';
+import { relativeReference } from '../gram/generate.js';
 import { readingOrder } from '../gram/step-text.js';
 import type { Compiled } from '../gram/toolchain.js';
 import { runToolchain } from '../gram/toolchain.js';
@@ -572,8 +573,10 @@ function checkImages(ctx: CheckContext): FaithfulnessReport['images'] {
 }
 
 /**
- * Every http(s) target of a text link survives somewhere, under its URL or under the corpus
- * path the link resolver rewrites it to, or is declared dropped.
+ * Every http(s) or relative target of a text link survives somewhere, under its URL or under
+ * the corpus path the link resolver rewrites it to, or is declared dropped. A relative target
+ * survives under the absolute URL the resolver gives it; one it cannot resolve (or with no
+ * resolver) is never written, and not checked.
  */
 function checkLinks(ctx: CheckContext) {
   const { input, resolveImage, resolveLink, errors } = ctx;
@@ -582,13 +585,16 @@ function checkLinks(ctx: CheckContext) {
   const hrefs = new Set(
     htmlToLines(input.sourceHtml)
       .flatMap((l) => l.links.map((k) => k.href.trim()))
-      .filter((h) => /^https?:\/\//i.test(h)),
+      .filter((h) => /^https?:\/\//i.test(h) || relativeReference(h) !== null),
   );
   for (const href of hrefs) {
-    const file = resolveImage(href);
     const target = resolveLink(href);
+    const relative = relativeReference(href) !== null;
+    if (relative && target === null) continue;
+    const url = !relative ? href : target !== null && /^https?:/i.test(target) ? target : null;
+    const file = url === null ? null : resolveImage(url);
     const found =
-      kept.includes(href) || (file !== null && kept.includes(`](${file})`)) || (target !== null && kept.includes(`](${target})`));
+      (url !== null && kept.includes(url)) || (file !== null && kept.includes(`](${file})`)) || (target !== null && kept.includes(`](${target})`));
     if (!found && !droppedText.has(href)) errors.push({ code: 'link-missing', detail: href });
   }
 }

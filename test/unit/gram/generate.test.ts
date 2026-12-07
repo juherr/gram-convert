@@ -188,6 +188,25 @@ describe('generateDraft', () => {
     expect(codesWith({})).toContain('link-missing');
   });
 
+  it('writes a relative link through the link resolver, in the article and from an ingredient line, and the check finds it', () => {
+    const html = fixture('recipe-simple.html')
+      .replace('https://example.test/veloute-tahini/', '/veloute-tahini/')
+      .replace('- 1 yuzu', '- 1 <a href="../yuzu-confit/">yuzu</a>');
+    const written: Record<string, string> = { '/veloute-tahini/': '../articles/veloute-tahini.md', '../yuzu-confit/': 'https://example.test/yuzu-confit/' };
+    const resolveLink: LinkResolver = (href) => written[href] ?? null;
+    const result = generateDraft(html, meta(), { conventions, resolveImage: noImage, resolveLink });
+    expect(result.article).toContain('[dans ce billet](../articles/veloute-tahini.md)');
+    expect(result.article).toContain('[yuzu](https://example.test/yuzu-confit/)');
+    const input = { sourceHtml: html, gramSource: result.gram, articleMarkdown: result.article, review: result.review };
+    const codes = (articleMarkdown: string, options: { resolveLink?: LinkResolver }) =>
+      checkFaithfulness({ ...input, articleMarkdown }, { pack: fr, resolveImage: noImage, ...options }).errors.map((e) => e.code);
+    expect(codes(result.article, { resolveLink })).not.toContain('link-missing');
+    // A relative link the article loses is flagged; without a resolver, none is ever written or checked.
+    expect(codes(result.article.replace('(https://example.test/yuzu-confit/)', ''), { resolveLink })).toContain('link-missing');
+    expect(codes(result.article.replace('(../articles/veloute-tahini.md)', ''), { resolveLink })).toContain('link-missing');
+    expect(codes(result.article, {})).not.toContain('link-missing');
+  });
+
   it.each([
     ['an @', 'Parsemez de fenugrec, voir @cahier pour la variante.'],
     ['a #', 'Réservez au frais, comme pour la recette #12 du cahier.'],
@@ -339,14 +358,39 @@ describe('markdownLine', () => {
     );
   });
 
-  it('never asks the link resolver about a target that is not http(s)', () => {
+  it('never asks the link resolver about another scheme than http(s), a bare fragment or an empty target', () => {
     const seen: string[] = [];
     const resolveLink: LinkResolver = (href) => {
       seen.push(href);
       return 'x.md';
     };
-    expect(markdownLine(line({ text: 'ici', links: [{ href: 'javascript:void(42)', text: 'ici' }] }), noImage, resolveLink)).toBe('ici');
+    for (const href of ['javascript:void(42)', '#etape-2', ' ']) {
+      expect(markdownLine(line({ text: 'ici', links: [{ href, text: 'ici' }] }), noImage, resolveLink)).toBe('ici');
+    }
     expect(seen).toEqual([]);
+  });
+
+  it('writes a relative link only as the resolver gives it, a corpus path or an absolute URL', () => {
+    const written: Record<string, string> = {
+      '/tarte-sumac/': '../recipes/tarte-sumac.gram',
+      '/inconnue/': 'https://blog.example.test/inconnue/',
+      '/a(b)/': 'https://blog.example.test/a(b)/',
+    };
+    const resolveLink: LinkResolver = (href) => written[href] ?? null;
+    const links = Object.keys(written).map((href, i) => ({ href, text: `lien ${i}` }));
+    expect(markdownLine(line({ text: 'lien 0, lien 1, lien 2', links }), noImage, resolveLink)).toBe(
+      '[lien 0](../recipes/tarte-sumac.gram), [lien 1](https://blog.example.test/inconnue/), lien 2',
+    );
+    // No resolver, no base to resolve against: the link is not written, as before.
+    expect(markdownLine(line({ text: 'lien 0', links: links.slice(0, 1) }))).toBe('lien 0');
+  });
+
+  it('resolves a relative link around an image as an upload once the link resolver makes it absolute', () => {
+    const upload = 'https://example.test/wp-content/uploads/2020/01/a.jpg';
+    const resolveLink: LinkResolver = (href) => (href === '/wp-content/uploads/2020/01/a.jpg' ? upload : null);
+    const resolveImage: ImageResolver = (url) => (url === upload ? 'images/a.jpg' : null);
+    const images = [{ src: upload, alt: 'tarte', href: '/wp-content/uploads/2020/01/a.jpg' }];
+    expect(markdownLine(line({ images }), resolveImage, resolveLink)).toBe('[![tarte](images/a.jpg)](images/a.jpg)');
   });
 
   it('resolves the link around an image as a post link once the image resolver leaves it', () => {

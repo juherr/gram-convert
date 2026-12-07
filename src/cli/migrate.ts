@@ -173,7 +173,7 @@ export async function migrate(options: MigrateOptions): Promise<{ report: Migrat
     const { files, check } = generateItem(c, metaOf(c), conventions, resolveImage, links);
     generated.push({ corpus: c, files });
     checks.set(c.item.id, check);
-    diagnostics.push(...unresolvedLinkDiagnostics(c.item.id, hrefsOf(c.item.contentHtml), links));
+    diagnostics.push(...unresolvedLinkDiagnostics(c.item.id, hrefsOf(c.item.contentHtml), links, c.item.link));
   }
 
   const plan = planCorpus({ generated, media, previous, diskHashes, regenerate: new Set(options.regenerate) });
@@ -230,7 +230,7 @@ function generateItem(
   const paths = itemPaths(conventions.outputLayout, c.kind, c.fileSlug);
   const wpId = c.item.id;
   // Links are only written to the `.md`, which sits next to the recipe's `.gram`.
-  const resolveLink = linkResolverFor(links, paths.md);
+  const resolveLink = linkResolverFor(links, paths.md, c.item.link);
   if (c.kind !== 'recipe') {
     const content = markdownDocument(c.item, meta, conventions, resolveImage, resolveLink);
     return {
@@ -317,7 +317,7 @@ async function recheckFromDisk(
   if (gram !== null) toolchain = runToolchain(gram);
   if (gram !== null && review !== null) {
     try {
-      faithfulness = checkRecipe(c.item, gram, article, review, conventions, resolveImage, linkResolverFor(links, articlePath));
+      faithfulness = checkRecipe(c.item, gram, article, review, conventions, resolveImage, linkResolverFor(links, articlePath, c.item.link));
     } catch (err) {
       errors.push(`the faithfulness check failed on the files on disk: ${message(err)}`);
     }

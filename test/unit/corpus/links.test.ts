@@ -102,10 +102,33 @@ describe('linkIndex.resolve', () => {
     expect(noSite.resolve(`${SITE}/tarte-sumac/`)).toMatchObject({ kind: 'resolved', path: 'recipes/tarte-sumac.gram' });
   });
 
-  it('leaves external links and other schemes alone', () => {
-    for (const href of ['https://ailleurs.example.test/tarte-sumac/', 'mailto:chef@example.test', '/tarte-sumac/', '#etal', 'https://www.ailleurs.example.test/']) {
+  it('leaves external links, other schemes, bare fragments and empty targets alone', () => {
+    for (const href of ['https://ailleurs.example.test/tarte-sumac/', 'mailto:chef@example.test', '#etal', '', '//ailleurs.example.test/tarte-sumac/', 'https://www.ailleurs.example.test/']) {
       expect(index.resolve(href)).toEqual({ kind: 'external' });
     }
+  });
+
+  it('resolves a root-relative link against the site, like an absolute one', () => {
+    expect(index.resolve('/tarte-sumac/')).toEqual({ kind: 'resolved', path: 'recipes/tarte-sumac.gram', fragment: '' });
+    expect(index.resolve('/marche-hiver/#etal')).toEqual({ kind: 'resolved', path: 'articles/marche-hiver.md', fragment: '#etal' });
+    expect(index.resolve('//blog.example.test/a-propos/')).toMatchObject({ kind: 'resolved', path: 'pages/a-propos.md' });
+    expect(index.resolve('/tahini-prive/')).toEqual({ kind: 'unresolved', reason: 'excluded' });
+    expect(index.resolve('/inconnue/')).toEqual({ kind: 'unresolved', reason: 'unknown' });
+    expect(index.resolve('/wp-content/uploads/2021/03/tarte.jpg')).toEqual({ kind: 'media' });
+  });
+
+  it('resolves a document-relative link against the linking post, the site when it has no URL', () => {
+    const post = `${SITE}/2021/03/galette-sans-slash/`;
+    expect(index.resolve('../../../tarte-sumac/', post)).toMatchObject({ kind: 'resolved', path: 'recipes/tarte-sumac.gram' });
+    expect(index.resolve('photo/', `${SITE}/tarte-sumac/`)).toEqual({ kind: 'unresolved', reason: 'unknown' });
+    expect(index.resolve('tarte-sumac/', `${SITE}/tarte-sumac/`)).toEqual({ kind: 'unresolved', reason: 'unknown' });
+    expect(index.resolve('tarte-sumac/')).toMatchObject({ kind: 'resolved', path: 'recipes/tarte-sumac.gram' });
+    expect(index.resolve('tarte-sumac/', 'pas une url')).toMatchObject({ kind: 'resolved', path: 'recipes/tarte-sumac.gram' });
+  });
+
+  it('reports a relative link as unknown when the export gives no URL to resolve it against', () => {
+    const noSite = linkIndex({ ...INPUT, baseSiteUrl: '', channelLink: '' });
+    expect(noSite.resolve('/tarte-sumac/')).toEqual({ kind: 'unresolved', reason: 'unknown' });
   });
 
   it('never resolves through a www. host the source data does not name, but reports it', () => {
@@ -176,6 +199,20 @@ describe('linkResolverFor', () => {
       expect(resolve(href)).toBeNull();
     }
   });
+
+  it('writes a relative link to a corpus item as its path, and any other relative link as its absolute URL', () => {
+    const resolve = linkResolverFor(index, 'articles/marche-hiver.md', `${SITE}/marche-hiver/`);
+    expect(resolve('/tarte-sumac/')).toBe('../recipes/tarte-sumac.gram');
+    expect(resolve('../a-propos/#equipe')).toBe('../pages/a-propos.md#equipe');
+    expect(resolve('/inconnue/')).toBe(`${SITE}/inconnue/`);
+    expect(resolve('/tahini-prive/')).toBe(`${SITE}/tahini-prive/`);
+    expect(resolve('etal/')).toBe(`${SITE}/marche-hiver/etal/`);
+    expect(resolve('/wp-content/uploads/2021/03/tarte.jpg')).toBe(`${SITE}/wp-content/uploads/2021/03/tarte.jpg`);
+    expect(resolve('//ailleurs.example.test/x')).toBe('https://ailleurs.example.test/x');
+    // Parentheses would end a Markdown link target: written percent-encoded, the same URL.
+    expect(resolve('/notes(1)/')).toBe(`${SITE}/notes%281%29/`);
+    for (const href of ['#etal', '', 'mailto:chef@example.test', 'javascript:void(0)']) expect(resolve(href)).toBeNull();
+  });
 });
 
 describe('unresolvedLinkDiagnostics', () => {
@@ -191,6 +228,14 @@ describe('unresolvedLinkDiagnostics', () => {
     expect(unresolvedLinkDiagnostics(11, hrefs, index)).toEqual([
       { wpId: 11, code: 'unresolved-internal-link', detail: `unknown ${SITE}/inconnue/` },
       { wpId: 11, code: 'unresolved-internal-link', detail: `excluded ${SITE}/tahini-prive/` },
+    ]);
+  });
+
+  it('reports a relative link as the post shows it, resolved against the linking post', () => {
+    const hrefs = ['/inconnue/', '/tarte-sumac/', 'photo/', '#etal', '/wp-content/uploads/2021/03/tarte.jpg'];
+    expect(unresolvedLinkDiagnostics(12, hrefs, index, `${SITE}/tarte-sumac/`)).toEqual([
+      { wpId: 12, code: 'unresolved-internal-link', detail: 'unknown /inconnue/' },
+      { wpId: 12, code: 'unresolved-internal-link', detail: 'unknown photo/' },
     ]);
   });
 });

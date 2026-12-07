@@ -561,6 +561,39 @@ describe('migrate', () => {
       expect(await readFile(pagePath, 'utf8')).toBe(editedPage);
     });
 
+    it('resolves relative links like absolute ones, writing those left unresolved as absolute URLs', async () => {
+      const wxr = await linkedExport('relative.xml', [
+        [
+          ARTICLE_PARAGRAPH,
+          '<p>Voir <a href="/tuiles-sumac/">les tuiles</a>, <a href="../atelier-yuzu/#etageres">les bocaux</a>, ' +
+            '<a href="/tahini-fume-notes/">des notes</a>, <a href="/inconnue/">une page perdue</a> et ' +
+            '<a href="/wp-content/uploads/2024/01/etal-panais-givre.jpg">la photo</a>.</p>',
+        ],
+        [
+          RECIPE_PARAGRAPH,
+          '<p>Des tuiles cassantes, teintées au sumac, inventées un <a href="/marche-panais-givre/">mardi</a> de <a href="grele/">grêle</a>.</p>',
+        ],
+      ]);
+
+      const { report } = await migrate(options({ wxrPath: wxr }));
+
+      const article = await readFile(join(out, 'articles/marche-panais-givre.md'), 'utf8');
+      expect(article).toContain(
+        'Voir [les tuiles](../recipes/tuiles-sumac.gram), [les bocaux](../pages/atelier-yuzu.md#etageres), ' +
+          '[des notes](https://example.test/tahini-fume-notes/), [une page perdue](https://example.test/inconnue/) et ' +
+          '[la photo](https://example.test/wp-content/uploads/2024/01/etal-panais-givre.jpg).',
+      );
+      const recipeArticle = await readFile(join(out, 'recipes/tuiles-sumac.md'), 'utf8');
+      expect(recipeArticle).toContain('[mardi](../articles/marche-panais-givre.md) de [grêle](https://example.test/tuiles-sumac/grele/)');
+      expect(report.diagnostics).toEqual([
+        { wpId: 510, code: 'unresolved-internal-link', detail: 'unknown grele/' },
+        { wpId: 511, code: 'unresolved-internal-link', detail: 'excluded /tahini-fume-notes/' },
+        { wpId: 511, code: 'unresolved-internal-link', detail: 'unknown /inconnue/' },
+      ]);
+      const recipe = report.items.find((i) => i.wpId === 510)!;
+      expect(recipe.faithfulness!.errors.filter((e) => e.code === 'link-missing')).toEqual([]);
+    });
+
     it('migrates an export with an empty base site URL, taking the uploads of the channel link', async () => {
       const wxr = await linkedExport('no-base.xml', [
         ...LINKS,

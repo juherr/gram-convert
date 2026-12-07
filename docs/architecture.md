@@ -112,8 +112,9 @@ error, under one of 21 codes, checked in this order:
 - **yield**: a heading stating a yield leaves `portions` or `makes` in the frontmatter
   (`yield-missing`);
 - **images and links**: every image is in the article, under its URL or its resolved file
-  (`image-missing`), and every http(s) link target survives, under its URL or the corpus path
-  the link resolver rewrote it to, or is declared dropped (`link-missing`).
+  (`image-missing`), and every http(s) or relative link target survives, under its URL (the
+  absolute one for a relative link) or the corpus path the link resolver rewrote it to, or is
+  declared dropped (`link-missing`).
 
 The report also lists where each source line was found, the images, and how many times each
 rewrite applied.
@@ -156,7 +157,9 @@ checked in that one file.
    uploads (below the site URL, or the channel link when the site URL is invalid) and other
    sites are left alone. Blog hosts are those the export names (channel link,
    site URL, items' own links), compared without scheme; `www.<host>` resolves only when the
-   export names it, and is reported otherwise.
+   export names it, and is reported otherwise. A relative link is read against the linking
+   post's own link (else the channel link) and resolved the same way; one with no corpus target
+   is written as its absolute URL.
 4. Run the official toolchain and the faithfulness check on each recipe.
 5. Plan the corpus (`planCorpus`, `src/corpus/plan.ts`, pure) against the previous manifest and
    the hashes of the files on disk, then write it (`writeCorpus`, `src/cli/fs.ts`), followed by

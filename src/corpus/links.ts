@@ -9,11 +9,14 @@
  * URL and every item's own `<link>`. A `www.` alias resolves only when one of those names it;
  * otherwise a link to `www.<blog host>` is still reported, never resolved. The scheme is
  * ignored, the host compared case-insensitively, the path on its decoded form (NFC) with or
- * without a trailing slash; no case folding is applied to the path.
+ * without a trailing slash; no case folding is applied to the path. A relative link (`/x/`,
+ * `../x/`, `x/`) is read against the linking post's own link, or the channel link, then resolved
+ * like an absolute one.
  */
 import { posix } from 'node:path';
 
 import type { LinkResolver } from '../gram/generate.js';
+import { relativeReference } from '../gram/generate.js';
 import { uploadsPrefix } from '../media/plan.js';
 import type { ReportDiagnostic } from './report.js';
 
@@ -43,17 +46,30 @@ export interface LinkIndexInput {
 export type UnresolvedReason = 'excluded' | 'unknown';
 
 export type LinkResolution =
-  /** Not an http(s) URL of the blog: left as it is, never reported. */
+  /**
+   * Not a link to the blog (another site, another scheme, a bare fragment): left as it is,
+   * never reported.
+   */
   | { kind: 'external' }
   /** An upload of the blog: left to the media pipeline, never reported. */
   | { kind: 'media' }
   /** A corpus item: `path` is corpus-root-relative, `fragment` empty or starting with `#`. */
   | { kind: 'resolved'; path: string; fragment: string }
-  /** A URL of the blog with no corpus item: kept unchanged and reported. */
+  /**
+   * A URL of the blog with no corpus item: kept and reported (a relative link as its absolute
+   * URL, or as unknown when the export gives no URL to resolve it against).
+   */
   | { kind: 'unresolved'; reason: UnresolvedReason };
 
 export interface LinkIndex {
-  resolve(href: string): LinkResolution;
+  /**
+   * `href` as an absolute URL: an http(s) URL as written, a relative reference (`/x/`, `../x/`,
+   * `x/`, `//host/x`) resolved against `documentUrl` (the linking post's own link) or, when that
+   * is not a URL, the site's; null for anything else, or with no URL to resolve against.
+   */
+  absolute(href: string, documentUrl?: string): string | null;
+  /** What `href`, a link of the post whose own link is `documentUrl`, points to. */
+  resolve(href: string, documentUrl?: string): LinkResolution;
 }
 
 export const UNRESOLVED_INTERNAL_LINK = 'unresolved-internal-link';
@@ -112,10 +128,27 @@ export function linkIndex(input: LinkIndexInput): LinkIndex {
     if (key !== null) excluded.add(key);
   }
 
+  // A relative link is read against the linking post's own URL, or the site's when it has none.
+  const siteUrl = parse(input.channelLink) ?? site;
+  const absolute = (href: string, documentUrl?: string): string | null => {
+    const relative = relativeReference(href);
+    if (relative === null) return parse(href) === null ? null : href.trim();
+    const base = (documentUrl === undefined ? null : parse(documentUrl)) ?? siteUrl;
+    if (base === null) return null;
+    try {
+      // The scheme comes from the base: always http(s).
+      return new URL(relative, base).href;
+    } catch {
+      return null;
+    }
+  };
+
   return {
-    resolve(href) {
-      const url = parse(href);
-      if (url === null) return { kind: 'external' };
+    absolute,
+    resolve(href, documentUrl) {
+      const target = absolute(href, documentUrl);
+      if (target === null) return relativeReference(href) === null ? { kind: 'external' } : { kind: 'unresolved', reason: 'unknown' };
+      const url = parse(target)!;
       // `www.<blog host>` when the source data never names it: surely the blog, but not a host
       // a target may be resolved on.
       const unnamedAlias = !hosts.has(url.host) && url.host.startsWith('www.') && hosts.has(url.host.slice(4));
@@ -139,12 +172,19 @@ export function linkIndex(input: LinkIndexInput): LinkIndex {
  *
  * The fragment is kept toward a Markdown document, whose renderer may give its headings the same
  * anchors, and dropped toward a Gram recipe, which has no anchors to point at.
+ *
+ * Any other relative link is written as its absolute URL, parentheses percent-encoded so the
+ * Markdown link target holds it: left relative, it would point inside the corpus.
+ * `documentUrl` is the linking post's own link, which relative links are read against.
  */
-export function linkResolverFor(index: LinkIndex, document: string): LinkResolver {
+export function linkResolverFor(index: LinkIndex, document: string, documentUrl?: string): LinkResolver {
   const dir = posix.dirname(document);
   return (href) => {
-    const resolution = index.resolve(href);
-    if (resolution.kind !== 'resolved') return null;
+    const resolution = index.resolve(href, documentUrl);
+    if (resolution.kind !== 'resolved') {
+      if (relativeReference(href) === null) return null;
+      return index.absolute(href, documentUrl)?.replace(/\(/g, '%28').replace(/\)/g, '%29') ?? null;
+    }
     const relative = posix
       .relative(dir, resolution.path)
       .split('/')
@@ -159,14 +199,19 @@ export function linkResolverFor(index: LinkIndex, document: string): LinkResolve
  * order of `hrefs`: `detail` is the reason, a space, then the href as the published post shows it
  * (never the title or slug of an excluded item).
  */
-export function unresolvedLinkDiagnostics(wpId: number, hrefs: readonly string[], index: LinkIndex): ReportDiagnostic[] {
+export function unresolvedLinkDiagnostics(
+  wpId: number,
+  hrefs: readonly string[],
+  index: LinkIndex,
+  documentUrl?: string,
+): ReportDiagnostic[] {
   const seen = new Set<string>();
   const diagnostics: ReportDiagnostic[] = [];
   for (const raw of hrefs) {
     const href = raw.trim();
     if (seen.has(href)) continue;
     seen.add(href);
-    const resolution = index.resolve(href);
+    const resolution = index.resolve(href, documentUrl);
     if (resolution.kind === 'unresolved') {
       diagnostics.push({ wpId, code: UNRESOLVED_INTERNAL_LINK, detail: `${resolution.reason} ${href}` });
     }

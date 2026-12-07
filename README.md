@@ -106,10 +106,17 @@ names (its channel link, its site URL and the items' own links). A fragment is k
 `.md` and dropped toward a `.gram`. A query string is compared too: a link with one resolves
 only when it is a corpus item's own link, as on a site with plain permalinks (`/?p=<id>`). A
 link to the blog that matches no corpus item (a draft, an excluded item, an unknown path, any
-other query string) is left as it is and reported; uploads are left
-to the media pipeline, and links to other sites are untouched. Uploads are those below the
-export's site URL, or below its channel link when the site URL is empty or invalid; with
-neither, a link to an upload is reported as `unknown`.
+other query string) is left as it is and reported; uploads are left to the media pipeline, and
+links to other sites are untouched. Uploads are those below the export's site URL, or below its
+channel link when the site URL is empty or invalid; with neither, a link to an upload is
+reported as `unknown`.
+
+A relative link (`/x/`, `../x/`, `x/`, `//host/x/`) is read against the linking post's own
+link (the channel link when the post has none), then treated as the absolute URL it stands for:
+rewritten to a corpus path when it matches an item; otherwise written as that absolute URL,
+since a relative link would point inside the corpus, and reported when it is on the blog. The
+report shows it as the post wrote it. A link to an anchor of the same post (`#x`) is not
+written, as before.
 
 ### Migration report
 
