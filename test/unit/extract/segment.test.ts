@@ -427,6 +427,9 @@ describe('segmentPost on text after the last step', () => {
     ['an imperative', 'NB : piquez le flan, la lame doit ressortir sèche.'],
     ['an imperative after a variant lead', 'Pour une version plus douce, remplacez le sumac par du cumin.'],
     ['an infinitive after the colon', 'Astuce : laisser reposer la pâte une nuit.'],
+    ['an infinitive after a negation', 'Attention : ne pas ouvrir le four pendant la cuisson.'],
+    ['an infinitive after an adverb', 'Astuce : bien mélanger la pâte.'],
+    ['an infinitive after another adverb', 'Astuce : toujours préchauffer le four.'],
   ])('keeps a line opening with an editorial lead that carries %s, and reports it', (_, tip) => {
     const post = recipe(line('Mixez les panais.'), line(tip));
 

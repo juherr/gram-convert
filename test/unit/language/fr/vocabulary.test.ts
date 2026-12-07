@@ -39,6 +39,7 @@ describe('pattern fields', () => {
     ['servingsInHeading', 'pour environ 6', 'pour la sauce'],
     ['durationMention', '20 minutes', '20 g'],
     ['instruction', 'Au moment de servir, décorez de yuzu', 'Vous pouvez ajouter du miel'],
+    ['instructionModifier', 'ne jamais ouvrir', 'nettoyer'],
     ['firstPerson', "J'ajoute parfois du yuzu", 'Ajoutez du yuzu'],
     ['editorialLead', 'Pour une version plus douce, remplacez le sumac', 'Pour la pâte au sumac :'],
   ];

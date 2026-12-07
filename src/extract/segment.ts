@@ -232,13 +232,16 @@ const isNotesHeading = (l: Line, pack: LanguagePack) =>
 /** A number: a temperature, a duration or a quantity, facts of the recipe. */
 const statesFact = (l: Line, pack: LanguagePack) => /\d/.test(l.text) || new RegExp(pack.vocabulary.fractionCharacter).test(l.text);
 
-/** The text after the first editorial lead of the line, its separating punctuation dropped. */
+/**
+ * The text after the first editorial lead of the line, its separating punctuation and the
+ * adverbs or negation opening it ("ne pas", "bien") dropped, so an infinitive after them leads.
+ */
 const afterLead = (l: Line, pack: LanguagePack): Line => {
   const m = EDITORIAL_LEADS(pack)
     .map((lead) => lead.exec(l.text))
     .find((found) => found !== null);
   const rest = m ? l.text.slice(m.index + m[0].length) : l.text;
-  return { ...l, text: rest.replace(/^[\s:,;.)]+/, '') };
+  return { ...l, text: rest.replace(/^[\s:,;.)]+/, '').replace(pack.vocabulary.instructionModifier, '') };
 };
 
 /** An instruction (the infinitive lead tested after the lead itself) or a duration. */

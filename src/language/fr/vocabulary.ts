@@ -93,6 +93,11 @@ export const vocabulary: LanguageVocabulary = {
    */
   instruction:
     /^\s*(?:[àa]\s+)?(?!(?:votre|notre|entre|contre|autre|quatre|hier|cher|fier|hiver|premier|dernier)(?![\p{L}]))\p{L}+(?:er|ir|re)(?![\p{L}])|(?<![\p{L}])(?<!vous\s+(?:\p{L}+['’]?\s*){0,2})(?!(?:assez|chez|nez|rez)(?![\p{L}]))(?:\p{L}{2,}ez|(?:re)?faites)(?![\p{L}])/iu,
+  /**
+   * "ne pas ouvrir", "ne jamais", "bien mélanger", "toujours préchauffer": a negation or an
+   * adverb in front of an infinitive, as a tip writes it after its lead.
+   */
+  instructionModifier: /^\s*(?:(?:ne\s+(?:pas|jamais)|bien|toujours|surtout|doucement|délicatement)\s+)+/iu,
   /** "je", "j'ai", "mon four", "m'a"; "nous" and "vous" also address the reader in steps. */
   firstPerson: /(?<![\p{L}])(?:(?:je|moi|mon|ma|mes|me)(?![\p{L}])|[jm]['’](?=\p{L}))/iu,
   /** "Pour une version plus douce, …", "Variante :", "Suggestion de service :", "Notes". */
