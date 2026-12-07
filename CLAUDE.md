@@ -51,7 +51,8 @@ and parameterised on the way in, and the corpus and CLI of M3 are in place:
   permalink, user-agent, excluded slugs, output layout) and `config` (the JSON config file);
 - `src/extract/`: `segment` (post lines to intro and ingredient groups) and `inventory`;
 - `src/gram/`: `toolchain` (wrapper over the official parse, compile and format), `step-text`,
-  `annotate` (durations, temperatures, ingredient mentions), `generate` (the deterministic
+  `annotate` (durations, temperatures, ingredient mentions), `contradiction` (the shared
+  quantity-contradiction rule of generator and check), `generate` (the deterministic
   draft: Gram source, article, review), `post-meta` (`PostMeta` from a publishable item) and
   `frontmatter`;
 - `src/check/`: `faithfulness` (the 22-code check of a draft against its source) and `compiled`
