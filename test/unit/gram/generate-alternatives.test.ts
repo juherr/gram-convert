@@ -173,6 +173,77 @@ describe('generateDraft for a list line offering two alternatives', () => {
   });
 });
 
+describe('generateDraft for a later mention of the other alternative stating its own quantity', () => {
+  // A reference carries no quantity, so the check cannot compare it with the text: a mention
+  // whose text contradicts the list quantity (`contradictingQuantity`) never becomes one, and
+  // stays text as a repeated mention of a single-name ingredient does.
+  it.each([
+    {
+      label: 'a larger amount of the second alternative in a later step',
+      steps: ['Faites fondre le beurre.', 'Ajoutez le sucre puis 300 g de margarine.'],
+      body: ['Faites fondre le @beurre ou margarine:beurre{200 g}.', 'Ajoutez le @sucre{100 g} puis 300 g de margarine.'],
+    },
+    {
+      label: 'a larger amount of the first alternative in a later step',
+      steps: ['Faites fondre la margarine.', 'Ajoutez le sucre puis 300 g de beurre.'],
+      body: ['Faites fondre la @beurre ou margarine:margarine{200 g}.', 'Ajoutez le @sucre{100 g} puis 300 g de beurre.'],
+    },
+    {
+      label: 'a larger amount in the step of the definition',
+      steps: ['Faites fondre le beurre puis 300 g de margarine.', 'Ajoutez le sucre.'],
+      body: ['Faites fondre le @beurre ou margarine:beurre{200 g} puis 300 g de margarine.', 'Ajoutez le @sucre{100 g}.'],
+    },
+    {
+      label: 'another unit',
+      steps: ['Faites fondre le beurre.', 'Ajoutez le sucre puis 2 cuillères à soupe de margarine.'],
+      body: ['Faites fondre le @beurre ou margarine:beurre{200 g}.', 'Ajoutez le @sucre{100 g} puis 2 cuillères à soupe de margarine.'],
+    },
+  ])('leaves as text a mention whose quantity contradicts the list line: $label', ({ steps: lines, body }) => {
+    const html = ingredients() + steps(...lines);
+    const draft = draftOf(html);
+
+    expect(bodyOf(draft)).toBe(body.join('\n\n'));
+    const compiled = compiledOf(draft);
+    expect(usagesOf(compiled).filter((u) => u.reference)).toEqual([]);
+    expect(shopping(compiled)).toEqual({ [ALT]: '200 g', sucre: '100 g' });
+    expect(check(html, draft).errors).toEqual([]);
+  });
+
+  it('refers to the next mention of that alternative whose text contradicts nothing', () => {
+    const html = ingredients() + steps('Faites fondre le beurre.', 'Ajoutez 300 g de margarine.', 'Lissez avec la margarine puis ajoutez le sucre.');
+    const draft = draftOf(html);
+
+    expect(bodyOf(draft)).toBe(
+      [
+        'Faites fondre le @beurre ou margarine:beurre{200 g}.',
+        'Ajoutez 300 g de margarine.',
+        'Lissez avec la @&beurre ou margarine:margarine{} puis ajoutez le @sucre{100 g}.',
+      ].join('\n\n'),
+    );
+    const compiled = compiledOf(draft);
+    expect(shopping(compiled)).toEqual({ [ALT]: '200 g', sucre: '100 g' });
+    expect(check(html, draft).errors).toEqual([]);
+  });
+
+  it('refers to a mention stating part of the list quantity', () => {
+    const html = ingredients() + steps('Faites fondre le beurre.', 'Ajoutez le sucre puis 100 g de margarine.');
+    const draft = draftOf(html);
+
+    // Part of the quantity is no contradiction: half the fat now, the rest later.
+    expect(bodyOf(draft)).toBe(
+      ['Faites fondre le @beurre ou margarine:beurre{200 g}.', 'Ajoutez le @sucre{100 g} puis 100 g de @&beurre ou margarine:margarine{}.'].join('\n\n'),
+    );
+    const compiled = compiledOf(draft);
+    expect(usagesOf(compiled)).toEqual([
+      { id: ALT, qty: 200, unit: 'g', reference: false },
+      { id: 'sucre', qty: 100, unit: 'g', reference: false },
+      { id: ALT, qty: null, unit: null, reference: true },
+    ]);
+    expect(shopping(compiled)).toEqual({ [ALT]: '200 g', sucre: '100 g' });
+    expect(check(html, draft).errors).toEqual([]);
+  });
+});
+
 describe('generateDraft for alternatives in a method every list shares', () => {
   const dough = (items = ['200 g de farine', '100 g de beurre ou margarine']) => list('Pour la pâte :', items);
   const topping = (items = ['50 g de farine', '30 g de sucre']) => list('Pour le crumble :', items);

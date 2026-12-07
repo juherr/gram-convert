@@ -722,7 +722,9 @@ function headingLike(text: string): boolean {
  * `defined.matched`, the first later mention of each other alternative becomes an unquantified
  * reference (`@&`): the step uses the same ingredient, and its quantity is counted once. A
  * phrase another list line (`others`) names is never one, nor is a repeat of the alternative
- * already defined, which stays text as any repeated mention does.
+ * already defined, which stays text as any repeated mention does. Nor is a mention whose text
+ * contradicts the list quantity (`contradictingQuantity`): a reference carries no quantity the
+ * check could compare, so such a mention stays text, as a repeated mention does.
  */
 function referToOtherAlternatives(
   lines: string[],
@@ -741,6 +743,7 @@ function referToOtherAlternatives(
   const own = new Set(all.filter((forms) => forms.some((f) => f.toLowerCase() === matched)).flatMap((forms) => forms.map((f) => f.toLowerCase())));
   const phrases = all.map((forms) => forms.filter((f) => !own.has(f.toLowerCase())));
   const reference = { ...spec, amount: null, unit: null, note: null, reference: true };
+  const amount = listAmount(spec.amount, pack);
   // Past the definition's markup on its line.
   const from = defined.at + ingredientMarkup(spec, name, defined.matched).length;
   let next = lines;
@@ -757,6 +760,7 @@ function referToOtherAlternatives(
         for (const m of text.matchAll(re)) {
           const at = m.index ?? 0;
           if (i === defined.line && at < from) continue;
+          if (contradictingQuantity(text.slice(0, at), amount, spec.unit, pack) !== null) continue;
           if (outsideMarkup(text, at, m[0].length) && writableName(m[0])) return { i, at, written: (next[i] ?? '').slice(at, at + m[0].length) };
         }
       }

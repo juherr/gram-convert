@@ -142,7 +142,8 @@ keeps its remote URL.
   step may name it by either alternative: the first mention of any of them in reading order
   takes the quantity (`@beurre ou margarine:margarine{200 g}`), and the first later mention of
   each other alternative becomes an unquantified reference (`@&…:beurre{}`), so the quantity is
-  counted once; a phrase both alternatives share stays text, as any repeated mention does. An
+  counted once; a phrase both alternatives share stays text, as any repeated mention does, and
+  so does a mention whose text contradicts the list quantity (`300 g de beurre`). An
   alternative written elided (`pâte feuilletée ou brisée`) is also read completed (`pâte
   brisée`), longest first. An alternative's phrase that another list line names too (`beurre` beside
   `beurre demi-sel`) anchors neither line, and a shorter phrase of a name is no anchor when an
