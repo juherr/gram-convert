@@ -80,6 +80,7 @@ export interface LinkIndex {
 
 export const UNRESOLVED_INTERNAL_LINK = 'unresolved-internal-link';
 export const AMBIGUOUS_INTERNAL_LINK = 'ambiguous-internal-link';
+export const LINK_FRAGMENT_DROPPED = 'link-fragment-dropped';
 
 const parse = (raw: string): URL | null => {
   try {
@@ -182,7 +183,8 @@ export function linkIndex(input: LinkIndexInput): LinkIndex {
  * document's directory, each segment percent-encoded so a Markdown link target holds it.
  *
  * The fragment is kept toward a Markdown document, whose renderer may give its headings the same
- * anchors, and dropped toward a Gram recipe, which has no anchors to point at.
+ * anchors, and dropped toward a Gram recipe, which has no anchors to point at (reported by
+ * `linkDiagnostics`, never here: generation and every check call this resolver).
  *
  * Any other relative link is written as its absolute URL, parentheses percent-encoded so the
  * Markdown link target holds it: left relative, it would point inside the corpus.
@@ -201,9 +203,12 @@ export function linkResolverFor(index: LinkIndex, document: string, documentUrl?
       .split('/')
       .map((segment) => (segment === '..' ? segment : encodeSegment(segment)))
       .join('/');
-    return resolution.path.endsWith('.md') ? `${relative}${encodeFragment(resolution.fragment)}` : relative;
+    return keepsFragment(resolution.path) ? `${relative}${encodeFragment(resolution.fragment)}` : relative;
   };
 }
+
+/** Whether a link to the corpus document `path` keeps its fragment: only toward Markdown. */
+const keepsFragment = (path: string): boolean => path.endsWith('.md');
 
 const percent = (c: string): string => `%${c.charCodeAt(0).toString(16).toUpperCase()}`;
 /** A path segment percent-encoded, `!'()*` included, which `encodeURIComponent` leaves as is. */
@@ -221,8 +226,9 @@ const encodeFragment = (fragment: string): string =>
 /**
  * The link diagnostics of an item, one per distinct href in the order of `hrefs`, each href as
  * the published post shows it (never the title or slug of an excluded item):
- * `unresolved-internal-link`, whose `detail` is the reason, a space, then the href; and
- * `ambiguous-internal-link`, whose `detail` is the href.
+ * `unresolved-internal-link`, whose `detail` is the reason, a space, then the href;
+ * `ambiguous-internal-link` and `link-fragment-dropped` (a resolved link whose fragment the
+ * corpus link loses, toward a Gram recipe), whose `detail` is the href.
  */
 export function linkDiagnostics(
   wpId: number,
@@ -241,6 +247,8 @@ export function linkDiagnostics(
       diagnostics.push({ wpId, code: UNRESOLVED_INTERNAL_LINK, detail: `${resolution.reason} ${href}` });
     } else if (resolution.kind === 'ambiguous') {
       diagnostics.push({ wpId, code: AMBIGUOUS_INTERNAL_LINK, detail: href });
+    } else if (resolution.kind === 'resolved' && resolution.fragment !== '' && !keepsFragment(resolution.path)) {
+      diagnostics.push({ wpId, code: LINK_FRAGMENT_DROPPED, detail: href });
     }
   }
   return diagnostics;

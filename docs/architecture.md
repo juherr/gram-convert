@@ -151,7 +151,7 @@ checked in that one file.
    every corpus item's URL and main document (the entries `url-map.json` is written from) and
    from the links of the posts and pages left out. A link to a corpus item becomes that
    document's path relative to the linking `.md` (fragment kept toward a `.md`, dropped toward a
-   `.gram`; the query string is part of the compared URL, so a plain permalink `?p=<id>`
+   `.gram` and reported as `link-fragment-dropped`; the query string is part of the compared URL, so a plain permalink `?p=<id>`
    resolves); a link to the blog with no corpus target, including any other query string, is
    kept and reported as `unresolved-internal-link` with the reason `excluded` or `unknown`; a
    link matching several corpus items (own links differing only by a trailing slash, the scheme

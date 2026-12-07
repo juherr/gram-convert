@@ -320,6 +320,23 @@ describe('linkDiagnostics', () => {
       { wpId: 12, code: 'unresolved-internal-link', detail: 'unknown photo/' },
     ]);
   });
+
+  it('reports each distinct link whose fragment is dropped toward a recipe once, as written', () => {
+    const hrefs = [
+      `${SITE}/tarte-sumac/#etape-2`,
+      ` ${SITE}/tarte-sumac/#etape-2 `,
+      '/tarte-sumac/#etape-2',
+      `${SITE}/tarte-sumac/#`,
+      `${SITE}/tarte-sumac/`,
+      `${SITE}/marche-hiver/#etal`,
+    ];
+    expect(linkDiagnostics(15, hrefs, index, `${SITE}/marche-hiver/`)).toEqual([
+      { wpId: 15, code: 'link-fragment-dropped', detail: `${SITE}/tarte-sumac/#etape-2` },
+      { wpId: 15, code: 'link-fragment-dropped', detail: '/tarte-sumac/#etape-2' },
+    ]);
+    const resolve = linkResolverFor(index, 'articles/marche-hiver.md', `${SITE}/marche-hiver/`);
+    expect(resolve(`${SITE}/tarte-sumac/#etape-2`)).toBe('../recipes/tarte-sumac.gram');
+  });
 });
 
 describe('hostile link targets', () => {

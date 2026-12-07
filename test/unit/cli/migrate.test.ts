@@ -635,6 +635,25 @@ describe('migrate', () => {
       expect(recipe.faithfulness!.errors.filter((e) => e.code === 'link-missing')).toEqual([]);
     });
 
+    it('reports a fragment dropped toward a recipe once per link, inventing no anchor', async () => {
+      const wxr = await linkedExport('fragment.xml', [
+        [
+          PAGE_PARAGRAPH,
+          '<p>Trois étagères de <a href="https://example.test/chutney-yuzu-fenugrec-2#etapes">bocaux</a>, un yuzu par semaine, ' +
+            'aucun <a href="https://example.test/chutney-yuzu-fenugrec-2#etapes">calendrier</a>.</p>',
+        ],
+      ]);
+
+      const { report } = await migrate(options({ wxrPath: wxr }));
+
+      const page = await readFile(join(out, 'pages/atelier-yuzu.md'), 'utf8');
+      expect(page).toContain('[bocaux](../recipes/chutney-yuzu-fenugrec-518.gram), un yuzu par semaine, aucun [calendrier](../recipes/chutney-yuzu-fenugrec-518.gram)');
+      expect(report.diagnostics.filter((d) => d.code === 'link-fragment-dropped')).toEqual([
+        { wpId: 512, code: 'link-fragment-dropped', detail: 'https://example.test/chutney-yuzu-fenugrec-2#etapes' },
+      ]);
+      expect(report.totals['diagnostic:link-fragment-dropped']).toBe(1);
+    });
+
     it('migrates an export with an empty base site URL, taking the uploads of the channel link', async () => {
       const wxr = await linkedExport('no-base.xml', [
         ...LINKS,
