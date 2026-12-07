@@ -232,7 +232,9 @@ reaches it by accident.
   replaced in the source, the markup and every other character left as written, and entities
   decoded once (`&amp;#64;` stays). Each item counts its `redactedEmails`
   (occurrences, `mailto:` targets included); the migration report adds a loss on the item
-  (`<n> e-mail address(es) redacted`) and the `emails:redacted` total, never the address. Since
+  (`<n> e-mail address(es) redacted`) and the `emails:redacted` total, never the address. The
+  alt text of a featured image is written in the frontmatter of the item that uses it, so its
+  redactions count on that item, and on each item when several share the attachment. Since
   the faithfulness check reads the same publishable view as the generator, the placeholder is on
   both sides and raises no error.
 

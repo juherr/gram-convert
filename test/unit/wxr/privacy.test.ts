@@ -323,6 +323,51 @@ describe('toPublishable', () => {
     expect(item.redactedEmails).toBe(4);
   });
 
+  describe('featured image alt text', () => {
+    /** The fixture with its attachment 110's meta and extra items. */
+    const withAttachmentMeta = (meta: Record<string, string[]>, extra: (doc: WxrDocument) => WxrDocument['items'] = () => []) => {
+      const doc = parseWxr(minimal);
+      return {
+        ...doc,
+        items: [...doc.items.map((i) => (i.id === 110 ? { ...i, meta: { ...i.meta, ...meta } } : i)), ...extra(doc)],
+      };
+    };
+    const ALT = { _wp_attachment_image_alt: ['Tart by cook&#64;example.test'] };
+
+    it('counts a redaction of the alt text on the item using the attachment as its featured image', () => {
+      const view = toPublishable(withAttachmentMeta(ALT));
+      expect(itemOf(view, 110).meta['_wp_attachment_image_alt']).toEqual([`Tart by ${REDACTED_EMAIL}`]);
+      expect(itemOf(view, 101).redactedEmails).toBe(1);
+      expect(itemOf(view, 102).redactedEmails).toBe(0);
+    });
+
+    it('counts it once on each item sharing the attachment', () => {
+      const second = (doc: WxrDocument) => {
+        const first = doc.items.find((i) => i.id === 101);
+        if (!first) throw new Error('fixture has no item 101');
+        return [{ ...first, id: 130, slug: 'second', title: 'Second', meta: { _thumbnail_id: ['110'] } }];
+      };
+      const view = toPublishable(withAttachmentMeta({ _wp_attachment_image_alt: ['a@example.test, b&#64;example.test'] }, second));
+      expect(itemOf(view, 101).redactedEmails).toBe(2);
+      expect(itemOf(view, 130).redactedEmails).toBe(2);
+    });
+
+    it('counts only the first alt value, the one the frontmatter writes', () => {
+      const view = toPublishable(withAttachmentMeta({ _wp_attachment_image_alt: ['A tart', 'cook@example.test'] }));
+      expect(itemOf(view, 101).redactedEmails).toBe(0);
+    });
+
+    it('counts nothing when the featured image does not reach the item', () => {
+      const withoutThumbnail = DEFAULT_META_ALLOW_LIST.filter((k) => k !== '_thumbnail_id');
+      expect(itemOf(toPublishable(withAttachmentMeta(ALT), { metaAllowList: withoutThumbnail }), 101).redactedEmails).toBe(0);
+      const withoutAlt = DEFAULT_META_ALLOW_LIST.filter((k) => k !== '_wp_attachment_image_alt');
+      expect(itemOf(toPublishable(withAttachmentMeta(ALT), { metaAllowList: withoutAlt }), 101).redactedEmails).toBe(0);
+      const doc = withAttachmentMeta(ALT);
+      const noUrl = { ...doc, items: doc.items.map((i) => (i.id === 110 ? { ...i, attachmentUrl: null } : i)) };
+      expect(itemOf(toPublishable(noUrl), 101).redactedEmails).toBe(0);
+    });
+  });
+
   it('counts no redaction on an item without an address', () => {
     const view = toPublishable(parseWxr(minimal));
     expect(view.items.map((i) => i.redactedEmails)).toEqual(view.items.map(() => 0));

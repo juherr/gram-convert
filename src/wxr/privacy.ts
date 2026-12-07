@@ -4,6 +4,7 @@ import { parseFragment } from 'parse5';
 import type { DefaultTreeAdapterTypes } from 'parse5';
 
 import { BLOCKS, SKIP } from '../html/lines.js';
+import { ALT_TEXT_KEY, featuredAttachmentOf } from './featured-image.js';
 import type { WxrCategory, WxrDocument, WxrItem, WxrSite, WxrTag, WxrTermRef } from './types.js';
 
 /**
@@ -92,6 +93,8 @@ export interface PublishableItem {
    * excerpt, allow-listed meta values, term names), counted per occurrence, `mailto:` targets
    * included, and in the content, excerpt and meta values those written with entities
    * (`cook&#64;example.test`) or split across inline markup (`cook<span>@example.test</span>`).
+   * Those of the alt text of the item's featured image are added, as the corpus writes that alt
+   * text with the item: an attachment shared by several items counts on each of them.
    * The addresses themselves never leave the raw view.
    */
   redactedEmails: number;
@@ -345,8 +348,29 @@ export function toPublishable(doc: WxrDocument, options: PrivacyOptions = {}): P
     authors: doc.authors.map((a) => ({ id: a.id, displayName: a.displayName })),
     categories: doc.categories.map((c) => ({ id: c.id, slug: c.slug, name: c.name, parentSlug: c.parentSlug })),
     tags: doc.tags.map((t) => ({ id: t.id, slug: t.slug, name: t.name })),
-    items: doc.items.map((item) => toPublishableItem(item, allowList, pseudonymOf, displayNames)),
+    items: withFeaturedAltRedactions(doc.items.map((item) => toPublishableItem(item, allowList, pseudonymOf, displayNames))),
   };
+}
+
+/**
+ * Adds to each item the redactions of its featured image's alt text, which the corpus writes in
+ * the item's frontmatter: once per item using the attachment, so a shared attachment counts on
+ * each. The attachment keeps them too, though it is never written.
+ */
+function withFeaturedAltRedactions(built: readonly BuiltItem[]): PublishableItem[] {
+  const attachments = new Map<number, BuiltItem>();
+  for (const b of built) if (b.item.type === 'attachment' && !attachments.has(b.item.id)) attachments.set(b.item.id, b);
+  return built.map(({ item }) => {
+    const featured = featuredAttachmentOf(item, (id) => attachments.get(id)?.item);
+    const extra = featured === null || featured.id === item.id ? 0 : (attachments.get(featured.id)?.altRedactions ?? 0);
+    return extra === 0 ? item : { ...item, redactedEmails: item.redactedEmails + extra };
+  });
+}
+
+/** A publishable item, with the redactions of its own alt text (`altTextOf`) apart. */
+interface BuiltItem {
+  item: PublishableItem;
+  altRedactions: number;
 }
 
 function toPublishableItem(
@@ -354,8 +378,9 @@ function toPublishableItem(
   allowList: ReadonlySet<string>,
   pseudonymOf: (name: string) => string,
   displayNames: ReadonlyMap<string, string>,
-): PublishableItem {
+): BuiltItem {
   let redactedEmails = 0;
+  let altRedactions = 0;
   const redact = (text: string): string => {
     const result = redactEmails(text);
     redactedEmails += result.count;
@@ -371,13 +396,21 @@ function toPublishableItem(
   const meta: Record<string, string[]> = {};
   const droppedMetaKeys: string[] = [];
   for (const [key, values] of Object.entries(item.meta)) {
-    if (allowList.has(key)) meta[key] = values.map(redactHtml);
-    else droppedMetaKeys.push(key);
+    if (!allowList.has(key)) {
+      droppedMetaKeys.push(key);
+      continue;
+    }
+    meta[key] = values.map((value, index) => {
+      const result = redactHtmlEmails(value);
+      redactedEmails += result.count;
+      if (key === ALT_TEXT_KEY && index === 0) altRedactions = result.count;
+      return result.text;
+    });
   }
   const otherTerms: Record<string, WxrTermRef[]> = {};
   for (const [domain, refs] of Object.entries(item.otherTerms)) otherTerms[domain] = refs.map(termRef);
 
-  return {
+  const publishable: PublishableItem = {
     id: item.id,
     type: item.type,
     status: item.status,
@@ -409,6 +442,7 @@ function toPublishableItem(
     })),
     redactedEmails,
   };
+  return { item: publishable, altRedactions };
 }
 
 /**

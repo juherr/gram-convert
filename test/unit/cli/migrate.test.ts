@@ -12,6 +12,7 @@ import { migrate } from '../../../src/cli/migrate.js';
 import type { MigrateOptions } from '../../../src/cli/migrate.js';
 import type { MediaFetcher } from '../../../src/media/acquire.js';
 import { siteConfigFrom } from '../../../src/site/config.js';
+import { decodeHtmlEntities } from '../../../src/wxr/entities.js';
 import { countEmailLike, countIpv4, countIpv6, countPresent } from '../../support/leaks.js';
 
 const wxrPath = fileURLToPath(new URL('../../fixtures/wxr/corpus.xml', import.meta.url));
@@ -343,6 +344,30 @@ describe('migrate', () => {
 
     await expect(migrate(options({ wxrPath: unsafe }))).rejects.toThrow(/510/);
     await expect(stat(out)).rejects.toThrow();
+  });
+
+  it("reports the addresses redacted from a featured image's alt text on the item, writing none", async () => {
+    const alt = 'Neuf tuiles pourpres refroidissant sur une grille bancale';
+    const xml = (await readFile(wxrPath, 'utf8')).replace(
+      alt,
+      'Neuf tuiles par cook&#64;example.test et chef<span>@example.test</span>',
+    );
+    expect(xml).not.toContain(alt);
+    const leaky = join(root, 'alt-leak.xml');
+    await writeFile(leaky, xml);
+    const baseline = (await migrate(options({ outDir: join(root, 'baseline'), dryRun: true }))).report;
+
+    const { report } = await migrate(options({ wxrPath: leaky }));
+
+    const recipe = report.items.find((i) => i.wpId === 510);
+    expect(recipe?.losses).toContain('2 e-mail addresses redacted');
+    expect(report.items.filter((i) => i.losses.some((l) => l.includes('redacted')))).toHaveLength(1);
+    expect(report.totals['emails:redacted']).toBe((baseline.totals['emails:redacted'] ?? 0) + 2);
+    const snap = await snapshot(out);
+    const text = (await Promise.all(Object.keys(snap).map((p) => readFile(join(out, p), 'utf8')))).join('\n');
+    expect(text).toContain('Neuf tuiles par [e-mail redacted] et [e-mail redacted]<span></span>');
+    expect(countEmailLike(text)).toBe(0);
+    expect(countEmailLike(decodeHtmlEntities(text))).toBe(0);
   });
 
   it('writes no e-mail address, IP address or post password of the export to the corpus', async () => {
