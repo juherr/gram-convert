@@ -91,19 +91,26 @@ keeps its remote URL.
   - a **step** when it is an item of an ordered list, or asks for an action (an infinitive
     lead, an imperative, a duration) without any editorial signal;
   - **editorial** when it opens with an advice or variant lead (`advicePrefix`,
-    `editorialLead`), or, without asking for an action, carries a first-person marker, follows
+    `editorialLead`) and the text after that lead neither asks for an action nor states a
+    number, or when, without asking for an action, it carries a first-person marker, follows
     a notes, tips or variants heading (the lead alone, a colon at most after it), or is a
-    whole-line parenthesised aside without a number;
-  - **ambiguous** otherwise: an editorial signal with an action, neither signal nor action, or
-    only a weak signal, with or without an action: an emphasis the steps above do not carry, or
-    a paragraph after an ordered list of steps. A weak signal alone never moves a line.
+    whole-line parenthesised aside without a number. In the text after a lead, an infinitive
+    preceded by a short run of adverbs or a negation (`instructionModifier`: `ne pas`, `bien`,
+    `toujours`…) asks for an action too;
+  - **ambiguous** otherwise: an editorial lead followed by an action or a number (a
+    temperature, a duration, a quantity), another editorial signal with an action, neither
+    signal nor action, or only a weak signal, with or without an action: an emphasis the steps
+    above do not carry, or a paragraph after an ordered list of steps. A weak signal alone never
+    moves a line.
 
   A notes heading moves with the editorial lines after it, but a line after it that asks for an
   action is ambiguous: a tip line between steps (`Astuce : …`, `Pour une version …`) moves
   nothing after it. The reading stops at the first step or ambiguous line; an ambiguous one
   stays in the method and is returned as `trailingAmbiguous`, with its place in the method
   (`method line 9 of 9`). The first line of the body never moves, so the last group keeps a
-  step.
+  step. When that line does not read as a step and it is left last, because every line after
+  it moved or because it is the only line of the method, it is reported the same way
+  (`trailing-text-ambiguous`, `method line 1 of 1`: the method is that line alone).
 - `extract/inventory` builds content-free statistics over a WXR document: counts, public slugs
   and public permalinks only.
 - `gram/annotate` marks durations, temperatures and ingredient mentions in the instruction text.
