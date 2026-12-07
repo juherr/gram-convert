@@ -161,3 +161,19 @@ describe('linkIngredient and Gram-reserved characters', () => {
     expect(r.line).toBe(-1);
   });
 });
+
+describe('linkIngredient and trailing punctuation', () => {
+  it('writes the trailing punctuation of a mention after the markup', () => {
+    const r = linkIngredient(['Ajoutez le sel.'], spec('sel.'), fr);
+    expect(r.lines).toStrictEqual(['Ajoutez le @sel{}.']);
+  });
+
+  it('keeps the written form as the alias, without its punctuation', () => {
+    const r = linkIngredient(['Salez au Sel!'], spec('sel!', '1', 'g'), fr);
+    expect(r.lines).toStrictEqual(['Salez au @sel:Sel{1 g}!']);
+  });
+
+  it('writes no markup for a name made only of punctuation, which Gram would register empty', () => {
+    expect(linkIngredient(['Ponctuez de ... puis servez.'], spec('...'), fr).line).toBe(-1);
+  });
+});

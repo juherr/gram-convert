@@ -12,7 +12,7 @@ import type { IngredientLine } from '../language/types.js';
 import type { ConversionReview } from '../review/review.js';
 import { emptyReview } from '../review/review.js';
 import type { SiteConventions } from '../site/conventions.js';
-import { annotateDurations, annotateTemperatures, gramQuantity, ingredientSigil, linkIngredient, writableSpec } from './annotate.js';
+import { annotateDurations, annotateTemperatures, ingredientMarkup, linkIngredient, writableSpec } from './annotate.js';
 import { documentFrontmatter, oneLine } from './frontmatter.js';
 
 /** Public post metadata a draft is generated from; `postMetaOf` reads it from the publishable view. */
@@ -308,7 +308,7 @@ export function generateDraft(
         // already linked is declared after the steps, never before its first mention.
         if (r.line < 0) {
           unlinked.push({
-            markup: `${ingredientSigil(spec)}${name.toLowerCase()}${name === name.toLowerCase() ? '' : `:${name}`}${gramQuantity(spec)}`,
+            markup: ingredientMarkup(spec, name, name),
             text: name,
             after: linkedIds.has(id),
           });

@@ -3,6 +3,8 @@
  * markup around words already present, except for the rewrites it returns explicitly so they can
  * be declared in the review. Language-dependent words and patterns come from the language pack.
  */
+import { cleanRegistryName } from '@gram-lang/kitchen';
+
 import type { LanguagePack, LanguageVocabulary } from '../language/types.js';
 import { withinOneEdit } from '../text/edit-distance.js';
 import { normalizeTypography } from '../text/typography.js';
@@ -252,7 +254,7 @@ const GRAM_NOTE_RESERVED: readonly string[] = [')', '\n', '\r'];
 const holdsAny = (text: string, reserved: readonly string[]) => reserved.some((c) => text.includes(c));
 
 /** Whether a name or an alias can be written in ingredient markup without Gram misreading it. */
-const writableName = (name: string): boolean => name.trim() !== '' && !holdsAny(name, GRAM_NAME_RESERVED);
+const writableName = (name: string): boolean => cleanRegistryName(name) !== '' && !holdsAny(name, GRAM_NAME_RESERVED);
 
 /** Whether an ingredient's markup can carry its name and note as written. */
 export const writableSpec = (spec: IngredientSpec): boolean =>
@@ -262,6 +264,18 @@ export const writableSpec = (spec: IngredientSpec): boolean =>
 export function gramQuantity(spec: IngredientSpec): string {
   const qty = [spec.amount, spec.unit].filter(Boolean).join(' ');
   return `{${qty}}${spec.note ? `(${spec.note})` : ''}`;
+}
+
+/**
+ * The markup of an ingredient whose id is `name` lower-cased, shown as `written`. Gram drops the
+ * trailing sentence punctuation of a name from its registry (kitchen's `cleanRegistryName`) and
+ * from the step text, without a warning: it is written after the markup, as text.
+ */
+export function ingredientMarkup(spec: IngredientSpec, name: string, written: string): string {
+  const id = cleanRegistryName(name).toLowerCase();
+  const shown = cleanRegistryName(written);
+  const trailing = written.trim().slice(shown.length);
+  return `${ingredientSigil(spec)}${id}${shown === id ? '' : `:${shown}`}${gramQuantity(spec)}${trailing}`;
 }
 
 /** Whether a word is the "of" word, whole or elided onto the next word. */
@@ -546,9 +560,7 @@ function headingLike(text: string): boolean {
 
 function annotateAt(lines: string[], spec: IngredientSpec, name: string, { i, at, written }: { i: number; at: number; written: string }) {
   const text = lines[i] ?? '';
-  const id = name.toLowerCase();
-  const alias = written === id ? '' : `:${written}`;
-  const markup = `${ingredientSigil(spec)}${id}${alias}${gramQuantity(spec)}`;
+  const markup = ingredientMarkup(spec, name, written);
   const next = [...lines];
   next[i] = text.slice(0, at) + markup + text.slice(at + written.length);
   return { lines: next, line: i, matched: written };

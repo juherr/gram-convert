@@ -582,3 +582,19 @@ describe('generateDraft and Gram-reserved characters in a list name', () => {
     expect(codes).toEqual(['ingredient-missing']);
   });
 });
+
+describe('generateDraft and trailing punctuation of a list name', () => {
+  it.each([
+    ['declared', '<strong>Ingrédients :</strong>\n- 3 panais\n- sel.\nRôtissez les panais.\n', '@sel{}.'],
+    ['mentioned', '<strong>Ingrédients :</strong>\n- 3 panais\n- sel.\nRôtissez les panais avec le sel.\n', 'le @sel{}.'],
+  ])('writes the period after the markup of a %s name, and the gate stays clean', (_label, html, markup) => {
+    const result = draft(html, meta({ featuredImage: null }));
+    expect(result.gram).toContain(markup);
+    expect(runToolchain(result.gram).warnings).toEqual([]);
+    const report = checkFaithfulness(
+      { sourceHtml: html, gramSource: result.gram, articleMarkdown: result.article, review: result.review },
+      { pack: fr, resolveImage: noImage },
+    );
+    expect(report.errors).toEqual([]);
+  });
+});
