@@ -1,6 +1,7 @@
 /** The French language pack. */
 import type { LanguagePack } from '../types.js';
 import {
+  alternatives,
   contentWords,
   isInstructionLead,
   mentionsIngredients,
@@ -29,6 +30,7 @@ export const fr: LanguagePack = {
   stem,
   sameUnitWord,
   splitList,
+  alternatives,
   turnedAround,
   pluralVariant,
   parseNumber,
