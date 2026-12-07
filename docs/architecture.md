@@ -197,7 +197,10 @@ error, under one of 23 codes, checked in this order:
   referenced (`@&`) by a later method step or recorded in the review's `interpretations` as
   `SHARED_METHOD_AMBIGUOUS`. A reference of an id several groups declare counts for a
   declaration only when its text states that declaration's quantity and no other's
-  (`statedDeclaration`, the generator's rule);
+  (`statedDeclaration`, the generator's rule). The details say what to place: an
+  `ingredient-mismatch` on a "+" line names the part no usage or total of usages holds (its
+  position, amount, unit and what it counts), and a `group-without-steps` names the list lines
+  no later step references in a shared method, every line of the group otherwise;
 - **timers**: a duration pointing back to one already timed is not timed again
   (`timer-back-reference`), and a duration per unit of mass or length is a rate, never timed,
   so it never counts in the total time (`timer-rate`);

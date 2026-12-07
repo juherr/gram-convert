@@ -363,7 +363,8 @@ function checkIngredients(ctx: CheckContext): FaithfulnessReport['ingredients'] 
   // The recipe-wide ledger: usages a source line accounts for. An ordinary line consumes the
   // usage it pairs with, a "+" line the usages holding its quantities, so no usage serves two.
   const consumed = new Set<CompiledUsage>();
-  const plusLines: (PlusLine & { line: number; raw: string })[] = [];
+  // `parts` holds each quantity's own text (amount, unit and what it counts), in line order.
+  const plusLines: (PlusLine & { line: number; raw: string; parts: string[] })[] = [];
   // Two groups may list the same ingredient (the flour of a cake and of its crumble), and the
   // source may cook the second listed group first: a list line takes its usage from the
   // section titled after its group (the pack's `sectionTitle` of its heading), then from a
@@ -478,7 +479,14 @@ function checkIngredients(ctx: CheckContext): FaithfulnessReport['ingredients'] 
       }
     }
     if (plusLine && ids.every((id) => allUsages.some((u) => u.id === id))) {
-      plusLines.push({ line, raw, ids, quantities: [{ amount: parsed.amount, unit: parsed.unit }, ...parsed.plus] });
+      const part = (amount: string | null, unit: string | null, name: string) => [amount, unit, name].filter((x) => x).join(' ');
+      plusLines.push({
+        line,
+        raw,
+        ids,
+        quantities: [{ amount: parsed.amount, unit: parsed.unit }, ...parsed.plus],
+        parts: [part(parsed.amount, parsed.unit, parsed.name), ...parsed.plus.map((p) => part(p.amount, p.unit, p.name))],
+      });
     }
     if (ok) matched++;
     else failed.add(line);
@@ -486,12 +494,14 @@ function checkIngredients(ctx: CheckContext): FaithfulnessReport['ingredients'] 
   // "+" lines are matched once every ordinary line has taken its usage.
   const failedIds = new Set<string>();
   uncoveredPlusQuantities(plusLines, allUsages, consumed, pack).forEach((uncovered, n) => {
-    const { raw, ids, line } = plusLines[n] as (typeof plusLines)[number];
+    const { raw, ids, line, quantities, parts } = plusLines[n] as (typeof plusLines)[number];
     for (const q of uncovered) {
+      // The part the reviewer must place: `uncovered` holds the line's own quantity objects.
+      const k = quantities.indexOf(q);
       errors.push({
         code: 'ingredient-mismatch',
         source: raw,
-        detail: `${ids.join(', ')}: no usage or total of usages holds ${JSON.stringify([q.amount, q.unit])}`,
+        detail: `${ids.join(', ')}: part ${k + 1} of ${parts.length}, "${parts[k] ?? ''}": no usage or total of usages holds ${JSON.stringify([q.amount, q.unit])}`,
       });
     }
     if (uncovered.length) {
@@ -551,23 +561,34 @@ function checkIngredients(ctx: CheckContext): FaithfulnessReport['ingredients'] 
       taken.add(reference);
       referenced.add(usage);
     }
-    /** Whether every list line of the group is referenced later or exempted by a review entry. */
-    const referencedLater = (group: number) => {
+    /**
+     * The list lines of the group neither referenced later nor exempted by a review entry, in
+     * list order; consumes the review entries it exempts with, so it runs once per group.
+     */
+    const unreferencedLater = (group: number) => {
       const unreferenced = new Set((pairedOf[group] ?? []).flatMap(({ raw, usage }) => (usage !== null && referenced.has(usage) ? [] : [raw])));
-      let ok = true;
+      const lines: string[] = [];
       for (const raw of unreferenced) {
         const left = ambiguous.get(raw) ?? 0;
         const names = listItems(pack.parseIngredientLine(raw), pack).map((item) => item.name);
         if (left > 0 && names.some((n) => leftAsText.has(n))) ambiguous.set(raw, left - 1);
-        else ok = false;
+        else lines.push(raw);
       }
-      return ok;
+      return lines;
     };
+    // The error names the list lines to place: in a shared method, those no later step
+    // references; otherwise every line of the group, none of which a step uses.
     sectionsByGroup.forEach((sections, i) => {
       const stepsFollow = seg.groups.slice(i).some((g) => g.body.length > 0);
-      if (sections.size > 0 && !groupsInSteps.has(i) && stepsFollow && !(seg.sharedMethod && referencedLater(i))) {
-        errors.push({ code: 'group-without-steps', source: seg.groups[i]?.heading?.text ?? `group ${i + 1}` });
-      }
+      if (sections.size === 0 || groupsInSteps.has(i) || !stepsFollow) return;
+      const unused = seg.sharedMethod ? unreferencedLater(i) : [...new Set((pairedOf[i] ?? []).map(({ raw }) => raw))];
+      if (seg.sharedMethod && unused.length === 0) return;
+      const lead = seg.sharedMethod ? 'no later step references' : 'no step uses';
+      errors.push({
+        code: 'group-without-steps',
+        source: seg.groups[i]?.heading?.text ?? `group ${i + 1}`,
+        ...(unused.length > 0 ? { detail: `${lead}: ${unused.join('; ')}` } : {}),
+      });
     });
   }
 

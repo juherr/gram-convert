@@ -488,7 +488,9 @@ describe('checkFaithfulness on two ingredient groups', () => {
     let gram = replaceOnce(draft.gram, 'Fouettez le @tahini{170 g} avec le @fenugrec{3 g}.', 'Fouettez le tahini avec le fenugrec.');
     gram = replaceOnce(gram, '## crème au fenugrec\n\n', '## crème au fenugrec\n\n@tahini{170 g}, @fenugrec{3 g}\n\n');
     const report = check(html, draft, { gram });
-    expect(ingredientErrors(report)).toEqual([{ code: 'group-without-steps', source: 'Pour la crème au fenugrec :' }]);
+    expect(ingredientErrors(report)).toEqual([
+      { code: 'group-without-steps', source: 'Pour la crème au fenugrec :', detail: 'no step uses: 170 g de tahini; 3 g de fenugrec' },
+    ]);
   });
 });
 
@@ -686,7 +688,33 @@ describe('checkFaithfulness on a "+" list line of one ingredient', () => {
       ].join('\n');
       const draft = draftOf(shared);
       expect(ingredientErrors(check(shared, draft))).toEqual([
-        { code: 'ingredient-mismatch', source: '100 g de sucre + 20 g', detail: 'sucre: no usage or total of usages holds ["20","g"]' },
+        { code: 'ingredient-mismatch', source: '100 g de sucre + 20 g', detail: 'sucre: part 2 of 2, "20 g": no usage or total of usages holds ["20","g"]' },
+      ]);
+    });
+  });
+
+  describe('names the part of a "+" line no usage holds', () => {
+    it('names the first part when only the second is placed', () => {
+      const html = [
+        '<strong>Ingrédients :</strong>',
+        '- 40 g de sucre + 2 cuillères à soupe',
+        '- 2 œufs',
+        'Faites un sirop avec 2 cuillères à soupe de sucre.',
+        'Fouettez les œufs avec le sucre.',
+      ].join('\n');
+      expect(ingredientErrors(check(html, draftOf(html)))).toEqual([
+        {
+          code: 'ingredient-mismatch',
+          source: '40 g de sucre + 2 cuillères à soupe',
+          detail: 'sucre: part 1 of 2, "40 g sucre": no usage or total of usages holds ["40","g"]',
+        },
+      ]);
+    });
+
+    it('names a second part that counts another ingredient', () => {
+      const html = ['<strong>Ingrédients :</strong>', '- 1 oeuf entier + 1 jaune', '- 100 g de farine', "Battez l'oeuf entier avec la farine.", "Dorez au jaune d'oeuf."].join('\n');
+      expect(ingredientErrors(check(html, draftOf(html)))).toEqual([
+        { code: 'ingredient-mismatch', source: '1 oeuf entier + 1 jaune', detail: 'oeuf-entier: part 2 of 2, "1 jaune": no usage or total of usages holds ["1",null]' },
       ]);
     });
   });
