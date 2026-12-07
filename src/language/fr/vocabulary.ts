@@ -115,7 +115,15 @@ export const vocabulary: LanguageVocabulary = {
   instructionObject: /^\s*(?:(?:le|la|les|un|une|des|ce|cet|cette|ces|dans)(?![\p{L}'’-])|l['’](?=\p{L}))/iu,
   /** "je", "j'ai", "mon four", "m'a"; "nous" and "vous" also address the reader in steps. */
   firstPerson: /(?<![\p{L}])(?:(?:je|moi|mon|ma|mes|me)(?![\p{L}])|[jm]['’](?=\p{L}))/iu,
-  /** "Pour une version plus douce, …", "Variante :", "Suggestion de service :", "Notes". */
-  editorialLead:
-    /^\s*\(?\s*(?:pour une (?:version|variante)|variantes?|en variante|suggestions? de (?:service|présentation)|notes?|(?:nos )?astuces|conseils|remarques)(?![\p{L}])/iu,
+  /** "Suggestion de service :", "Notes", "Nos astuces". */
+  editorialLead: /^\s*\(?\s*(?:suggestions? de (?:service|présentation)|notes?|(?:nos )?astuces|conseils|remarques)(?![\p{L}])/iu,
+  /** "Pour une version plus douce, …", "Pour une variante au miel", "Variante :", "En variante". */
+  variantLead: /^\s*\(?\s*(?:pour une (?:version|variante)|variantes?|en variante)(?![\p{L}])/iu,
+  /**
+   * "Vous pouvez aussi …", "On peut …", "Il est possible de …", "Si besoin, ils peuvent …": the
+   * modal opens the line or the clause after its first comma. "Quand on peut toucher la pâte"
+   * sets a moment, and "vous ne pouvez pas" forbids: neither offers an option.
+   */
+  optionalModal:
+    /^([^,]*,)?\s*(?:il est (?:aussi\s+|également\s+)?possible\s+(?:de(?![\p{L}])|d['’])|(?:vous|on|ils|elles)\s+(?:pouvez|peut|peuvent|pourrez|pourra|pourront)(?![\p{L}]))/iu,
 };

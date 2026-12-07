@@ -157,8 +157,16 @@ export interface LanguageVocabulary {
   instructionObject: RegExp;
   /** A first-person marker: the author telling, not the recipe asking. */
   firstPerson: RegExp;
-  /** A lead announcing a variant, a serving suggestion or notes. */
+  /** A lead announcing a serving suggestion, tips or notes. */
   editorialLead: RegExp;
+  /** A lead announcing a variant of the recipe: what follows is not a step of this one. */
+  variantLead: RegExp;
+  /**
+   * A modal offering an option ("you can also …"), at the start of the line or of the clause
+   * after its first comma. Its first capture group holds that leading clause, which the core
+   * reads to tell an option from a step that opens with an instruction.
+   */
+  optionalModal: RegExp;
 }
 
 export interface LanguagePack {

@@ -489,6 +489,35 @@ describe('generateDraft on text after the last step', () => {
     expect(report.errors).toEqual([]);
   });
 
+  it('moves a closing variant lead asking for an action to the article, keeps every step and reports nothing', () => {
+    const html = [
+      '<p><strong>Ingrédients :</strong></p>',
+      '<ul><li>3 panais</li><li>25 cl de lait d’avoine</li></ul>',
+      '<p>Faites cuire les panais 20 minutes dans le lait d’avoine.</p>',
+      '<p>Mixez les panais.</p>',
+      '<p>Servez chaud.</p>',
+      '<p>Pour une version plus relevée, ajoutez 1 cuillère de harissa en mixant.</p>',
+    ].join('\n');
+    const result = draft(html, meta({ featuredImage: null }));
+    const report = checkFaithfulness(
+      { sourceHtml: html, gramSource: result.gram, articleMarkdown: result.article, review: result.review },
+      { pack: fr, resolveImage: noImage },
+    );
+    const toolchain = runToolchain(result.gram);
+
+    expect(result.gram).toContain('Faites cuire les @panais');
+    expect(result.gram).toContain('Mixez les panais.');
+    expect(result.gram).toContain('Servez chaud.');
+    expect(result.gram).not.toContain('harissa');
+    expect(result.article).toMatch(/Pour une version plus relevée, ajoutez 1 cuillère de harissa en mixant\.\n$/);
+    expect(result.review.movedToArticle).toEqual([
+      { source: 'Pour une version plus relevée, ajoutez 1 cuillère de harissa en mixant.', reason: 'editorial text after the last step' },
+    ]);
+    expect(result.diagnostics).toEqual([]);
+    expect(toolchain.parseError).toBeNull();
+    expect(report.errors).toEqual([]);
+  });
+
   it('reports no ambiguity on a one-line method it moves to the article for its link', () => {
     const html = [
       '<p><strong>Ingrédients :</strong></p>',

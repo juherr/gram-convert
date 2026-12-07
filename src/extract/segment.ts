@@ -288,7 +288,7 @@ const EMPHASIS = (l: Line) => l.marks.includes('em') || l.marks.includes('strong
 /** A line wholly inside parentheses or square brackets, closing punctuation aside. */
 const PARENTHESISED = /^\s*(?:\(.*\)|\[.*\])\s*[.!…]*\s*$/;
 
-const EDITORIAL_LEADS = (pack: LanguagePack) => [pack.vocabulary.advicePrefix, pack.vocabulary.editorialLead];
+const EDITORIAL_LEADS = (pack: LanguagePack) => [pack.vocabulary.advicePrefix, pack.vocabulary.editorialLead, pack.vocabulary.variantLead];
 
 /** A lead that labels the line as editorial whatever it asks for: a note, a tip, a variant. */
 const opensEditorially = (l: Line, pack: LanguagePack) => EDITORIAL_LEADS(pack).some((lead) => lead.test(l.text));
@@ -319,11 +319,27 @@ const afterLead = (l: Line, pack: LanguagePack): Line => {
 const asksForAction = (l: Line, pack: LanguagePack) =>
   pack.vocabulary.instruction.test(l.text) || pack.vocabulary.durationMention.test(l.text);
 
+/** A modal offering an option, unless the clause before it opens with an instruction. */
+const offersOption = (l: Line, pack: LanguagePack) => {
+  const m = pack.vocabulary.optionalModal.exec(l.text);
+  return m !== null && !pack.vocabulary.instruction.test(m[1] ?? '');
+};
+
+/** Unit conversions and nothing else: "1 cup = 25 cl", several joined by "," or ";". */
+const onlyConverts = (l: Line, pack: LanguagePack) => {
+  const side = String.raw`(?:${pack.vocabulary.decimalNumber}|${pack.vocabulary.fractionCharacter})\s*(?:\p{L}+\.?\s*){0,3}`;
+  const equation = String.raw`${side}=\s*${side}`;
+  return new RegExp(String.raw`^\s*${equation}(?:[,;]\s*${equation})*[.!]?\s*$`, 'u').test(l.text);
+};
+
 /**
  * How a line after the steps reads, against the lines of its body before it. An ordered list item
  * is a step. A line that cannot live in Gram text (links, Gram-reserved characters) is editorial.
- * A note, tip or variant lead makes it editorial, unless the text after the lead asks
- * for an action or states a fact (a number): such a line is ambiguous. A first-person marker makes
+ * A variant lead makes it editorial whatever follows: a variant is not a step of this recipe. So
+ * does a modal offering an option, after a note or tip lead too, unless the clause before the
+ * modal opens with an instruction. A note or tip lead makes it editorial, unless the text after
+ * the lead asks for an action or states a fact (a number): such a line is ambiguous; unit
+ * conversions alone after the lead are no fact of the recipe. A first-person marker makes
  * it editorial, unless it asks for an action or states a fact: such a line is ambiguous, under a
  * notes heading too. A notes heading above it makes it editorial, and so does a whole-line aside
  * without a number; with an action, such a line is ambiguous. A paragraph after an ordered list of
@@ -336,10 +352,13 @@ function trailingVerdict(body: Line[], k: number, pack: LanguagePack): TrailingV
   if (l.list === 'ordered') return 'step';
   // The generator moves it to the article whatever it says: it never stops the reading.
   if (leavesGram(l)) return 'editorial';
+  if (pack.vocabulary.variantLead.test(l.text)) return 'editorial';
   if (opensEditorially(l, pack)) {
     const rest = afterLead(l, pack);
+    if (offersOption(rest, pack) || onlyConverts(rest, pack)) return 'editorial';
     return asksForAction(rest, pack) || statesFact(rest, pack) ? 'ambiguous' : 'editorial';
   }
+  if (offersOption(l, pack)) return 'editorial';
   const before = body.slice(0, k).filter((b) => b.text);
   const action = asksForAction(l, pack);
   const firstPerson = pack.vocabulary.firstPerson.test(l.text);

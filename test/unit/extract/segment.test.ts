@@ -562,7 +562,6 @@ describe('segmentPost on text after the last step', () => {
     ['a duration', 'Notes : la pâte repose 2 heures au frais.'],
     ['a quantity', 'Conseil : 2 cuillères de miel suffisent.'],
     ['an imperative', 'NB : piquez le flan, la lame doit ressortir sèche.'],
-    ['an imperative after a variant lead', 'Pour une version plus douce, remplacez le sumac par du cumin.'],
     ['an infinitive after the colon', 'Astuce : laisser reposer la pâte une nuit.'],
     ['an infinitive after a negation', 'Attention : ne pas ouvrir le four pendant la cuisson.'],
     ['an infinitive after an adverb', 'Astuce : bien mélanger la pâte.'],
@@ -573,6 +572,74 @@ describe('segmentPost on text after the last step', () => {
     expect(steps(post)).toEqual(['Mixez les panais.', tip]);
     expect(post.outro).toEqual([]);
     expect(post.trailingAmbiguous).toEqual({ line: line(tip), detail: 'method line 2 of 2' });
+  });
+
+  describe('a closing line offering an option rather than a step of this recipe', () => {
+    const plain = [line('Mixez les panais.'), line('Servez chaud.')];
+
+    it.each([
+      ['an imperative', 'Pour une version plus douce, remplacez le sumac par du cumin.'],
+      ['a quantity', 'Pour une variante au miel, ajoutez 2 cuillères de miel au lait.'],
+      ['a duration', 'Variante : faites griller les panais 10 minutes avant de les mixer.'],
+      ['a colon after "en variante"', 'En variante : un filet de yuzu à la place du sumac.'],
+    ])('moves a variant lead carrying %s', (_, text) => {
+      const post = recipe(...plain, line(text));
+
+      expect(steps(post)).toEqual(texts(plain));
+      expect(texts(post.outro)).toEqual([text]);
+      expect(post.trailingAmbiguous).toBeNull();
+    });
+
+    it.each([
+      'Vous pouvez aussi servir ce velouté froid.',
+      'On peut remplacer le lait d’avoine par 25 cl de lait de coco.',
+      'Il est possible de congeler le velouté 2 mois.',
+      'Si vous le souhaitez, vous pouvez ajouter quelques graines de courge.',
+      'Les enfants peuvent le boire tiède, ils peuvent aussi y tremper du pain.',
+      'Astuce : vous pouvez ajouter 1 cuillère de miel.',
+    ])('moves a possibility phrasing %j', (text) => {
+      const post = recipe(...plain, line(text));
+
+      expect(steps(post)).toEqual(texts(plain));
+      expect(texts(post.outro)).toEqual([text]);
+      expect(post.trailingAmbiguous).toBeNull();
+    });
+
+    it.each(['NB : 1 tasse = 25 cl.', 'NB : 1 c. à soupe = 15 g', 'Remarque : 1,5 kg = 3 livres ; 1 once = 28 g.'])(
+      'moves a note that only gives a unit conversion %j',
+      (text) => {
+        const post = recipe(...plain, line(text));
+
+        expect(steps(post)).toEqual(texts(plain));
+        expect(texts(post.outro)).toEqual([text]);
+        expect(post.trailingAmbiguous).toBeNull();
+      },
+    );
+
+    it.each([
+      ['an action after an advice prefix', 'NB : enfournez 5 minutes de plus.'],
+      ['an action before a possibility after an advice prefix', 'Astuce : ajoutez 2 cuillères de miel, on peut aussi mettre du sirop.'],
+      ['a conversion followed by an action', 'NB : 1 tasse = 25 cl, versez-la en deux fois.'],
+    ])('keeps %s, and reports it', (_, text) => {
+      const post = recipe(...plain, line(text));
+
+      expect(steps(post)).toEqual([...texts(plain), text]);
+      expect(post.outro).toEqual([]);
+      expect(post.trailingAmbiguous?.line.text).toBe(text);
+    });
+
+    it.each([
+      'Si vous le souhaitez, saupoudrez de graines de courge.',
+      'Parsemez éventuellement de zestes de yuzu.',
+      'Parsemez de yuzu, on peut aussi prendre du citron.',
+      'Quand on peut toucher le velouté, versez-le dans des bols.',
+    ])('keeps an optional step %j in the method, with nothing to report', (text) => {
+      const post = recipe(...plain, line(text));
+
+      expect(steps(post)).toEqual([...texts(plain), text]);
+      expect(post.outro).toEqual([]);
+      expect(post.trailingAmbiguous).toBeNull();
+    });
   });
 
   it('moves a whole-line aside in parentheses', () => {
