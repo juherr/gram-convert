@@ -49,7 +49,9 @@ and parameterised on the way in, and the corpus and CLI of M3 are in place:
   comparison) and `edit-distance`;
 - `src/site/`: `conventions` (the `SiteConventions` port: language, ignored categories,
   permalink, user-agent, excluded slugs, output layout) and `config` (the JSON config file);
-- `src/extract/`: `segment` (post lines to intro and ingredient groups) and `inventory`;
+- `src/extract/`: `segment` (post lines to intro and ingredient groups), `list-items` (the
+  items of a list line, each with its own quantity, read by the generator and the check) and
+  `inventory`;
 - `src/gram/`: `toolchain` (wrapper over the official parse, compile and format), `step-text`,
   `annotate` (durations, temperatures, ingredient mentions), `contradiction` (the shared
   quantity-contradiction rule of generator and check), `generate` (the deterministic
