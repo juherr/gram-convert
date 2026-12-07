@@ -44,6 +44,7 @@ describe('linkIngredient', () => {
     expect(result).toStrictEqual({
       lines: ['Tamisez la @farine{200 g}(tamisée) sur le sumac.', 'Remettez de la farine au besoin.'],
       line: 0,
+      at: 11,
       matched: 'farine',
     });
   });
@@ -105,13 +106,13 @@ describe('linkIngredient', () => {
 
   it('links salt to the verb that adds it', () => {
     const result = linkIngredient(['Salez et poivrez la soupe de panais.'], spec('sel'), fr);
-    expect(result).toStrictEqual({ lines: ['@sel:Salez{} et poivrez la soupe de panais.'], line: 0, matched: 'Salez' });
+    expect(result).toStrictEqual({ lines: ['@sel:Salez{} et poivrez la soupe de panais.'], line: 0, at: 0, matched: 'Salez' });
   });
 
   it('returns no match and leaves the lines intact without a mention', () => {
     const lines = ['Torréfiez les graines à sec.'];
     const result = linkIngredient(lines, spec('fenugrec', '2', 'c. à c.'), fr);
-    expect(result).toStrictEqual({ lines: ['Torréfiez les graines à sec.'], line: -1, matched: null });
+    expect(result).toStrictEqual({ lines: ['Torréfiez les graines à sec.'], line: -1, at: -1, matched: null });
   });
 
   it('invents no quantity for an ingredient listed without one', () => {
@@ -275,5 +276,27 @@ describe('linkStatedQuantities', () => {
     const lines = ['Ajoutez le sucre.', 'Fouettez les œufs avec 100 g de sucre.'];
     const result = linkStatedQuantities(lines, spec('sucre', '100', 'g'), quantities, fr);
     expect(result).toStrictEqual({ lines: ['Ajoutez le sucre.', 'Fouettez les œufs avec 100 g de @sucre{100 g}.'], placed: [true, false] });
+  });
+
+  it('defines the mention it placed, not an identical reference already on the line', () => {
+    const lines = ['Versez 20 g de @&sucre{20 g} au fond, puis 20 g de sucre dessus.'];
+    const result = linkStatedQuantities(lines, spec('sucre', '20', 'g'), [{ amount: '20', unit: 'g' }], fr);
+    expect(result).toStrictEqual({ lines: ['Versez 20 g de @&sucre{20 g} au fond, puis 20 g de @sucre{20 g} dessus.'], placed: [true] });
+  });
+
+  it('defines the first of identical references it writes on one line', () => {
+    const lines = ['Versez 20 g de sucre au fond, puis 20 g de sucre dessus.'];
+    const twice = [
+      { amount: '20', unit: 'g' },
+      { amount: '20', unit: 'g' },
+    ];
+    const result = linkStatedQuantities(lines, spec('sucre', '20', 'g'), twice, fr);
+    expect(result).toStrictEqual({ lines: ['Versez 20 g de @sucre{20 g} au fond, puis 20 g de @&sucre{20 g} dessus.'], placed: [true, true] });
+  });
+
+  it('defines the earliest mention when a later quantity is placed before an earlier one on the line', () => {
+    const lines = ['Versez 20 g de sucre au fond, puis 100 g de sucre dessus.'];
+    const result = linkStatedQuantities(lines, spec('sucre', '100', 'g', 'fin'), quantities, fr);
+    expect(result).toStrictEqual({ lines: ['Versez 20 g de @sucre{20 g}(fin) au fond, puis 100 g de @&sucre{100 g} dessus.'], placed: [true, true] });
   });
 });

@@ -442,8 +442,8 @@ type StatedQuantity = { amount: string | null; unit: string | null };
 
 /**
  * Annotates the first mention of an ingredient across `lines`. Returns the index of the
- * annotated line, or -1 when the text never names it (the ingredient then needs a human
- * decision). By default the longest phrase the text uses wins; with `readingOrder`, list lines
+ * annotated line and the offset of the markup in it, or -1 for both when the text never names
+ * it (the ingredient then needs a human decision). By default the longest phrase the text uses wins; with `readingOrder`, list lines
  * sharing an id take their mentions as the gate pairs them: the earliest mention of any phrase
  * whose text states the line's quantity (`stated`, by default the spec's), else the earliest
  * whose text states no quantity of `claims` (the later list lines sharing the id), else the
@@ -474,12 +474,12 @@ export function linkIngredient(
     claims?: StatedQuantity[];
     onlyStated?: boolean;
   } = {},
-): { lines: string[]; line: number; matched: string | null } {
+): { lines: string[]; line: number; at: number; matched: string | null } {
   type Mention = { i: number; at: number; written: string };
   const before = (a: Mention, b: Mention | null) =>
     !b || a.i < b.i || (a.i === b.i && (a.at < b.at || (a.at === b.at && a.written.length > b.written.length)));
   // Markup Gram would misread is never written: the ingredient stays unlinked.
-  if (!writableSpec(spec)) return { lines, line: -1, matched: null };
+  if (!writableSpec(spec)) return { lines, line: -1, at: -1, matched: null };
   const vocabulary = pack.vocabulary;
   const name = normalizeTypography(spec.name);
   const texts = lines.map(normalizeTypography);
@@ -490,7 +490,7 @@ export function linkIngredient(
   const chosen =
     mentionOf(levels, (text, at) => contradictingQuantity(text.slice(0, at), amount, spec.unit, pack) !== null) ??
     mentionOf(levels, () => false);
-  return chosen ? annotateAt(lines, spec, name, chosen) : { lines, line: -1, matched: null };
+  return chosen ? annotateAt(lines, spec, name, chosen) : { lines, line: -1, at: -1, matched: null };
 
   /** The mention to annotate among those `skip` lets through, or null. */
   function mentionOf(levels: string[][], skip: (text: string, at: number) => boolean): Mention | null {
@@ -566,21 +566,23 @@ export function linkStatedQuantities(
 ): { lines: string[]; placed: boolean[] } {
   const name = normalizeTypography(spec.name);
   let next = lines;
-  // Every quantity is first written as a reference, without the note.
-  const markups: { line: number; markup: string; definition: string }[] = [];
+  // Every quantity is first written as a reference, without the note. Each markup keeps the
+  // offset it was written at, moved along when a later one is written before it on its line:
+  // identical markup may already sit elsewhere on the line.
+  const markups: { line: number; at: number; markup: string; definition: string }[] = [];
   const placed = quantities.map((q) => {
     const part = { ...spec, amount: q.amount, unit: q.unit };
     const reference = { ...part, note: null, reference: true };
     const r = linkIngredient(next, reference, pack, { readingOrder: true, others, stated: q, onlyStated: true });
     if (r.line < 0 || r.matched === null) return false;
     next = r.lines;
-    markups.push({ line: r.line, markup: ingredientMarkup(reference, name, r.matched), definition: ingredientMarkup(part, name, r.matched) });
+    const markup = ingredientMarkup(reference, name, r.matched);
+    for (const m of markups) if (m.line === r.line && m.at > r.at) m.at += markup.length - r.matched.length;
+    markups.push({ line: r.line, at: r.at, markup, definition: ingredientMarkup(part, name, r.matched) });
     return true;
   });
   // The earliest in reading order then becomes the definition, note included.
-  const [first] = markups
-    .map((m) => ({ ...m, at: (next[m.line] ?? '').indexOf(m.markup) }))
-    .sort((a, b) => a.line - b.line || a.at - b.at);
+  const [first] = markups.sort((a, b) => a.line - b.line || a.at - b.at);
   if (first) {
     const text = next[first.line] ?? '';
     next = next.with(first.line, text.slice(0, first.at) + first.definition + text.slice(first.at + first.markup.length));
@@ -620,7 +622,7 @@ function annotateAt(lines: string[], spec: IngredientSpec, name: string, { i, at
   const markup = ingredientMarkup(spec, name, written);
   const next = [...lines];
   next[i] = text.slice(0, at) + markup + text.slice(at + written.length);
-  return { lines: next, line: i, matched: written };
+  return { lines: next, line: i, at, matched: written };
 }
 
 /**
