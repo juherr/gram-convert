@@ -535,6 +535,32 @@ describe('migrate', () => {
     expect(countEmailLike(decodeHtml(text))).toBe(0);
   });
 
+  it('lists a list line the shared method names ambiguously as a non-blocking review item', async () => {
+    const list = (heading: string, items: string[]) => `<p><strong>${heading}</strong></p><ul>${items.map((i) => `<li>${i}</li>`).join('')}</ul>`;
+    const shared = [
+      list('Pour la pâte :', ['200 g de farine', '100 g de beurre']),
+      list('Pour le crumble :', ['50 g de farine', '30 g de sucre']),
+      '<p>Mélangez la farine et le beurre.</p><p>Ajoutez la farine et le sucre.</p>',
+    ].join('\n');
+    const original = await readFile(wxrPath, 'utf8');
+    const xml = original.replace(/<p><strong>Ingrédients :<\/strong><\/p>[\s\S]*?190 °C\.<\/p>/, shared);
+    expect(xml).not.toBe(original);
+    const path = join(root, 'shared-method.xml');
+    await writeFile(path, xml);
+
+    const { report } = await migrate(options({ wxrPath: path }));
+
+    expect(report.reviewItems.filter((i) => i.wpId === 510)).toEqual([
+      {
+        wpId: 510,
+        code: 'shared-method-ambiguous',
+        location: '50 g de farine',
+        clarify: REVIEW_ITEM_CLARIFY['shared-method-ambiguous'],
+        blocking: false,
+      },
+    ]);
+  });
+
   describe('internal links', () => {
     const ARTICLE_PARAGRAPH = "<p>Aucune recette ici, seulement une liste de vœux pour l'hiver prochain.</p>";
     const RECIPE_PARAGRAPH = '<p>Des tuiles cassantes, teintées au sumac, inventées un mardi de grêle.</p>';

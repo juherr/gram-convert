@@ -247,9 +247,10 @@ checked in that one file.
 5. Plan the corpus (`planCorpus`, `src/corpus/plan.ts`, pure) against the previous manifest and
    the hashes of the files on disk, then write it (`writeCorpus`, `src/cli/fs.ts`), followed by
    `manifest.json`, `url-map.json` and the reports (`src/corpus/report.ts`). The reports list
-   `reviewItems`, derived from what they already carry: each faithfulness error (blocking) and
-   each diagnostic (not blocking), with its location and the fixed sentence of its code
-   (`REVIEW_ITEM_CLARIFY`, typed over every faithfulness and diagnostic code). `--dry-run` stops
+   `reviewItems`, derived from what they already carry: each faithfulness error (blocking),
+   each diagnostic and each `SHARED_METHOD_AMBIGUOUS` reading of the generated review (not
+   blocking), with its location and the fixed sentence of its code (`REVIEW_ITEM_CLARIFY`,
+   typed over every review item code). `--dry-run` stops
    before writing and prints the plan.
 
 Layout, with the default directory names:

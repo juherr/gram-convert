@@ -7,6 +7,7 @@ import { classifyItems } from '../../../src/corpus/classify.js';
 import type { CorpusPlan, ItemStatus } from '../../../src/corpus/plan.js';
 import { buildReport, REVIEW_ITEM_CLARIFY, reportJson, reportMarkdown } from '../../../src/corpus/report.js';
 import type { ReportDiagnostic, ReportInput, ReportItemInput, ReviewItemCode } from '../../../src/corpus/report.js';
+import { SHARED_METHOD_AMBIGUOUS, SHARED_METHOD_GROUPS } from '../../../src/gram/generate.js';
 import type { ToolchainResult } from '../../../src/gram/toolchain.js';
 import { fr } from '../../../src/language/fr/index.js';
 import type { AcquiredMedia } from '../../../src/media/acquire.js';
@@ -442,6 +443,30 @@ describe('review items', () => {
     ]);
   });
 
+  it('lists each list line the shared method names ambiguously as a non-blocking item, and no other reading', () => {
+    const items = [
+      {
+        ...ITEMS[0]!,
+        faithfulness: faithfulness(),
+        interpretations: [
+          { source: 'Pour la pâte : / Pour le crumble :', as: SHARED_METHOD_GROUPS, reason: 'one method serves every list' },
+          { source: '50 g de farine', as: SHARED_METHOD_AMBIGUOUS, reason: 'quantity declared at the start of its section' },
+          { source: 'Laisser reposer 2 jours', as: 'a rest of two days', reason: 'synthetic' },
+          { source: '2 oeufs', as: SHARED_METHOD_AMBIGUOUS, reason: 'a mention naming only a part of it left as text' },
+        ],
+      },
+      ...ITEMS.slice(1, 3),
+    ];
+    const report = buildReport(input({ plan: plan({ statuses: STATUSES.slice(0, 3) }), items }));
+    expect(report.reviewItems).toEqual([
+      { wpId: 510, code: 'shared-method-ambiguous', location: '50 g de farine', clarify: clarify('shared-method-ambiguous'), blocking: false },
+      { wpId: 510, code: 'shared-method-ambiguous', location: '2 oeufs', clarify: clarify('shared-method-ambiguous'), blocking: false },
+    ]);
+    expect(clarify('shared-method-ambiguous')).toBe(
+      "Decide which group's step uses this ingredient: the method every list shares does not say.",
+    );
+  });
+
   it('holds no item when no check found anything', () => {
     const items = ITEMS.map((i) => ({ ...i, faithfulness: i.faithfulness && faithfulness() }));
     expect(buildReport(input({ items })).reviewItems).toEqual([]);
@@ -479,6 +504,7 @@ describe('review items', () => {
       'link-fragment-dropped': 0,
       'trailing-text-ambiguous': 0,
       'list-kind-ambiguous': 0,
+      'shared-method-ambiguous': 0,
     } satisfies Record<ReviewItemCode, 0>;
     for (const code of Object.keys(codes) as ReviewItemCode[]) {
       expect(REVIEW_ITEM_CLARIFY[code], code).toMatch(/^[A-Z].*\.$/);

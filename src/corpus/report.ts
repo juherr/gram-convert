@@ -1,8 +1,10 @@
 import type { FaithfulnessError, FaithfulnessErrorCode, FaithfulnessReport } from '../check/faithfulness.js';
+import { SHARED_METHOD_AMBIGUOUS } from '../gram/generate.js';
 import type { DraftDiagnostic } from '../gram/generate.js';
 import type { ToolchainResult } from '../gram/toolchain.js';
 import type { AcquiredMedia } from '../media/acquire.js';
 import { localImageRefs } from '../media/resolve.js';
+import type { ConversionReview } from '../review/review.js';
 import type { Classification } from './classify.js';
 import type { AMBIGUOUS_INTERNAL_LINK, LINK_FRAGMENT_DROPPED, UNRESOLVED_INTERNAL_LINK } from './links.js';
 import type { CorpusPlan, ItemStatus, MediaStatus } from './plan.js';
@@ -37,8 +39,17 @@ export type ReportDiagnosticCode =
   | typeof LINK_FRAGMENT_DROPPED
   | DraftDiagnostic['code'];
 
-/** What a review item can be about: a faithfulness error (blocking) or a diagnostic (not). */
-export type ReviewItemCode = FaithfulnessErrorCode | ReportDiagnosticCode;
+/**
+ * The review item of a list line whose ingredient a method shared by every list names
+ * ambiguously: one per review reading `SHARED_METHOD_AMBIGUOUS`, never blocking.
+ */
+export const SHARED_METHOD_AMBIGUOUS_ITEM = 'shared-method-ambiguous';
+
+/**
+ * What a review item can be about: a faithfulness error (blocking), a diagnostic or a
+ * shared-method ambiguity of the review (not blocking).
+ */
+export type ReviewItemCode = FaithfulnessErrorCode | ReportDiagnosticCode | typeof SHARED_METHOD_AMBIGUOUS_ITEM;
 
 /** What a reviewer must decide, per code; fixed English sentences. */
 export const REVIEW_ITEM_CLARIFY: Readonly<Record<ReviewItemCode, string>> = {
@@ -71,12 +82,14 @@ export const REVIEW_ITEM_CLARIFY: Readonly<Record<ReviewItemCode, string>> = {
   'link-fragment-dropped': 'Decide whether the link may lose its fragment, or where in the recipe it must point.',
   'trailing-text-ambiguous': 'Decide whether the text after the last step is a step or editorial text.',
   'list-kind-ambiguous': 'Decide whether this list holds ingredients or steps.',
+  'shared-method-ambiguous': "Decide which group's step uses this ingredient: the method every list shares does not say.",
 };
 
 /**
- * One thing a reviewer must look at: a faithfulness error (`blocking`) or a diagnostic (not
- * blocking). `location` is the error's source and detail, or the diagnostic's detail, as the
- * report already prints them; `clarify` is the code's sentence in `REVIEW_ITEM_CLARIFY`.
+ * One thing a reviewer must look at: a faithfulness error (`blocking`), a diagnostic or a
+ * shared-method ambiguity (not blocking). `location` is the error's source and detail, the
+ * diagnostic's detail, as the report already prints them, or the ambiguous list line;
+ * `clarify` is the code's sentence in `REVIEW_ITEM_CLARIFY`.
  */
 export interface ReviewItem {
   wpId: number;
@@ -101,6 +114,11 @@ export interface ReportItemInput {
   error?: string;
   /** Diagnostics of the item's generation, e.g. `trailing-text-ambiguous`; listed on its WP id. */
   diagnostics?: Omit<ReportDiagnostic, 'wpId'>[];
+  /**
+   * The readings of the generated review (`interpretations`); each one reading
+   * `SHARED_METHOD_AMBIGUOUS` becomes a non-blocking review item located on its list line.
+   */
+  interpretations?: readonly Pick<ConversionReview['interpretations'][number], 'source' | 'as'>[];
 }
 
 export interface ReportInput {
@@ -210,10 +228,22 @@ const reviewItem = (wpId: number, code: ReviewItemCode, location: string, blocki
 const errorLocation = (e: FaithfulnessError): string =>
   e.source !== undefined && e.detail !== undefined ? `${e.source} (${e.detail})` : (e.source ?? e.detail ?? '');
 
-const reviewItemsOf = (items: readonly ReportItem[], diagnostics: readonly ReportDiagnostic[]): ReviewItem[] =>
+const sharedMethodItemsOf = (inputs: readonly ReportItemInput[]): ReviewItem[] =>
+  inputs.flatMap((i) =>
+    (i.interpretations ?? [])
+      .filter((x) => x.as === SHARED_METHOD_AMBIGUOUS)
+      .map((x) => reviewItem(i.wpId, SHARED_METHOD_AMBIGUOUS_ITEM, x.source, false)),
+  );
+
+const reviewItemsOf = (
+  items: readonly ReportItem[],
+  diagnostics: readonly ReportDiagnostic[],
+  inputs: readonly ReportItemInput[],
+): ReviewItem[] =>
   [
     ...items.flatMap((i) => (i.faithfulness?.errors ?? []).map((e) => reviewItem(i.wpId, e.code, errorLocation(e), true))),
     ...diagnostics.map((d) => reviewItem(d.wpId, d.code, d.detail ?? '', false)),
+    ...sharedMethodItemsOf(inputs),
   ].sort((a, b) => a.wpId - b.wpId || Number(b.blocking) - Number(a.blocking) || compareStrings(a.code, b.code));
 
 const redactionLoss = (n: number): string => `${n} e-mail address${n === 1 ? '' : 'es'} redacted`;
@@ -278,7 +308,7 @@ export function buildReport(input: ReportInput): MigrationReport {
     renamed: input.classification.renamed,
     diagnostics,
     items,
-    reviewItems: reviewItemsOf(items, diagnostics),
+    reviewItems: reviewItemsOf(items, diagnostics, input.items),
     orphaned: input.plan.orphaned.map((o) => ({ wpId: o.wpId, fileSlug: o.fileSlug })),
     media: {
       copied: acquired.filter((m) => m.origin === 'local').length,

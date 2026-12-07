@@ -139,13 +139,18 @@ rendered in the Diagnostics section of the Markdown report.
 | `list-kind-ambiguous` | an ordered list right after a recipe's ingredient list has lines that read as steps, but not enough to be read as the method, so it stays in the ingredients; the detail gives the number of its lines kept in the ingredients, nested sub-lists included, and its group (`ordered list of 3 lines after ingredient group 1`), never its text |
 
 `reviewItems` turns those findings into a reviewer's to-do list, one entry per faithfulness
-error and per diagnostic: `{ "wpId", "code", "location", "clarify", "blocking" }`. A
-faithfulness error is `blocking` and located by its source line and detail; a diagnostic is
-not, and is located by its detail. `clarify` is a fixed English sentence per code saying what
-the reviewer must decide. Items are sorted by WordPress id, blocking first, then code, and
-rendered in the Review items section of the Markdown report (WP id, file slug, code, blocking,
-where, what to clarify); `location` holds only what the report already prints. The reports are
-rewritten on every run, so the list always reflects the current files.
+error, per diagnostic and per shared-method ambiguity:
+`{ "wpId", "code", "location", "clarify", "blocking" }`. A faithfulness error is `blocking`
+and located by its source line and detail; a diagnostic is not, and is located by its detail.
+A `shared-method-ambiguous` item is not blocking either: one per list line that a method
+shared by every ingredient list names ambiguously, as the generated review records it
+(`interpretations`), located by that list line; like diagnostics, it is reported for what the
+run generated, not for a kept (manual) item. `clarify` is a fixed English sentence per code
+saying what the reviewer must decide. Items are sorted by WordPress id, blocking first, then
+code, and rendered in the Review items section of the Markdown report (WP id, file slug, code,
+blocking, where, what to clarify); `location` holds only what the report or the item's review
+already shows. The reports are rewritten on every run, so the list always reflects the current
+files.
 
 A Gram `DAY_OVERFLOW` warning (a long rest pushing a working day back) is schedule advice, not a
 reading error: the generated review accepts it in `acceptedWarnings` with its reason, so it

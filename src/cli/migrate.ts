@@ -264,6 +264,7 @@ function generateItem(
       losses: draft.review.losses,
       // Reported for what was generated: a kept (manual) item is rechecked from disk without them.
       diagnostics: draft.diagnostics,
+      interpretations: draft.review.interpretations,
     },
   };
 }
