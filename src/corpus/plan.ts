@@ -71,7 +71,7 @@ export interface CorpusPlanInput {
 }
 
 export function planCorpus(input: CorpusPlanInput): CorpusPlan {
-  const { generated, previous, diskHashes, regenerate } = input;
+  const { generated, previous, diskHashes } = input;
   const previousById = new Map((previous?.items ?? []).map((entry) => [entry.wpId, entry]));
   const writes: PlannedFile[] = [];
   const statuses: CorpusPlan['statuses'] = [];
@@ -84,14 +84,12 @@ export function planCorpus(input: CorpusPlanInput): CorpusPlan {
     const prev = previousById.get(wpId);
     previousById.delete(wpId);
     const hashes = Object.fromEntries(files.map((f) => [f.path, sha256(f.content)]));
-    const named = regenerate.has(String(wpId)) || regenerate.has(fileSlug);
+    const { named, keptManual, mainPath } = resumeOf({ wpId, fileSlug }, mainDocument(kind, Object.keys(hashes)), prev, input);
     let status: ItemStatus;
-    let mainPath = mainDocument(kind, Object.keys(hashes));
 
-    if (!named && prev !== undefined && isManual(prev, diskHashes)) {
+    if (keptManual) {
       status = 'kept (manual)';
-      items.push(prev);
-      mainPath = mainDocument(prev.kind, Object.keys(prev.files)) ?? mainPath;
+      items.push(prev!);
     } else if (
       !named &&
       files.some((f) => !(prev !== undefined && Object.hasOwn(prev.files, f.path)) && diskHashOf(diskHashes, f.path) !== null)
@@ -122,6 +120,25 @@ export function planCorpus(input: CorpusPlanInput): CorpusPlan {
     manifest: { version: 1, items: [...items, ...orphaned], media },
     urlMap,
   };
+}
+
+/**
+ * What the resume rules decide about an item from the state alone, before it is generated:
+ * whether `regenerate` names it, whether it is `kept (manual)`, and the main document the url map
+ * records and links point at. A kept (manual) item keeps its recorded main document (of its
+ * recorded kind), whatever its file slug, kind or the layout are now; any other item, `kept
+ * (unrecorded)` included, has the main document computed for this run (`computedMain`).
+ */
+export function resumeOf(
+  item: { wpId: number; fileSlug: string },
+  computedMain: string | undefined,
+  prev: ManifestItem | undefined,
+  state: Pick<CorpusPlanInput, 'diskHashes' | 'regenerate'>,
+): { named: boolean; keptManual: boolean; mainPath: string | undefined } {
+  const named = state.regenerate.has(String(item.wpId)) || state.regenerate.has(item.fileSlug);
+  const keptManual = !named && prev !== undefined && isManual(prev, state.diskHashes);
+  const mainPath = keptManual ? (mainDocument(prev.kind, Object.keys(prev.files)) ?? computedMain) : computedMain;
+  return { named, keptManual, mainPath };
 }
 
 function planMedia({ media: acquired, previous, diskHashes }: CorpusPlanInput) {

@@ -561,6 +561,47 @@ describe('migrate', () => {
       expect(await readFile(pagePath, 'utf8')).toBe(editedPage);
     });
 
+    describe('toward a hand-edited target whose file slug changed', () => {
+      const PAGE_SLUG: [string, string] = ['<wp:post_name><![CDATA[atelier-yuzu]]></wp:post_name>', '<wp:post_name><![CDATA[atelier-yuzu-bis]]></wp:post_name>'];
+      const ARTICLE = 'articles/marche-panais-givre.md';
+
+      /** Run 1, a hand edit of the page, then the export with the page's slug changed. */
+      async function renamedAfterEdit(): Promise<string> {
+        await migrate(options({ wxrPath: await linkedExport('links.xml') }));
+        const pagePath = join(out, 'pages/atelier-yuzu.md');
+        await writeFile(pagePath, `${await readFile(pagePath, 'utf8')}\nUne note ajoutée à la main.\n`);
+        return linkedExport('renamed.xml', [...LINKS, PAGE_SLUG]);
+      }
+
+      /** The page link of the article, resolved against the article, and the page's url-map path. */
+      async function pageLink(): Promise<{ target: string; mapped: string }> {
+        const article = await readFile(join(out, ARTICLE), 'utf8');
+        const href = /\[les bocaux\]\(([^)#]+)/.exec(article)![1]!;
+        const urlMap: { wpId: number; path: string }[] = JSON.parse(await readFile(join(out, 'url-map.json'), 'utf8'));
+        return { target: posix.join(posix.dirname(ARTICLE), decodeURIComponent(href)), mapped: urlMap.find((e) => e.wpId === 512)!.path };
+      }
+
+      it('points links at the recorded document the url map keeps', async () => {
+        const { report } = await migrate(options({ wxrPath: await renamedAfterEdit() }));
+
+        expect(statusOf(report, 512)).toBe('kept (manual)');
+        const { target, mapped } = await pageLink();
+        expect(target).toBe('pages/atelier-yuzu.md');
+        expect(target).toBe(mapped);
+        await expect(stat(join(out, target))).resolves.toBeDefined();
+      });
+
+      it('points links at the computed document once the target is regenerated', async () => {
+        const { report } = await migrate(options({ wxrPath: await renamedAfterEdit(), regenerate: ['512'] }));
+
+        expect(statusOf(report, 512)).toBe('updated');
+        const { target, mapped } = await pageLink();
+        expect(target).toBe('pages/atelier-yuzu-bis.md');
+        expect(target).toBe(mapped);
+        await expect(stat(join(out, target))).resolves.toBeDefined();
+      });
+    });
+
     it('resolves relative links like absolute ones, writing those left unresolved as absolute URLs', async () => {
       const wxr = await linkedExport('relative.xml', [
         [

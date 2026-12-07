@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import type { CorpusItem } from '../../../src/corpus/classify.js';
 import { sha256 } from '../../../src/corpus/manifest.js';
-import type { Manifest } from '../../../src/corpus/manifest.js';
-import { planCorpus } from '../../../src/corpus/plan.js';
+import type { Manifest, ManifestItem } from '../../../src/corpus/manifest.js';
+import { planCorpus, resumeOf } from '../../../src/corpus/plan.js';
 import type { CorpusPlan, GeneratedItem } from '../../../src/corpus/plan.js';
 import type { ItemKind } from '../../../src/corpus/provenance.js';
 import type { AcquiredMedia } from '../../../src/media/acquire.js';
@@ -232,5 +232,68 @@ describe('planCorpus', () => {
       expect(plan.writes).toEqual([]);
       expect(plan.manifest.items.map((i) => i.wpId)).toEqual([610, 611]);
     });
+  });
+});
+
+describe('resumeOf', () => {
+  const ENTRY: ManifestItem = {
+    wpId: 612,
+    kind: 'page',
+    fileSlug: 'atelier-sumac-lunaire',
+    url: 'https://example.test/atelier-sumac-lunaire/',
+    files: { 'pages/atelier-sumac-lunaire.md': sha256('as generated') },
+  };
+  const item = { wpId: 612, fileSlug: 'atelier-sumac-ancien' };
+  const COMPUTED = 'pages/atelier-sumac-ancien.md';
+  const edited = new Map([['pages/atelier-sumac-lunaire.md', sha256('edited by hand')]]);
+  const untouched = new Map([['pages/atelier-sumac-lunaire.md', sha256('as generated')]]);
+
+  it('points a kept (manual) item at its recorded main document', () => {
+    expect(resumeOf(item, COMPUTED, ENTRY, { diskHashes: edited, regenerate: new Set() })).toEqual({
+      named: false,
+      keptManual: true,
+      mainPath: 'pages/atelier-sumac-lunaire.md',
+    });
+  });
+
+  it('points an item named for regeneration at its computed main document', () => {
+    for (const name of ['612', 'atelier-sumac-ancien']) {
+      expect(resumeOf(item, COMPUTED, ENTRY, { diskHashes: edited, regenerate: new Set([name]) })).toEqual({
+        named: true,
+        keptManual: false,
+        mainPath: COMPUTED,
+      });
+    }
+  });
+
+  it('points an item not edited by hand, or new, at its computed main document', () => {
+    const state = { diskHashes: untouched, regenerate: new Set<string>() };
+    expect(resumeOf(item, COMPUTED, ENTRY, state)).toEqual({ named: false, keptManual: false, mainPath: COMPUTED });
+    expect(resumeOf(item, COMPUTED, undefined, state)).toEqual({ named: false, keptManual: false, mainPath: COMPUTED });
+  });
+
+  it('takes the main document of the recorded kind when the kind changed', () => {
+    const article: ManifestItem = {
+      ...ENTRY,
+      kind: 'article',
+      files: { 'articles/galettes.md': sha256('as generated') },
+    };
+    const disk = new Map([['articles/galettes.md', sha256('edited by hand')]]);
+    expect(resumeOf(item, 'recipes/galettes.gram', article, { diskHashes: disk, regenerate: new Set() }).mainPath).toBe('articles/galettes.md');
+  });
+
+  it('agrees with the url map of planCorpus when the file slug changed', () => {
+    const first = run();
+    const disk = diskAfter(first, GENERATED);
+    disk.set('pages/atelier-sumac-lunaire.md', sha256('edited by hand'));
+    const renamed = [...GENERATED.slice(0, 2), markdown(612, 'page', 'atelier-sumac-ancien')];
+    const plan = run({ generated: renamed, previous: first.manifest, diskHashes: disk });
+    expect(plan.statuses[2]!.status).toBe('kept (manual)');
+    const decided = resumeOf({ wpId: 612, fileSlug: 'atelier-sumac-ancien' }, 'pages/atelier-sumac-ancien.md', first.manifest.items[2], {
+      diskHashes: disk,
+      regenerate: new Set(),
+    });
+    expect(plan.urlMap[2]!.path).toBe(decided.mainPath);
+    expect(decided.mainPath).toBe('pages/atelier-sumac-lunaire.md');
   });
 });

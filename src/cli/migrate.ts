@@ -14,7 +14,7 @@ import { linkIndex, linkResolverFor, unresolvedLinkDiagnostics } from '../corpus
 import type { LinkIndex } from '../corpus/links.js';
 import type { Manifest, ManifestItem } from '../corpus/manifest.js';
 import { markdownDocument } from '../corpus/markdown.js';
-import { planCorpus } from '../corpus/plan.js';
+import { planCorpus, resumeOf } from '../corpus/plan.js';
 import type { CorpusPlan, GeneratedItem, PlannedFile } from '../corpus/plan.js';
 import { provenanceOf } from '../corpus/provenance.js';
 import type { ItemKind } from '../corpus/provenance.js';
@@ -95,18 +95,27 @@ function itemPaths(layout: OutputLayout, kind: ItemKind, fileSlug: string) {
 
 /**
  * The internal-link index of the run, built from every corpus item before any document is
- * rendered. Each target is the item's main document as the url map records it: its `.gram` for
- * a recipe, its `.md` otherwise (see `planCorpus`).
+ * rendered. Each target is the item's main document as the url map records it (`resumeOf`, shared
+ * with `planCorpus`): the recorded one of a kept (manual) item, otherwise its `.gram` for a recipe
+ * and its `.md` for anything else.
  */
-function linkIndexOf(doc: PublishableDocument, classification: Classification, layout: OutputLayout): LinkIndex {
+function linkIndexOf(
+  doc: PublishableDocument,
+  classification: Classification,
+  layout: OutputLayout,
+  state: { previous: Manifest | null } & Parameters<typeof resumeOf>[3],
+): LinkIndex {
   const inCorpus = new Set(classification.items.map((c) => c.item.id));
+  const previousById = new Map((state.previous?.items ?? []).map((entry) => [entry.wpId, entry]));
   return linkIndex({
     channelLink: doc.site.link,
     baseSiteUrl: doc.site.baseSiteUrl,
     itemUrls: doc.items.map((item) => item.link),
     targets: classification.items.map((c) => {
       const paths = itemPaths(layout, c.kind, c.fileSlug);
-      return { url: c.item.link, path: c.kind === 'recipe' ? paths.gram : paths.md };
+      const computed = c.kind === 'recipe' ? paths.gram : paths.md;
+      const { mainPath } = resumeOf({ wpId: c.item.id, fileSlug: c.fileSlug }, computed, previousById.get(c.item.id), state);
+      return { url: c.item.link, path: mainPath ?? computed };
     }),
     excludedUrls: doc.items.filter((item) => CONTENT_TYPES.has(item.type) && !inCorpus.has(item.id)).map((item) => item.link),
   });
@@ -162,7 +171,8 @@ export async function migrate(options: MigrateOptions): Promise<{ report: Migrat
     ...downloads.filter((d) => (diskHashes.get(d.path) ?? null) !== null).map((d) => d.path),
   ]);
 
-  const links = linkIndexOf(doc, classification, layout);
+  const regenerate = new Set(options.regenerate);
+  const links = linkIndexOf(doc, classification, layout, { previous, diskHashes, regenerate });
   const diagnostics: ReportDiagnostic[] = [];
   const generated: GeneratedItem[] = [];
   const checks = new Map<number, ReportItemInput>();
@@ -176,7 +186,7 @@ export async function migrate(options: MigrateOptions): Promise<{ report: Migrat
     diagnostics.push(...unresolvedLinkDiagnostics(c.item.id, hrefsOf(c.item.contentHtml), links, c.item.link));
   }
 
-  const plan = planCorpus({ generated, media, previous, diskHashes, regenerate: new Set(options.regenerate) });
+  const plan = planCorpus({ generated, media, previous, diskHashes, regenerate });
 
   // A kept (manual) item is checked as it stands on disk, not as it would be generated.
   const byId = new Map(classification.items.map((c) => [c.item.id, c]));
