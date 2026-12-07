@@ -284,7 +284,7 @@ export function generateDraft(
       if (parsed.issues.length) notes.push(`ingredient needs review (${parsed.issues.join(', ')}): ${ing.text}`);
       const items = listItems(parsed, pack);
       const names = items.map((item) => item.name);
-      const specs = items.map(({ name, amount, unit }) => ({ name, amount, unit, note: parsed.note, optional: parsed.optional }));
+      const specs = items.map(({ name, amount, unit, note, optional }) => ({ name, amount, unit, note, optional }));
       const othersOf = (id: string) => allNames.filter((o) => slugify(o.toLowerCase()) !== id);
       // A "+" line of one ingredient places each quantity only on a mention whose text states
       // it; when no text states any, the first quantity is linked as on any other line.

@@ -352,6 +352,66 @@ describe('checkFaithfulness on a list line whose items state their own quantitie
     expect(draft.notes).toContain(`ingredient needs review (possible-list): ${line}`);
     expect(ingredientErrors(check(html, draft))).toEqual([]);
   });
+
+  /** Every compiled usage of the draft, as id, preparation note and optional marker. */
+  const metadataOf = (gram: string) => {
+    const compiled = runToolchain(gram).compiled;
+    return (compiled?.sections ?? []).flatMap((s) =>
+      stepsOf(s).flatMap((step) =>
+        step.content.flatMap((t) => {
+          const u = ingredientToken(t);
+          const optional = (t as { modifiers?: string[] }).modifiers?.includes('optional') ?? false;
+          return u ? [{ id: u.id, note: u.note, optional }] : [];
+        }),
+      ),
+    );
+  };
+  const rice = { id: 'riz', note: null, optional: false };
+
+  it.each([
+    [
+      'a note inside a middle item',
+      '1 oignon, 2 échalotes (émincées), 3 carottes',
+      [
+        { id: 'oignon', note: null, optional: false },
+        { id: 'echalotes', note: 'émincées', optional: false },
+        { id: 'carottes', note: null, optional: false },
+      ],
+    ],
+    [
+      'a note inside the first item',
+      '1 oignon (émincé), 2 échalotes',
+      [
+        { id: 'oignon', note: 'émincé', optional: false },
+        { id: 'echalotes', note: null, optional: false },
+      ],
+    ],
+    [
+      'an optional marker on a later item',
+      '1 oignon, facultatif : 2 échalotes',
+      [
+        { id: 'oignon', note: null, optional: false },
+        { id: 'echalotes', note: null, optional: true },
+      ],
+    ],
+  ])('gives %s to that item alone, with a clean check', (_, line, usages) => {
+    const html = htmlOf(line);
+    const draft = draftOf(html);
+    expect(metadataOf(draft.gram)).toEqual([...usages, rice]);
+    expect(ingredientErrors(check(html, draft))).toEqual([]);
+  });
+
+  it.each([
+    ['a note after the last item', '1 oignon, 2 échalotes (émincées)'],
+    ['a leading optional marker', 'facultatif : 1 oignon, 2 échalotes'],
+  ])('keeps a line whose metadata may cover every item (%s) whole, flagged for review', (_, line) => {
+    const html = htmlOf(line);
+    const draft = draftOf(html);
+    expect(draft.review.ingredientIds[line]).toBeUndefined();
+    expect(draft.notes.some((n) => n.startsWith('ingredient needs review (') && n.includes('possible-list') && n.endsWith(`: ${line}`))).toBe(true);
+    expect(metadataOf(draft.gram).map((u) => u.id)).not.toContain('echalotes');
+    expect(ingredientErrors(check(html, draft))).toEqual([]);
+  });
 });
 
 describe('checkFaithfulness on a "name : details" list line', () => {
