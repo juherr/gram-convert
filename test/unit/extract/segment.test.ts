@@ -291,3 +291,158 @@ describe('segmentPost on an ordered list after an unordered ingredient list', ()
     expect(texts(post.groups[1]?.ingredients ?? [])).toEqual(['le jus d\'un yuzu', '12 g de sumac']);
   });
 });
+
+describe('segmentPost on text after the last step', () => {
+  const head = [line('Ingrédients :'), line('3 panais', [], true), line('25 cl de lait d\'avoine', [], true)];
+  const recipe = (...after: Line[]) => segmentPost([...head, ...after], fr);
+  const steps = (post: ReturnType<typeof recipe>) => texts(post.groups.at(-1)?.body ?? []);
+
+  it('moves a personal note, a variant and an emphasised serving suggestion to the outro', () => {
+    const post = segment('trailing-editorial.html');
+
+    expect(steps(post)).toEqual([
+      'Épluchez les panais et coupez-les en dés.',
+      'Faites dorer les panais 12 minutes dans le beurre avec le sumac.',
+      'Servez aussitôt.',
+    ]);
+    expect(texts(post.outro)).toEqual([
+      'Je le prépare toujours la veille de mes randonnées : réchauffé, il est encore meilleur.',
+      'Pour une version plus douce, remplacez le sumac par une pincée de cumin.',
+      'Ce crumble accompagne très bien une volaille rôtie ou un simple bol de riz.',
+    ]);
+    expect(post.trailingAmbiguous).toBeNull();
+    expect(post.diagnostics).toEqual([]);
+  });
+
+  it('keeps genuine closing steps that read like a serving note in the method', () => {
+    const post = segment('trailing-step.html');
+
+    expect(steps(post)).toEqual([
+      'Faites cuire les panais 23 minutes dans le lait d\'avoine, puis mixez.',
+      'Laisser refroidir avant de démouler.',
+      'Au moment de servir, parsemez de zestes de yuzu.',
+      'À déguster tiède !',
+    ]);
+    expect(post.outro).toEqual([]);
+    expect(post.trailingAmbiguous).toBeNull();
+  });
+
+  it('leaves a closing line with neither an action nor an editorial signal in place and reports it', () => {
+    const post = segment('trailing-ambiguous.html');
+
+    expect(steps(post).at(-1)).toBe('Le flan est cuit lorsque la lame d\'un couteau ressort sèche.');
+    expect(post.outro).toEqual([]);
+    expect(post.trailingAmbiguous?.line.text).toBe('Le flan est cuit lorsque la lame d\'un couteau ressort sèche.');
+    expect(post.trailingAmbiguous?.detail).toBe('method line 3 of 3');
+  });
+
+  it('moves a paragraph after an ordered list of steps to the outro', () => {
+    const post = segment('ol-steps-trailing.html');
+
+    expect(steps(post)).toEqual([
+      'Épluchez les panais et coupez-les en tronçons.',
+      'Faites cuire les panais 23 minutes dans le lait d\'avoine.',
+      'Mixez le tout et servez tiède.',
+    ]);
+    expect(texts(post.outro)).toEqual(['Ce flan se garde deux jours au frais, sous un torchon.']);
+  });
+
+  it('reports a paragraph asking for an action after an ordered list of steps, and keeps it', () => {
+    const item = (text: string, list: 'ordered' | 'unordered'): Line => ({ ...line(text, [], true), list });
+    const post = segmentPost(
+      [
+        line('Ingrédients :'),
+        item('3 panais', 'unordered'),
+        item('Mixez les panais.', 'ordered'),
+        item('Versez dans un moule.', 'ordered'),
+        line('Servez avec une salade de mâche.'),
+      ],
+      fr,
+    );
+
+    expect(steps(post)).toEqual(['Mixez les panais.', 'Versez dans un moule.', 'Servez avec une salade de mâche.']);
+    expect(post.outro).toEqual([]);
+    expect(post.trailingAmbiguous?.detail).toBe('method line 3 of 3');
+  });
+
+  it('moves every line from a tips heading on, actions included', () => {
+    const post = recipe(line('Mixez les panais.'), line('Astuces :', ['strong']), line('Ajoutez une pincée de sumac au moment de servir.'));
+
+    expect(steps(post)).toEqual(['Mixez les panais.']);
+    expect(texts(post.outro)).toEqual(['Astuces :', 'Ajoutez une pincée de sumac au moment de servir.']);
+    expect(post.trailingAmbiguous).toBeNull();
+  });
+
+  it('moves a note that opens with an advice prefix, even when it asks for an action', () => {
+    const post = recipe(line('Mixez les panais.'), line('NB : piquez le flan, la lame doit ressortir sèche.'));
+
+    expect(texts(post.outro)).toEqual(['NB : piquez le flan, la lame doit ressortir sèche.']);
+  });
+
+  it('moves a whole-line aside in parentheses', () => {
+    const post = recipe(line('Mixez les panais.'), line('(Une cuillère de tahini ne gâche rien, bien au contraire.)'));
+
+    expect(texts(post.outro)).toEqual(['(Une cuillère de tahini ne gâche rien, bien au contraire.)']);
+  });
+
+  it('reports a personal aside inside a step asking for an action, and keeps it', () => {
+    const post = recipe(line('Mixez les panais.'), line('Enfournez 20 minutes, mon four chauffe fort.'));
+
+    expect(post.outro).toEqual([]);
+    expect(post.trailingAmbiguous?.line.text).toBe('Enfournez 20 minutes, mon four chauffe fort.');
+  });
+
+  it('keeps emphasised closing steps when the whole method is emphasised', () => {
+    const post = recipe(line('Mixez les panais.', ['em']), line('Servez chaud.', ['em']));
+
+    expect(steps(post)).toEqual(['Mixez les panais.', 'Servez chaud.']);
+    expect(post.outro).toEqual([]);
+    expect(post.trailingAmbiguous).toBeNull();
+  });
+
+  it('moves an emphasised closing line without an action after plain steps', () => {
+    const post = recipe(line('Mixez les panais.'), line('Un régal par temps de grêle.', ['em']));
+
+    expect(texts(post.outro)).toEqual(['Un régal par temps de grêle.']);
+  });
+
+  it('stops at the first step from the end: an editorial line between steps stays', () => {
+    const post = recipe(line('Mixez les panais.'), line('Je les aime bien cuits.'), line('Servez chaud.'));
+
+    expect(steps(post)).toEqual(['Mixez les panais.', 'Je les aime bien cuits.', 'Servez chaud.']);
+    expect(post.outro).toEqual([]);
+  });
+
+  it('never empties the method: its first line stays, reported when it reads as editorial', () => {
+    const post = recipe(line('Je ne mesure jamais rien.'), line('Je goûte, voilà tout.'));
+
+    expect(steps(post)).toEqual(['Je ne mesure jamais rien.']);
+    expect(texts(post.outro)).toEqual(['Je goûte, voilà tout.']);
+    expect(post.trailingAmbiguous?.detail).toBe('method line 1 of 1');
+  });
+
+  it('carries an image between moved lines along with them', () => {
+    const image: Line = { ...line(''), images: [{ src: 'https://example.test/a.jpg', alt: 'Le flan', href: null }] };
+    const post = recipe(line('Mixez les panais.'), line('Je le sers froid.'), image, line('Je le sers aussi tiède.'));
+
+    expect(post.outro).toHaveLength(3);
+    expect(post.outro[1]).toBe(image);
+  });
+
+  it('reads only the last group: a group before it keeps its lines', () => {
+    const post = segmentPost(
+      [line('Pour la pâte :'), line('90 g de semoule', [], true), line('Je la fais la veille.'), ...head, line('Mixez les panais.')],
+      fr,
+    );
+
+    expect(texts(post.groups[0]?.body ?? [])).toEqual(['Je la fais la veille.']);
+    expect(post.outro).toEqual([]);
+  });
+
+  it('has no outro when the post has no ingredient group', () => {
+    const post = segmentPost([line('Je goûte, voilà tout.')], fr);
+
+    expect(post.outro).toEqual([]);
+    expect(post.trailingAmbiguous).toBeNull();
+  });
+});

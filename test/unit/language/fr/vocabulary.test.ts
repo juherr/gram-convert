@@ -38,6 +38,9 @@ describe('pattern fields', () => {
     ['exclusion', 'sauf le panais', 'mettez à part le panais'],
     ['servingsInHeading', 'pour environ 6', 'pour la sauce'],
     ['durationMention', '20 minutes', '20 g'],
+    ['instruction', 'Au moment de servir, décorez de yuzu', 'Vous pouvez ajouter du miel'],
+    ['firstPerson', "J'ajoute parfois du yuzu", 'Ajoutez du yuzu'],
+    ['editorialLead', 'Pour une version plus douce, remplacez le sumac', 'Pour la pâte au sumac :'],
   ];
 
   it.each(cases)('%s matches %j and not %j', (field, matching, other) => {
@@ -90,5 +93,34 @@ describe('word fields', () => {
   it('maps a seasoning to the imperative that adds it', () => {
     expect(vocabulary.seasoningVerb['sel']).toBe('salez');
     expect(vocabulary.seasoningVerb['sumac']).toBeUndefined();
+  });
+});
+
+describe('instruction', () => {
+  it.each([
+    'Servir aussitôt.',
+    'Laisser refroidir avant de démouler.',
+    'À déguster tiède !',
+    'A déguster froid.',
+    'Mélanger :',
+    'Dégustez !',
+    'Faites refroidir sur une grille.',
+    'Servez-le avec une salade de mâche.',
+    'Au moment de servir, parsemez de zestes de yuzu.',
+    'Si vous le souhaitez, ajoutez une pincée de sumac.',
+  ])('reads %j as an action', (text) => {
+    expect(vocabulary.instruction.test(text)).toBe(true);
+  });
+
+  it.each([
+    'Vous pouvez ajouter un peu de miel si vous le souhaitez.',
+    'Depuis, la voisine réclame une part à chaque solstice.',
+    "Je la prépare toujours la veille, c'est encore meilleur.",
+    'Votre flan est prêt.',
+    'Hier encore, le panais manquait.',
+    'Le flan est cuit lorsque la lame ressort sèche.',
+    'Il en reste assez pour le nez du chat.',
+  ])('does not read %j as an action', (text) => {
+    expect(vocabulary.instruction.test(text)).toBe(false);
   });
 });

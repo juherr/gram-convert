@@ -23,9 +23,23 @@ export interface SegmentDiagnostic {
   lines: string[];
 }
 
+/** A line after the last step that reads neither as a step nor as editorial text. */
+export interface TrailingAmbiguity {
+  line: Line;
+  /** Its place in the method, e.g. `method line 9 of 9`; no recipe text. */
+  detail: string;
+}
+
 export interface SegmentedPost {
   intro: Line[];
   groups: IngredientGroup[];
+  /**
+   * Editorial text after the last step (a note, a variant, a serving suggestion, an aside), taken
+   * out of the last group's body in order, image lines between them included.
+   */
+  outro: Line[];
+  /** The closing line the outro stopped at when it could not tell a step from editorial text. */
+  trailingAmbiguous: TrailingAmbiguity | null;
   diagnostics: SegmentDiagnostic[];
 }
 
@@ -191,5 +205,72 @@ export function segmentPost(source: Line[], pack: LanguagePack): SegmentedPost {
   flushStray();
 
   if (groups.length === 0) diagnostics.push({ code: 'no-ingredient-group', lines: [] });
-  return { intro, groups, diagnostics };
+  const { outro, ambiguous } = splitOutro(groups, pack);
+  const method = groups.flatMap((g) => g.body).filter((l) => l.text);
+  const trailingAmbiguous = ambiguous && { line: ambiguous, detail: `method line ${method.indexOf(ambiguous) + 1} of ${method.length}` };
+  return { intro, groups, outro, trailingAmbiguous, diagnostics };
+}
+
+type TrailingVerdict = 'step' | 'editorial' | 'ambiguous';
+
+const EMPHASIS = (l: Line) => l.marks.includes('em') || l.marks.includes('strong');
+/** A line wholly inside parentheses, closing punctuation aside. */
+const PARENTHESISED = /^\s*\(.*\)\s*[.!…]*\s*$/;
+
+/** A lead that labels the line as editorial whatever it asks for: a note, a tip, a variant. */
+const opensEditorially = (l: Line, pack: LanguagePack) =>
+  pack.vocabulary.advicePrefix.test(l.text) || pack.vocabulary.editorialLead.test(l.text);
+
+/**
+ * How a line after the steps reads, against the lines of its body before it. An ordered list item
+ * is a step. A note, tip or variant lead makes it editorial. A first-person marker, a whole-line
+ * aside, an emphasis the steps above do not carry, or a paragraph after an ordered list of steps
+ * makes it editorial, unless it also asks for an action: then it is ambiguous. Without any of
+ * these, an action (an instruction or a duration) is a step, and anything else is ambiguous.
+ */
+function trailingVerdict(body: Line[], k: number, pack: LanguagePack): TrailingVerdict {
+  const l = body[k] as Line;
+  if (l.list === 'ordered') return 'step';
+  if (opensEditorially(l, pack)) return 'editorial';
+  const before = body.slice(0, k).filter((b) => b.text);
+  const action = pack.vocabulary.instruction.test(l.text) || pack.vocabulary.durationMention.test(l.text);
+  const editorial =
+    pack.vocabulary.firstPerson.test(l.text) ||
+    PARENTHESISED.test(l.text) ||
+    (EMPHASIS(l) && before.some((b) => !EMPHASIS(b))) ||
+    (!l.listItem && before.some((b) => b.list === 'ordered'));
+  if (editorial) return action ? 'ambiguous' : 'editorial';
+  return action ? 'step' : 'ambiguous';
+}
+
+/**
+ * Splits the editorial text after the last step off the last group's body. A notes, tips or
+ * variants heading after a step opens it, with every line that follows. Before that, lines are
+ * read from the end and join it while they read as editorial; the first step stops the reading,
+ * and so does an ambiguous line, which stays and is reported. The first line of the body is
+ * never taken: the method keeps a step, and that line is reported when it reads otherwise.
+ */
+function splitOutro(groups: IngredientGroup[], pack: LanguagePack): { outro: Line[]; ambiguous: Line | null } {
+  const last = groups.at(-1);
+  const body = last?.body ?? [];
+  const texts = body.flatMap((l, i) => (l.text ? [i] : []));
+  const first = texts[0];
+  if (!last || first === undefined) return { outro: [], ambiguous: null };
+  const heading = texts.find((i) => i > first && opensEditorially(body[i] as Line, pack) && isShortLabel(body[i] as Line));
+  let start = heading ?? body.length;
+  let ambiguous: Line | null = null;
+  let stopped = false;
+  for (const k of texts.filter((i) => i > first && i < start).reverse()) {
+    const verdict = trailingVerdict(body, k, pack);
+    if (verdict !== 'editorial') {
+      if (verdict === 'ambiguous') ambiguous = body[k] as Line;
+      stopped = true;
+      break;
+    }
+    start = k;
+  }
+  // Every line after the first one moves: the first one stays, reported unless it is a step.
+  if (!stopped && start < body.length && trailingVerdict(body, first, pack) !== 'step') ambiguous = body[first] as Line;
+  last.body = body.slice(0, start);
+  return { outro: body.slice(start), ambiguous };
 }

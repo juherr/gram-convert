@@ -133,6 +133,14 @@ export interface LanguageVocabulary {
   servingsInHeading: RegExp;
   /** A text mentioning a duration. */
   durationMention: RegExp;
+
+  // Text after the last step: predicates on a whole line, read by the segmentation.
+  /** A sentence that asks for an action: an infinitive lead, or an imperative. */
+  instruction: RegExp;
+  /** A first-person marker: the author telling, not the recipe asking. */
+  firstPerson: RegExp;
+  /** A lead announcing a variant, a serving suggestion or notes. */
+  editorialLead: RegExp;
 }
 
 export interface LanguagePack {

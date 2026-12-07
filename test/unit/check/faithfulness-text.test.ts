@@ -237,3 +237,49 @@ describe('checkFaithfulness: images and links', () => {
     expect(codes(check(html, remote, { article, gram }))).toEqual(['image-missing', 'link-missing']);
   });
 });
+
+describe('checkFaithfulness: editorial text after the last step', () => {
+  const html = recipe('Pilez le sumac.', 'Je le pile toujours au mortier de ma grand-tante.');
+  const outro = 'Je le pile toujours au mortier de ma grand-tante.';
+  const draft = draftOf(html);
+
+  it('accepts the outro in the article and lists it after the steps', () => {
+    const report = check(html, draft);
+
+    expect(report.errors).toEqual([]);
+    expect(report.lines.at(-1)).toEqual({ role: 'outro', text: outro, location: 'article' });
+  });
+
+  it('flags the outro kept as a Gram step, once, and not as added text', () => {
+    const report = check(html, draft, { gram: `${draft.gram}\n${outro}\n`, article: '\n' });
+
+    expect(report.errors).toEqual([{ code: 'editorial-in-steps', source: outro }]);
+    expect(report.lines.at(-1)?.location).toBe('gram');
+  });
+
+  it('accepts the outro kept as a step when the review declares it', () => {
+    const review = {
+      ...draft.review,
+      interpretations: [...draft.review.interpretations, { source: outro, as: 'step', reason: 'a closing step after all' }],
+    };
+    const report = check(html, draft, { gram: `${draft.gram}\n${outro}\n`, article: '\n', review });
+
+    expect(report.errors).toEqual([]);
+  });
+
+  it('reports an outro found nowhere as a missing line', () => {
+    const report = check(html, draft, { article: '\n' });
+
+    expect(report.errors).toEqual([{ code: 'line-missing', source: outro }]);
+  });
+
+  it('reports an image of the outro missing from the article', () => {
+    const withImage = `${recipe('Pilez le sumac.', outro)}\n<img src="https://example.test/b.jpg" alt="Le mortier" />`;
+    const d = draftOf(withImage);
+
+    expect(check(withImage, d).errors).toEqual([]);
+    expect(codes(check(withImage, d, { article: replaceOnce(d.article, '](https://example.test/b.jpg)', '](https://example.test/c.jpg)') }))).toEqual([
+      'image-missing',
+    ]);
+  });
+});

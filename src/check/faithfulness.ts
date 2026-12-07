@@ -45,7 +45,8 @@ export type FaithfulnessErrorCode =
   | 'quantity-contradicts-text'
   | 'group-without-steps'
   | 'timer-back-reference'
-  | 'timer-rate';
+  | 'timer-rate'
+  | 'editorial-in-steps';
 
 export interface FaithfulnessError {
   code: FaithfulnessErrorCode;
@@ -59,7 +60,7 @@ export interface FaithfulnessReport {
   errors: FaithfulnessError[];
   toolchain: { parsed: boolean; formatted: boolean; warnings: { code: string; message: string }[] };
   ingredients: { source: number; matched: number; reinterpreted: number };
-  lines: { role: 'intro' | 'heading' | 'step'; text: string; location: LineLocation | null }[];
+  lines: { role: 'intro' | 'heading' | 'step' | 'outro'; text: string; location: LineLocation | null }[];
   images: { src: string; found: boolean }[];
   rewritesApplied: Record<string, number>;
 }
@@ -506,6 +507,7 @@ function checkLines(ctx: CheckContext): Pick<FaithfulnessReport, 'lines' | 'rewr
       ...(g.heading ? [{ role: 'heading' as const, text: g.heading.text, location: null }] : []),
       ...g.body.filter((l) => l.text).map((l) => ({ role: 'step' as const, text: l.text, location: null })),
     ]),
+    ...seg.outro.filter((l) => l.text).map((l) => ({ role: 'outro' as const, text: l.text, location: null })),
   ];
 
   let cursor = 0;
@@ -515,15 +517,17 @@ function checkLines(ctx: CheckContext): Pick<FaithfulnessReport, 'lines' | 'rewr
     const needle = squash(rewrite(line.text));
     let location: LineLocation | null = null;
     // Interpretations cover headings and yields. An instruction is checked like any step: an
-    // instruction once read as a list heading would vanish behind it.
+    // instruction once read as a list heading would vanish behind it. Editorial text after the
+    // last step belongs to the article: kept as a step, it needs that reading declared.
     if (dropped.has(raw)) location = 'dropped';
-    else if (interpreted.has(raw) && line.role !== 'step') location = 'interpreted';
+    else if (interpreted.has(raw) && line.role !== 'step' && line.role !== 'outro') location = 'interpreted';
     else {
       const at = needle ? gramText.indexOf(needle, cursor) : -1;
       if (at >= 0) {
         gaps.push(gramText.slice(cursor, at));
         cursor = at + needle.length;
         location = 'gram';
+        if (line.role === 'outro' && !interpreted.has(raw)) errors.push({ code: 'editorial-in-steps', source: line.text });
       } else if (article.includes(raw)) {
         location = 'article';
         // An instruction leaving the recipe for the editorial text is a decision to declare.
@@ -562,7 +566,7 @@ function checkYield(ctx: CheckContext) {
 function checkImages(ctx: CheckContext): FaithfulnessReport['images'] {
   const { input, resolveImage, seg, errors } = ctx;
   const images = seg.intro
-    .concat(seg.groups.flatMap((g) => [...(g.heading ? [g.heading] : []), ...g.body]))
+    .concat(seg.groups.flatMap((g) => [...(g.heading ? [g.heading] : []), ...g.body]), seg.outro)
     .flatMap((l) => l.images)
     .map((img) => {
       const file = resolveImage(img.src);
