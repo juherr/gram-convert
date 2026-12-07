@@ -86,20 +86,24 @@ keeps its remote URL.
   run reads as a sentence without a leading quantity; a numbered ingredient list, or a run
   whose signals disagree, stays where it was. The steps keep the `list-in-steps` diagnostic.
 - Text after the last step is split off the last group's body into an **outro** when it reads
-  as editorial: a note, a variant, a serving suggestion, an aside. A notes, tips or variants
-  heading after a step opens it with every line that follows. Before that, lines are read from
-  the end, and each one is:
+  as editorial: a note, a variant, a serving suggestion, an aside. Lines are read from the end,
+  and each one is:
   - a **step** when it is an item of an ordered list, or asks for an action (an infinitive
     lead, an imperative, a duration) without any editorial signal;
   - **editorial** when it opens with an advice or variant lead (`advicePrefix`,
-    `editorialLead`), or carries a weaker signal without asking for an action: a first-person
-    marker, a whole-line parenthesised aside, an emphasis the steps above do not carry, or a
-    paragraph after an ordered list of steps;
-  - **ambiguous** otherwise: a weak signal with an action, or neither signal nor action.
+    `editorialLead`), or, without asking for an action, carries a first-person marker, follows
+    a notes, tips or variants heading (the lead alone, a colon at most after it), or is a
+    whole-line parenthesised aside without a number;
+  - **ambiguous** otherwise: an editorial signal with an action, neither signal nor action, or
+    only a weak signal, with or without an action: an emphasis the steps above do not carry, or
+    a paragraph after an ordered list of steps. A weak signal alone never moves a line.
 
-  The reading stops at the first step or ambiguous line; an ambiguous one stays in the method
-  and is returned as `trailingAmbiguous`, with its place in the method (`method line 9 of 9`).
-  The first line of the body never moves, so the last group keeps a step.
+  A notes heading moves with the editorial lines after it, but a line after it that asks for an
+  action is ambiguous: a tip line between steps (`Astuce : …`, `Pour une version …`) moves
+  nothing after it. The reading stops at the first step or ambiguous line; an ambiguous one
+  stays in the method and is returned as `trailingAmbiguous`, with its place in the method
+  (`method line 9 of 9`). The first line of the body never moves, so the last group keeps a
+  step.
 - `extract/inventory` builds content-free statistics over a WXR document: counts, public slugs
   and public permalinks only.
 - `gram/annotate` marks durations, temperatures and ingredient mentions in the instruction text.
@@ -132,7 +136,8 @@ error, under one of 22 codes, checked in this order:
   dropped (`line-missing`, `step-interpreted`, `step-moved-undeclared` for an instruction moved
   to the article without a declaration); Gram text no source line accounts for must be a
   declared addition (`text-added`). Outro lines belong to the article: one kept as a Gram step
-  is `editorial-in-steps`, unless the review declares that reading as an interpretation;
+  is `editorial-in-steps`, unless the review declares that reading as an interpretation, and one
+  in the article needs its move declared, like an instruction (`step-moved-undeclared`);
 - **yield**: a heading stating a yield leaves `portions` or `makes` in the frontmatter
   (`yield-missing`);
 - **images and links**: every image is in the article, under its URL or its resolved file

@@ -308,7 +308,7 @@ describe('segmentPost on text after the last step', () => {
     expect(texts(post.outro)).toEqual([
       'Je le prépare toujours la veille de mes randonnées : réchauffé, il est encore meilleur.',
       'Pour une version plus douce, remplacez le sumac par une pincée de cumin.',
-      'Ce crumble accompagne très bien une volaille rôtie ou un simple bol de riz.',
+      'Chez moi, ce crumble accompagne très bien une volaille rôtie ou un simple bol de riz.',
     ]);
     expect(post.trailingAmbiguous).toBeNull();
     expect(post.diagnostics).toEqual([]);
@@ -336,7 +336,7 @@ describe('segmentPost on text after the last step', () => {
     expect(post.trailingAmbiguous?.detail).toBe('method line 3 of 3');
   });
 
-  it('moves a paragraph after an ordered list of steps to the outro', () => {
+  it('moves a first-person paragraph after an ordered list of steps to the outro', () => {
     const post = segment('ol-steps-trailing.html');
 
     expect(steps(post)).toEqual([
@@ -344,8 +344,23 @@ describe('segmentPost on text after the last step', () => {
       'Faites cuire les panais 23 minutes dans le lait d\'avoine.',
       'Mixez le tout et servez tiède.',
     ]);
-    expect(texts(post.outro)).toEqual(['Ce flan se garde deux jours au frais, sous un torchon.']);
+    expect(texts(post.outro)).toEqual(['Je garde ce flan deux jours au frais, sous un torchon.']);
   });
+
+  it.each(['Le flan est cuit lorsque la lame ressort sèche.', 'Le four doit être préchauffé à 200 °C.', 'Ce flan se garde deux jours au frais.'])(
+    'reports a recipe fact %j after an ordered list of steps, and keeps it',
+    (fact) => {
+      const item = (text: string, list: 'ordered' | 'unordered'): Line => ({ ...line(text, [], true), list });
+      const post = segmentPost(
+        [line('Ingrédients :'), item('3 panais', 'unordered'), item('Mixez les panais.', 'ordered'), item('Versez dans un moule.', 'ordered'), line(fact)],
+        fr,
+      );
+
+      expect(steps(post)).toEqual(['Mixez les panais.', 'Versez dans un moule.', fact]);
+      expect(post.outro).toEqual([]);
+      expect(post.trailingAmbiguous?.detail).toBe('method line 3 of 3');
+    },
+  );
 
   it('reports a paragraph asking for an action after an ordered list of steps, and keeps it', () => {
     const item = (text: string, list: 'ordered' | 'unordered'): Line => ({ ...line(text, [], true), list });
@@ -377,13 +392,32 @@ describe('segmentPost on text after the last step', () => {
     expect(post.trailingAmbiguous).toBeNull();
   });
 
-  it('moves every line from a tips heading on, actions included', () => {
-    const post = recipe(line('Mixez les panais.'), line('Astuces :', ['strong']), line('Ajoutez une pincée de sumac au moment de servir.'));
+  it('moves a bare tips heading with the editorial lines after it', () => {
+    const post = recipe(line('Mixez les panais.'), line('Astuces :', ['strong']), line('Le flan se garde deux jours au frais.'));
 
     expect(steps(post)).toEqual(['Mixez les panais.']);
-    expect(texts(post.outro)).toEqual(['Astuces :', 'Ajoutez une pincée de sumac au moment de servir.']);
+    expect(texts(post.outro)).toEqual(['Astuces :', 'Le flan se garde deux jours au frais.']);
     expect(post.trailingAmbiguous).toBeNull();
   });
+
+  it('keeps a line asking for an action after a bare tips heading, and reports it', () => {
+    const post = recipe(line('Mixez les panais.'), line('Astuces', ['strong']), line('Ajoutez une pincée de sumac au moment de servir.'));
+
+    expect(steps(post)).toEqual(['Mixez les panais.', 'Astuces', 'Ajoutez une pincée de sumac au moment de servir.']);
+    expect(post.outro).toEqual([]);
+    expect(post.trailingAmbiguous?.line.text).toBe('Ajoutez une pincée de sumac au moment de servir.');
+  });
+
+  it.each(['Astuce : préchauffez le four à 180 °C', 'Pour une version sans gluten, utilisez de la maïzena', 'Note : four bien chaud'])(
+    'keeps the steps after a tip line %j in the method',
+    (tip) => {
+      const post = recipe(line('Mixez les panais.'), line(tip), line('Versez dans un moule.'), line('Enfournez 30 minutes.'));
+
+      expect(steps(post)).toEqual(['Mixez les panais.', tip, 'Versez dans un moule.', 'Enfournez 30 minutes.']);
+      expect(post.outro).toEqual([]);
+      expect(post.trailingAmbiguous).toBeNull();
+    },
+  );
 
   it('moves a note that opens with an advice prefix, even when it asks for an action', () => {
     const post = recipe(line('Mixez les panais.'), line('NB : piquez le flan, la lame doit ressortir sèche.'));
@@ -412,10 +446,25 @@ describe('segmentPost on text after the last step', () => {
     expect(post.trailingAmbiguous).toBeNull();
   });
 
-  it('moves an emphasised closing line without an action after plain steps', () => {
-    const post = recipe(line('Mixez les panais.'), line('Un régal par temps de grêle.', ['em']));
+  it('reports an emphasised closing line without an action after plain steps, and keeps it', () => {
+    const post = recipe(line('Mixez les panais.'), line('Le flan est cuit lorsque la lame ressort sèche', ['em']));
 
-    expect(texts(post.outro)).toEqual(['Un régal par temps de grêle.']);
+    expect(steps(post)).toEqual(['Mixez les panais.', 'Le flan est cuit lorsque la lame ressort sèche']);
+    expect(post.outro).toEqual([]);
+    expect(post.trailingAmbiguous?.line.text).toBe('Le flan est cuit lorsque la lame ressort sèche');
+  });
+
+  it('moves an emphasised closing line in the first person after plain steps', () => {
+    const post = recipe(line('Mixez les panais.'), line('Un régal, chez moi, par temps de grêle.', ['em']));
+
+    expect(texts(post.outro)).toEqual(['Un régal, chez moi, par temps de grêle.']);
+  });
+
+  it('keeps a whole-line aside in parentheses that states a temperature, and reports it', () => {
+    const post = recipe(line('Mixez les panais.'), line('(Le four à 200 °C, pas plus.)'));
+
+    expect(post.outro).toEqual([]);
+    expect(post.trailingAmbiguous?.line.text).toBe('(Le four à 200 °C, pas plus.)');
   });
 
   it('stops at the first step from the end: an editorial line between steps stays', () => {

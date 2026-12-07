@@ -217,16 +217,28 @@ const EMPHASIS = (l: Line) => l.marks.includes('em') || l.marks.includes('strong
 /** A line wholly inside parentheses, closing punctuation aside. */
 const PARENTHESISED = /^\s*\(.*\)\s*[.!…]*\s*$/;
 
+const EDITORIAL_LEADS = (pack: LanguagePack) => [pack.vocabulary.advicePrefix, pack.vocabulary.editorialLead];
+
 /** A lead that labels the line as editorial whatever it asks for: a note, a tip, a variant. */
-const opensEditorially = (l: Line, pack: LanguagePack) =>
-  pack.vocabulary.advicePrefix.test(l.text) || pack.vocabulary.editorialLead.test(l.text);
+const opensEditorially = (l: Line, pack: LanguagePack) => EDITORIAL_LEADS(pack).some((lead) => lead.test(l.text));
+
+/** A notes, tips or variants heading: the lead alone, a colon at most after it. */
+const isNotesHeading = (l: Line, pack: LanguagePack) =>
+  EDITORIAL_LEADS(pack).some((lead) => {
+    const m = lead.exec(l.text);
+    return m !== null && /^\s*:?\s*$/.test(l.text.slice(m.index + m[0].length));
+  });
+
+/** A number: a temperature, a duration or a quantity, facts of the recipe. */
+const statesFact = (l: Line, pack: LanguagePack) => /\d/.test(l.text) || new RegExp(pack.vocabulary.fractionCharacter).test(l.text);
 
 /**
  * How a line after the steps reads, against the lines of its body before it. An ordered list item
- * is a step. A note, tip or variant lead makes it editorial. A first-person marker, a whole-line
- * aside, an emphasis the steps above do not carry, or a paragraph after an ordered list of steps
- * makes it editorial, unless it also asks for an action: then it is ambiguous. Without any of
- * these, an action (an instruction or a duration) is a step, and anything else is ambiguous.
+ * is a step. A note, tip or variant lead makes it editorial. A first-person marker, or a notes
+ * heading above it, makes it editorial, and so does a whole-line aside without a number; with an
+ * action, such a line is ambiguous. An emphasis the steps above do not carry, or a paragraph after
+ * an ordered list of steps, is too weak alone: such a line is ambiguous. Without any of these, an
+ * action (an instruction or a duration) is a step, and anything else is ambiguous.
  */
 function trailingVerdict(body: Line[], k: number, pack: LanguagePack): TrailingVerdict {
   const l = body[k] as Line;
@@ -236,19 +248,19 @@ function trailingVerdict(body: Line[], k: number, pack: LanguagePack): TrailingV
   const action = pack.vocabulary.instruction.test(l.text) || pack.vocabulary.durationMention.test(l.text);
   const editorial =
     pack.vocabulary.firstPerson.test(l.text) ||
-    PARENTHESISED.test(l.text) ||
-    (EMPHASIS(l) && before.some((b) => !EMPHASIS(b))) ||
-    (!l.listItem && before.some((b) => b.list === 'ordered'));
+    before.some((b) => isNotesHeading(b, pack)) ||
+    (PARENTHESISED.test(l.text) && !statesFact(l, pack));
   if (editorial) return action ? 'ambiguous' : 'editorial';
-  return action ? 'step' : 'ambiguous';
+  const weak = (EMPHASIS(l) && before.some((b) => !EMPHASIS(b))) || (!l.listItem && before.some((b) => b.list === 'ordered'));
+  return action && !weak ? 'step' : 'ambiguous';
 }
 
 /**
- * Splits the editorial text after the last step off the last group's body. A notes, tips or
- * variants heading after a step opens it, with every line that follows. Before that, lines are
- * read from the end and join it while they read as editorial; the first step stops the reading,
- * and so does an ambiguous line, which stays and is reported. The first line of the body is
- * never taken: the method keeps a step, and that line is reported when it reads otherwise.
+ * Splits the editorial text after the last step off the last group's body. Lines are read from
+ * the end and join it while they read as editorial; the first step stops the reading, and so does
+ * an ambiguous line, which stays and is reported. A notes heading is read like any line, and so
+ * are the lines after it: a step after it stops the reading. The first line of the body is never
+ * taken: the method keeps a step, and that line is reported when it reads otherwise.
  */
 function splitOutro(groups: IngredientGroup[], pack: LanguagePack): { outro: Line[]; ambiguous: Line | null } {
   const last = groups.at(-1);
@@ -256,11 +268,10 @@ function splitOutro(groups: IngredientGroup[], pack: LanguagePack): { outro: Lin
   const texts = body.flatMap((l, i) => (l.text ? [i] : []));
   const first = texts[0];
   if (!last || first === undefined) return { outro: [], ambiguous: null };
-  const heading = texts.find((i) => i > first && opensEditorially(body[i] as Line, pack) && isShortLabel(body[i] as Line));
-  let start = heading ?? body.length;
+  let start = body.length;
   let ambiguous: Line | null = null;
   let stopped = false;
-  for (const k of texts.filter((i) => i > first && i < start).reverse()) {
+  for (const k of texts.filter((i) => i > first).reverse()) {
     const verdict = trailingVerdict(body, k, pack);
     if (verdict !== 'editorial') {
       if (verdict === 'ambiguous') ambiguous = body[k] as Line;

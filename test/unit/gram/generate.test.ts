@@ -359,7 +359,7 @@ describe('generateDraft on text after the last step', () => {
   const outro = [
     'Je le prépare toujours la veille de mes randonnées : réchauffé, il est encore meilleur.',
     'Pour une version plus douce, remplacez le sumac par une pincée de cumin.',
-    'Ce crumble accompagne très bien une volaille rôtie ou un simple bol de riz.',
+    'Chez moi, ce crumble accompagne très bien une volaille rôtie ou un simple bol de riz.',
   ];
 
   it('moves the editorial paragraphs to the end of the article, in order, and out of the Gram', () => {
@@ -406,11 +406,11 @@ describe('generateDraft on text after the last step', () => {
     expect(result.diagnostics).toEqual([{ code: 'trailing-text-ambiguous', detail: 'method line 3 of 3' }]);
   });
 
-  it('moves a paragraph after an ordered list of steps to the article', () => {
+  it('moves a first-person paragraph after an ordered list of steps to the article', () => {
     const { result } = generated('ol-steps-trailing.html');
 
-    expect(result.gram).not.toContain('Ce flan se garde deux jours');
-    expect(result.article).toContain('Ce flan se garde deux jours au frais, sous un torchon.');
+    expect(result.gram).not.toContain('Je garde ce flan deux jours');
+    expect(result.article).toContain('Je garde ce flan deux jours au frais, sous un torchon.');
   });
 
   it('writes the outro after the ingredient lines kept for their links, as in the source order', () => {
