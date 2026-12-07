@@ -38,7 +38,7 @@ export interface PostMeta {
 
 /** A fact about the draft for the migration report; `detail` never carries recipe text. */
 export interface DraftDiagnostic {
-  code: 'trailing-text-ambiguous';
+  code: 'trailing-text-ambiguous' | 'list-kind-ambiguous';
   detail: string;
 }
 
@@ -328,9 +328,10 @@ export function generateDraft(
     notes.push(`moved to article (${OUTRO_REASON}): ${line.text}`);
     review.movedToArticle.push({ source: line.text, reason: OUTRO_REASON });
   }
-  const diagnostics: DraftDiagnostic[] = seg.trailingAmbiguous
-    ? [{ code: 'trailing-text-ambiguous', detail: seg.trailingAmbiguous.detail }]
-    : [];
+  const diagnostics: DraftDiagnostic[] = [
+    ...seg.listKindAmbiguous.map(({ detail }): DraftDiagnostic => ({ code: 'list-kind-ambiguous', detail })),
+    ...(seg.trailingAmbiguous ? [{ code: 'trailing-text-ambiguous', detail: seg.trailingAmbiguous.detail } as const] : []),
+  ];
   // The article carries the recipe's frontmatter without the yield; an article without content
   // stays empty, so no Markdown file is written for it.
   const articleBody = article.filter(Boolean).join('\n\n');

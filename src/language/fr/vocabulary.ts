@@ -98,6 +98,15 @@ export const vocabulary: LanguageVocabulary = {
    * adverb in front of an infinitive, as a tip writes it after its lead.
    */
   instructionModifier: /^\s*(?:(?:ne\s+(?:pas|jamais)|bien|toujours|surtout|doucement|délicatement)\s+)+/iu,
+  /**
+   * "Mélanger la farine", "Verser dans un moule", "Versez l'eau", "Enfournez puis…": articles,
+   * object pronouns and prepositions that follow a verb. "de", "d'", "du", "en", "à", "au",
+   * "aux", "et", "pour" and "par" are left out: they also follow a noun at the start of an
+   * ingredient line ("Sucre de canne", "Poivre du moulin", "Sucre en poudre", "Poivre et sel",
+   * "Beurre pour le moule").
+   */
+  instructionObject:
+    /^\s*(?:(?:le|la|les|un|une|des|ce|cet|cette|ces|tout|tous|toutes|dans|sur|sous|avec|sans|puis|ensuite)(?![\p{L}'’-])|l['’](?=\p{L}))/iu,
   /** "je", "j'ai", "mon four", "m'a"; "nous" and "vous" also address the reader in steps. */
   firstPerson: /(?<![\p{L}])(?:(?:je|moi|mon|ma|mes|me)(?![\p{L}])|[jm]['’](?=\p{L}))/iu,
   /** "Pour une version plus douce, …", "Variante :", "Suggestion de service :", "Notes". */

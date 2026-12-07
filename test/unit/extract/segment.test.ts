@@ -244,6 +244,7 @@ describe('segmentPost on an ordered list after an unordered ingredient list', ()
 
     expect(texts(post.groups[0]?.ingredients ?? [])).toEqual(['3 panais', 'Pelez les panais.', '2 heures avant, sortez le beurre.']);
     expect(post.groups[0]?.body).toEqual([]);
+    expect(post.listKindAmbiguous).toEqual([{ detail: 'ordered list of 2 lines after ingredient group 1' }]);
   });
 
   it('keeps an ordered list as ingredients when a sub-list nested in it starts with a quantity', () => {
@@ -273,6 +274,7 @@ describe('segmentPost on an ordered list after an unordered ingredient list', ()
     );
 
     expect(texts(post.groups[0]?.ingredients ?? [])).toEqual(['3 panais', 'Pelez les panais.', 'sel et poivre']);
+    expect(post.listKindAmbiguous).toEqual([{ detail: 'ordered list of 2 lines after ingredient group 1' }]);
   });
 
   it('keeps an emphasised heading before an ordered list as a group heading when the list is measured', () => {
@@ -289,6 +291,84 @@ describe('segmentPost on an ordered list after an unordered ingredient list', ()
 
     expect(post.groups.map((g) => g.heading?.text)).toEqual(['Ingrédients :', 'Pour la sauce :']);
     expect(texts(post.groups[1]?.ingredients ?? [])).toEqual(['le jus d\'un yuzu', '12 g de sumac']);
+  });
+
+  const afterIngredients = (...items: string[]) =>
+    segmentPost([line('Ingrédients :'), unordered('3 panais'), unordered('25 cl de lait d\'avoine'), ...items.map(ordered)], fr);
+  const ambiguousList = (lines: number) => [{ detail: `ordered list of ${lines} lines after ingredient group 1` }];
+
+  it('reads short unpunctuated instructions as steps when one of them opens with a verb and its object', () => {
+    const post = afterIngredients('Mélanger la farine et les œufs', 'Verser dans un moule', 'Enfourner');
+
+    expect(texts(post.groups[0]?.ingredients ?? [])).toEqual(['3 panais', '25 cl de lait d\'avoine']);
+    expect(texts(post.groups[0]?.body ?? [])).toEqual(['Mélanger la farine et les œufs', 'Verser dans un moule', 'Enfourner']);
+    expect(post.listKindAmbiguous).toEqual([]);
+  });
+
+  it('keeps unpunctuated ingredient names that look like infinitives as ingredients, and reports the list', () => {
+    const post = afterIngredients('Sucre', 'Beurre fondu');
+
+    expect(texts(post.groups[0]?.ingredients ?? [])).toEqual(['3 panais', '25 cl de lait d\'avoine', 'Sucre', 'Beurre fondu']);
+    expect(post.listKindAmbiguous).toEqual(ambiguousList(2));
+  });
+
+  it('keeps unpunctuated ingredient names as ingredients without a report when none reads as a step', () => {
+    const post = afterIngredients('Farine', 'Sel');
+
+    expect(texts(post.groups[0]?.ingredients ?? [])).toEqual(['3 panais', '25 cl de lait d\'avoine', 'Farine', 'Sel']);
+    expect(post.listKindAmbiguous).toEqual([]);
+  });
+
+  it.each([
+    [['Farine.', 'Sel.', 'Œufs.']],
+    [['Sucre.', 'Beurre.', 'Poivre.']],
+    [['Farine.', 'Sucre en poudre.', 'Sel.']],
+  ])('keeps unmeasured ingredients ending with periods %j as ingredients, and reports the list', (items) => {
+    const post = afterIngredients(...items);
+
+    expect(texts(post.groups[0]?.ingredients ?? [])).toEqual(['3 panais', '25 cl de lait d\'avoine', ...items]);
+    expect(post.groups[0]?.body).toEqual([]);
+    expect(post.listKindAmbiguous).toEqual(ambiguousList(3));
+  });
+
+  it('reports a list that stays in the ingredients once, whatever its nested sub-lists', () => {
+    const post = segmentPost(
+      [
+        line('Ingrédients :'),
+        unordered('3 panais'),
+        ordered('Préparez la sauce avec le reste.'),
+        unordered('12 g de sumac'),
+        ordered('Servez tiède.'),
+      ],
+      fr,
+    );
+
+    expect(post.listKindAmbiguous).toEqual(ambiguousList(3));
+  });
+
+  it('reports the whole list once when the run after its nested sub-list is read again', () => {
+    const post = segmentPost(
+      [line('Ingrédients :'), unordered('3 panais'), ordered('Mélanger la sauce'), unordered('12 g de sumac'), ordered('Servir chaud')],
+      fr,
+    );
+
+    expect(texts(post.groups[0]?.ingredients ?? [])).toEqual(['3 panais', 'Mélanger la sauce', '12 g de sumac', 'Servir chaud']);
+    expect(post.listKindAmbiguous).toEqual(ambiguousList(3));
+  });
+
+  it('reports no list when the steps after a nested ordered ingredient sub-list are read as steps', () => {
+    expect(segment('nested-lists.html').listKindAmbiguous).toEqual([]);
+    expect(segment('ol-steps-after-ul.html').listKindAmbiguous).toEqual([]);
+    expect(segment('ol-ingredients.html').listKindAmbiguous).toEqual([]);
+  });
+
+  it('does not report a numbered list that does not follow an unordered ingredient list', () => {
+    const post = segmentPost(
+      [line('Ingrédients :'), ordered('3 panais'), ordered('Pelez les panais.'), ordered('Servez tiède.')],
+      fr,
+    );
+
+    expect(post.listKindAmbiguous).toEqual([]);
   });
 });
 

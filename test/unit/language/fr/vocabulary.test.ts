@@ -40,6 +40,7 @@ describe('pattern fields', () => {
     ['durationMention', '20 minutes', '20 g'],
     ['instruction', 'Au moment de servir, décorez de yuzu', 'Vous pouvez ajouter du miel'],
     ['instructionModifier', 'ne jamais ouvrir', 'nettoyer'],
+    ['instructionObject', 'la farine et les œufs', 'en poudre'],
     ['firstPerson', "J'ajoute parfois du yuzu", 'Ajoutez du yuzu'],
     ['editorialLead', 'Pour une version plus douce, remplacez le sumac', 'Pour la pâte au sumac :'],
   ];
@@ -54,6 +55,13 @@ describe('pattern fields', () => {
     const patterns = Object.values(vocabulary).filter((v): v is RegExp => v instanceof RegExp);
     expect(patterns.length).toBe(cases.length);
     for (const p of patterns) expect(p.flags).not.toMatch(/[gy]/);
+  });
+
+  it('reads a function word opening an instruction object as a whole word, never a noun complement', () => {
+    for (const object of ["l'eau", 'dans un moule', 'les panais']) expect(vocabulary.instructionObject.test(object)).toBe(true);
+    for (const complement of ['lait', 'demi-sel', 'de canne', "d'érable", 'du moulin', 'à soupe', 'et sel', 'pour le moule']) {
+      expect(vocabulary.instructionObject.test(complement)).toBe(false);
+    }
   });
 
   it('keeps "les" out of the annotation back-reference only', () => {

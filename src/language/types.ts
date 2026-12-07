@@ -142,6 +142,13 @@ export interface LanguageVocabulary {
    * the sentence is read as an instruction without it.
    */
   instructionModifier: RegExp;
+  /**
+   * A function word opening the object of an instruction, tested on the text after its first
+   * word: an article, a pronoun or a preposition that follows a verb ("la farine", "dans un
+   * moule") and not a noun at the start of an ingredient line. Together with `instruction`, it
+   * tells an ordered list of short steps after the ingredients from a list of ingredient names.
+   */
+  instructionObject: RegExp;
   /** A first-person marker: the author telling, not the recipe asking. */
   firstPerson: RegExp;
   /** A lead announcing a variant, a serving suggestion or notes. */

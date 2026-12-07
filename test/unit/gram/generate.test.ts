@@ -414,6 +414,18 @@ describe('generateDraft on text after the last step', () => {
     expect(result.diagnostics).toEqual([{ code: 'trailing-text-ambiguous', detail: 'method line 1 of 1' }]);
   });
 
+  it('reports an ordered list after the ingredients that it keeps as ingredients, without its text', () => {
+    const html = [
+      '<p><strong>Ingrédients :</strong></p>',
+      '<ul><li>3 panais</li></ul>',
+      '<ol><li>Sucre.</li><li>Beurre.</li><li>Poivre.</li></ol>',
+      '<p>Faites cuire les panais 23 minutes avec le beurre.</p>',
+    ].join('\n');
+    const result = draft(html, meta({ featuredImage: null }));
+
+    expect(result.diagnostics).toEqual([{ code: 'list-kind-ambiguous', detail: 'ordered list of 3 lines after ingredient group 1' }]);
+  });
+
   it('moves a first-person paragraph after an ordered list of steps to the article', () => {
     const { result } = generated('ol-steps-trailing.html');
 

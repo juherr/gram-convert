@@ -82,9 +82,15 @@ keeps its remote URL.
   ingredient lines, instructions), with diagnostics for posts it cannot read as a recipe.
   `html/lines` records the kind of the nearest list around each list item (`list`: `ordered`
   or `unordered`). An ordered list right after an unordered ingredient list, with or without
-  an emphasised method heading between them, ends the ingredient list when every line of its
-  run reads as a sentence without a leading quantity; a numbered ingredient list, or a run
-  whose signals disagree, stays where it was. The steps keep the `list-in-steps` diagnostic.
+  an emphasised method heading between them, ends the ingredient list when no line of its run
+  starts with a quantity, at least one line is an instruction whose first word is followed by
+  its object (`instruction` and `instructionObject`: `Verser dans un moule`), and every line
+  reads as a sentence or every line is an instruction (`Enfourner` alone counts then). A
+  numbered ingredient list, or a run whose signals disagree, stays where it was; when one of its
+  lines still reads as a sentence or an instruction (`Sucre.`, `Beurre fondu`), the list is
+  returned in `listKindAmbiguous` and becomes a `list-kind-ambiguous` diagnostic of the draft,
+  once per list, with its size and group (`ordered list of 3 lines after ingredient group 1`).
+  The steps keep the `list-in-steps` diagnostic.
 - Text after the last step is split off the last group's body into an **outro** when it reads
   as editorial: a note, a variant, a serving suggestion, an aside. Lines are read from the end,
   and each one is:
