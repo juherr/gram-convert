@@ -87,16 +87,17 @@ Accepted limitations of the milestone:
 - A part of a "+" list line that no step states is left out of the Gram rather than guessed:
   the `ingredient-mismatch` review item names that part, and the reviewer places it. Placing it
   without a reviewer is #68 (Later).
-- Gram 1.6.2 has no step alternatives (`AlternativeAST.options` holds ingredients or cookware
+- Gram 1.7.0 has no step alternatives (`AlternativeAST.options` holds ingredients or cookware
   only), so a list of alternative steps left among the steps (`list-in-steps`) stays text for a
   reviewer to rewrite.
 - A later step mention whose stated quantity contradicts its list line stays text and is not
   reported; the check compares quantities on usages only (#76, Later).
 
-Deferred heuristic improvements (#45, #47, #54, #55, #58) and the Gram 1.6.3 upgrade (#67) are
-outside this milestone: none of them loses a quantity, an ingredient or a step. The upstream Gram
-defects met during the migration are reported in #48 (filing upstream pending); taking their fixes
-is part of the upgrade (#67).
+Deferred heuristic improvements (#45, #47, #54, #55, #58) are outside this milestone: none of
+them loses a quantity, an ingredient or a step. Gram is at 1.7.0 since #67: the corpus generated
+from the real export is byte-identical to the one 1.6.2 generated. The upstream Gram defects met
+during the migration are reported in #48 (filing upstream pending); taking their fixes is a later
+Gram upgrade.
 
 ### Later
 

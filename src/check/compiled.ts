@@ -1,7 +1,7 @@
 /**
  * Every read of Gram's compiled model the faithfulness check makes that its published types do
  * not cover. The fields below (`qty` shapes, `preparation`, `modifiers`, `alias`,
- * `is_intermediate`, step token discrimination, timer `raw` and `minutes`) are those of `@gram-lang/kitchen` 1.6.2's
+ * `is_intermediate`, step token discrimination, timer `raw` and `minutes`) are those of `@gram-lang/kitchen` 1.7.0's
  * output; reading them goes through casts, gathered here so a Gram upgrade is checked in one
  * place.
  */

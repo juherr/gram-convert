@@ -50,19 +50,21 @@ export interface ReadingItem {
 export function readingOrder(compiled: Compiled): ReadingItem[] {
   const items: ReadingItem[] = [];
   for (const section of compiled.sections) {
+    // Since Gram 1.7.0 the types say what the JSON did: an untitled section omits `title`.
+    const title = section.title ?? null;
     for (const step of section.steps) {
       if (step.type === 'comment') {
-        items.push({ section: section.title, kind: 'comment', text: step.value });
+        items.push({ section: title, kind: 'comment', text: step.value });
         continue;
       }
       items.push({
-        section: section.title,
+        section: title,
         kind: 'step',
         text: step.content.map((t) => tokenText(t, compiled)).join(' '),
       });
       for (const t of step.content) {
         if (typeof t !== 'string' && 'type' in t && t.type === 'comment') {
-          items.push({ section: section.title, kind: 'comment', text: (t as { value: string }).value });
+          items.push({ section: title, kind: 'comment', text: (t as { value: string }).value });
         }
       }
     }
