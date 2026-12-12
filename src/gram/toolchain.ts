@@ -3,7 +3,7 @@ import { compile } from '@gram-lang/kitchen';
 import { getAST } from '@gram-lang/parser';
 
 /**
- * Thin wrapper over the official Gram 1.6.2 libraries: parse, compile and
+ * Thin wrapper over the official Gram 1.7.0 libraries: parse, compile and
  * format a document, turning every failure mode into data instead of throws.
  */
 export type Compiled = ReturnType<typeof compile>;

@@ -51,6 +51,14 @@ describe('readingOrder', () => {
   it('keeps line comments and trailing step comments as comment items', () => {
     expect(items.filter((i) => i.kind === 'comment').map((i) => i.text)).toEqual(['rest it', 'keep an eye on it']);
   });
+
+  it('gives null, never undefined, as the section of an untitled section', () => {
+    const untitled = readingOrder(compile('Mix @flour{200 g}. // gently\n'));
+    expect(untitled.map((i) => [i.section, i.kind])).toEqual([
+      [null, 'step'],
+      [null, 'comment'],
+    ]);
+  });
 });
 
 describe('tokenText', () => {
