@@ -3,13 +3,15 @@ import { describe, expect, it } from 'vitest';
 import { ingredientToken, stepsOf } from '../../../src/check/compiled.js';
 import { checkFaithfulness } from '../../../src/check/faithfulness.js';
 import type { FaithfulnessReport } from '../../../src/check/faithfulness.js';
-import { generateDraft, SHARED_METHOD_AMBIGUOUS, SHARED_METHOD_DECLARATION, SHARED_METHOD_GROUPS } from '../../../src/gram/generate.js';
-import type { Draft, PostMeta } from '../../../src/gram/generate.js';
+import { SHARED_METHOD_AMBIGUOUS, SHARED_METHOD_DECLARATION, SHARED_METHOD_GROUPS } from '../../../src/gram/generate.js';
+import type { Draft } from '../../../src/gram/generate.js';
+import type { PostMeta } from '../../../src/gram/post-meta.js';
 import type { Compiled } from '../../../src/gram/toolchain.js';
 import { runToolchain } from '../../../src/gram/toolchain.js';
 import { fr } from '../../../src/language/fr/index.js';
 import { siteConventions } from '../../../src/site/conventions.js';
 import { htmlToLines } from '../../../src/html/lines.js';
+import { wordpressDraft } from '../../../src/gram/post-meta.js';
 
 const meta: PostMeta = {
   id: 4127,
@@ -27,7 +29,7 @@ const meta: PostMeta = {
 
 const conventions = siteConventions(fr);
 const resolveImage = () => null;
-const draftOf = (html: string): Draft => generateDraft(htmlToLines(html), meta, { conventions, resolveImage });
+const draftOf = (html: string): Draft => wordpressDraft(htmlToLines(html), meta, { conventions, resolveImage });
 const check = (html: string, draft: Draft): FaithfulnessReport =>
   checkFaithfulness({ lines: htmlToLines(html), gramSource: draft.gram, articleMarkdown: draft.article, review: draft.review }, { pack: fr, resolveImage });
 /** The Gram after its frontmatter. */

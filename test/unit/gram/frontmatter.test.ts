@@ -2,8 +2,9 @@ import { canonicalFrontmatterKeys } from '@gram-lang/kitchen';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 
-import { documentFrontmatter } from '../../../src/gram/frontmatter.js';
-import type { ImageResolver, PostMeta } from '../../../src/gram/generate.js';
+import { wordpressFrontmatter } from '../../../src/gram/post-meta.js';
+import type { ImageResolver } from '../../../src/gram/generate.js';
+import type { PostMeta } from '../../../src/gram/post-meta.js';
 import { runToolchain } from '../../../src/gram/toolchain.js';
 import { fr } from '../../../src/language/fr/index.js';
 import { siteConventions } from '../../../src/site/conventions.js';
@@ -45,7 +46,7 @@ const valuesOf = (fm: string) => parse(blockOf(fm)) as Record<string, unknown>;
 
 describe('documentFrontmatter', () => {
   it('writes the keys in the order astro-gram reads them', () => {
-    const fm = documentFrontmatter(meta(), conventions, local, { portions: '6', makes: '2 pots de 31 cl' });
+    const fm = wordpressFrontmatter(meta(), conventions, local, { portions: '6', makes: '2 pots de 31 cl' });
     expect(keysOf(fm)).toEqual([
       'title',
       'slug',
@@ -81,20 +82,20 @@ describe('documentFrontmatter', () => {
   });
 
   it('takes date and lastUpdated from the local dates, as YYYY-MM-DD', () => {
-    const fm = documentFrontmatter(meta(), conventions, remote);
+    const fm = wordpressFrontmatter(meta(), conventions, remote);
     // The GMT dates fall on the day before: the local ones are written.
     expect(fm).toContain('\ndate: 2017-02-28\n');
     expect(fm).toContain('\nlastUpdated: 2023-06-01\n');
   });
 
   it('takes published and updated from the GMT dates, as quoted UTC date-times', () => {
-    const fm = documentFrontmatter(meta(), conventions, remote);
+    const fm = wordpressFrontmatter(meta(), conventions, remote);
     expect(fm).toContain("\npublished: '2017-02-28T22:30:12Z'\n");
     expect(fm).toContain("\nupdated: '2023-05-31T22:45:03Z'\n");
   });
 
   it('falls back to the local day when a GMT date is the zero value', () => {
-    const fm = documentFrontmatter(
+    const fm = wordpressFrontmatter(
       meta({ postDateGmt: '0000-00-00 00:00:00', modifiedDateGmt: '0000-00-00 00:00:00' }),
       conventions,
       remote,
@@ -103,49 +104,49 @@ describe('documentFrontmatter', () => {
   });
 
   it('writes no updated without a modification date', () => {
-    const fm = documentFrontmatter(meta({ modifiedDate: '', modifiedDateGmt: '' }), conventions, remote);
+    const fm = wordpressFrontmatter(meta({ modifiedDate: '', modifiedDateGmt: '' }), conventions, remote);
     expect(valuesOf(fm)['published']).toBe('2017-02-28T22:30:12Z');
     expect(keysOf(fm)).not.toContain('updated');
     expect(keysOf(fm)).not.toContain('lastUpdated');
   });
 
   it('writes no yield without one', () => {
-    const keys = keysOf(documentFrontmatter(meta(), conventions, remote));
+    const keys = keysOf(wordpressFrontmatter(meta(), conventions, remote));
     expect(keys).not.toContain('portions');
     expect(keys).not.toContain('makes');
   });
 
   it('keeps the remote URL of a featured image the resolver does not map', () => {
-    expect(valuesOf(documentFrontmatter(meta(), conventions, remote))['image']).toBe(featuredUrl);
+    expect(valuesOf(wordpressFrontmatter(meta(), conventions, remote))['image']).toBe(featuredUrl);
   });
 
   it('writes the image without image_alt when the source has no alt text', () => {
-    const fm = documentFrontmatter(meta({ featuredImage: { url: featuredUrl, alt: null, attachmentId: 6280 } }), conventions, local);
+    const fm = wordpressFrontmatter(meta({ featuredImage: { url: featuredUrl, alt: null, attachmentId: 6280 } }), conventions, local);
     expect(valuesOf(fm)['image']).toBe('images/yuzu-confit-413.jpg');
     expect(keysOf(fm)).not.toContain('image_alt');
   });
 
   it("keeps an empty alt text as image_alt: ''", () => {
-    const fm = documentFrontmatter(meta({ featuredImage: { url: featuredUrl, alt: '', attachmentId: 6280 } }), conventions, local);
+    const fm = wordpressFrontmatter(meta({ featuredImage: { url: featuredUrl, alt: '', attachmentId: 6280 } }), conventions, local);
     expect(fm).toContain("\nimage_alt: ''\n");
     expect(valuesOf(fm)['image_alt']).toBe('');
   });
 
   it('writes neither image nor image_alt without a featured image', () => {
-    const keys = keysOf(documentFrontmatter(meta({ featuredImage: null }), conventions, local));
+    const keys = keysOf(wordpressFrontmatter(meta({ featuredImage: null }), conventions, local));
     expect(keys).not.toContain('image');
     expect(keys).not.toContain('image_alt');
   });
 
   it('writes none of the WordPress provenance keys', () => {
-    const keys = keysOf(documentFrontmatter(meta(), conventions, local, { portions: '6' }));
+    const keys = keysOf(wordpressFrontmatter(meta(), conventions, local, { portions: '6' }));
     for (const gone of ['permalink', 'wp_id', 'wp_categories', 'wp_tags', 'featured_image']) {
       expect(keys).not.toContain(gone);
     }
   });
 
   it('leaves out every value the source does not have', () => {
-    const fm = documentFrontmatter(
+    const fm = wordpressFrontmatter(
       meta({ categories: [{ slug: 'uncategorized', name: 'U' }], tags: [], postDate: '0000-00-00 00:00:00', postDateGmt: '0000-00-00 00:00:00', modifiedDate: '', modifiedDateGmt: '', link: '', featuredImage: null }),
       conventions,
       remote,
@@ -154,7 +155,7 @@ describe('documentFrontmatter', () => {
   });
 
   it('never lets a malformed date reach the block unquoted', () => {
-    const fm = documentFrontmatter(
+    const fm = wordpressFrontmatter(
       meta({ postDate: '2017-02-28x: 9\n---', postDateGmt: "2017-02-28 22:30:12'\n---", modifiedDate: 'mardi 7', modifiedDateGmt: 'mardi 7' }),
       conventions,
       remote,
@@ -163,7 +164,7 @@ describe('documentFrontmatter', () => {
   });
 
   it('keeps the slug and the alt text on one quoted line', () => {
-    const fm = documentFrontmatter(
+    const fm = wordpressFrontmatter(
       meta({ slug: 'yuzu\n---\nwp_id: 3', featuredImage: { url: featuredUrl, alt: "zeste\n---\nl'écorce", attachmentId: 6280 } }),
       conventions,
       remote,
@@ -172,7 +173,7 @@ describe('documentFrontmatter', () => {
   });
 
   it('is accepted by the official toolchain without a warning', () => {
-    const fm = documentFrontmatter(meta(), conventions, local, { portions: '6', makes: '2 pots de 31 cl' });
+    const fm = wordpressFrontmatter(meta(), conventions, local, { portions: '6', makes: '2 pots de 31 cl' });
     const result = runToolchain(`${fm}\nConfisez les écorces.\n`);
     expect(result.parseError).toBeNull();
     expect(result.warnings).toEqual([]);
@@ -180,7 +181,7 @@ describe('documentFrontmatter', () => {
 
   it('lets published and updated through the official toolchain without a warning, date-time or day', () => {
     for (const m of [meta(), meta({ postDateGmt: '0000-00-00 00:00:00', modifiedDateGmt: '0000-00-00 00:00:00' })]) {
-      const fm = documentFrontmatter(m, conventions, local);
+      const fm = wordpressFrontmatter(m, conventions, local);
       expect(keysOf(fm)).toEqual(expect.arrayContaining(['published', 'updated']));
       const result = runToolchain(`${fm}\nConfisez les écorces.\n`);
       expect(result.parseError).toBeNull();
@@ -190,7 +191,7 @@ describe('documentFrontmatter', () => {
   });
 
   it('only writes keys Gram knows, apart from those astro-gram hides', () => {
-    const fm = documentFrontmatter(meta(), conventions, local, { portions: '6', makes: '2 pots de 31 cl' });
+    const fm = wordpressFrontmatter(meta(), conventions, local, { portions: '6', makes: '2 pots de 31 cl' });
     const known = new Set(canonicalFrontmatterKeys().map((d) => d.key));
     expect(keysOf(fm).filter((k) => !known.has(k))).toEqual(['slug', 'published', 'updated', 'image', 'image_alt']);
   });

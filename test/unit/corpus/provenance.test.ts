@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { provenanceOf } from '../../../src/corpus/provenance.js';
-import type { PostMeta } from '../../../src/gram/generate.js';
+import type { PostMeta } from '../../../src/gram/post-meta.js';
 import type { PublishableItem } from '../../../src/wxr/privacy.js';
 
 const item = (over: Partial<PublishableItem> = {}): PublishableItem => ({

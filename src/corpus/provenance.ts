@@ -2,7 +2,7 @@
  * WordPress provenance of a corpus item, written to its review file rather than to the
  * frontmatter: ids, the historical URL, GMT dates with time, term slugs and dropped meta keys.
  */
-import type { PostMeta } from '../gram/generate.js';
+import type { PostMeta } from '../gram/post-meta.js';
 import type { PublishableItem } from '../wxr/privacy.js';
 
 export type ItemKind = 'recipe' | 'article' | 'page';

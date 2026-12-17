@@ -20,10 +20,9 @@ import { provenanceOf } from '../corpus/provenance.js';
 import type { ItemKind } from '../corpus/provenance.js';
 import { buildReport, reportJson, reportMarkdown } from '../corpus/report.js';
 import type { MigrationReport, ReportDiagnostic, ReportItemInput } from '../corpus/report.js';
-import { generateDraft } from '../gram/generate.js';
 import type { DraftDiagnostic, ImageResolver, LinkResolver } from '../gram/generate.js';
 import { htmlToLines } from '../html/lines.js';
-import { postMetaOf } from '../gram/post-meta.js';
+import { postMetaOf, wordpressDraft } from '../gram/post-meta.js';
 import { runToolchain } from '../gram/toolchain.js';
 import type { ToolchainResult } from '../gram/toolchain.js';
 import { acquireMedia } from '../media/acquire.js';
@@ -256,7 +255,7 @@ export function generateItem(
       check: { wpId, documents: [{ path: paths.md, content }], toolchain: null, faithfulness: null, losses: [] },
     };
   }
-  const draft = generateDraft(htmlToLines(c.item.contentHtml), meta, { conventions, resolveImage, resolveLink });
+  const draft = wordpressDraft(htmlToLines(c.item.contentHtml), meta, { conventions, resolveImage, resolveLink });
   const files: PlannedFile[] = [{ path: paths.gram, content: draft.gram }];
   if (draft.article.trim() !== '') files.push({ path: paths.md, content: draft.article });
   files.push({ path: paths.review, content: json({ review: draft.review, provenance: provenanceOf(c.item, meta, c.kind) }) });

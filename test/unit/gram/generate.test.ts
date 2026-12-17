@@ -3,13 +3,15 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import { checkFaithfulness } from '../../../src/check/faithfulness.js';
-import { generateDraft, markdownLine, REVIEW_METHOD } from '../../../src/gram/generate.js';
-import type { ImageResolver, LinkResolver, PostMeta } from '../../../src/gram/generate.js';
+import { markdownLine, REVIEW_METHOD } from '../../../src/gram/generate.js';
+import type { ImageResolver, LinkResolver } from '../../../src/gram/generate.js';
+import type { PostMeta } from '../../../src/gram/post-meta.js';
 import { runToolchain } from '../../../src/gram/toolchain.js';
 import type { Line } from '../../../src/html/lines.js';
 import { fr } from '../../../src/language/fr/index.js';
 import { siteConventions } from '../../../src/site/conventions.js';
 import { htmlToLines } from '../../../src/html/lines.js';
+import { wordpressDraft } from '../../../src/gram/post-meta.js';
 
 const fixture = (name: string) => readFileSync(new URL(`../../fixtures/html/${name}`, import.meta.url), 'utf8');
 
@@ -35,7 +37,7 @@ const meta = (overrides: Partial<PostMeta> = {}): PostMeta => ({
 const noImage: ImageResolver = () => null;
 const conventions = siteConventions(fr);
 const draft = (html: string, m: PostMeta = meta(), resolveImage: ImageResolver = noImage, c = conventions) =>
-  generateDraft(htmlToLines(html), m, { conventions: c, resolveImage });
+  wordpressDraft(htmlToLines(html), m, { conventions: c, resolveImage });
 
 /** The frontmatter block of a Gram document, as `key -> raw value`. */
 const frontmatter = (gram: string): [string, string][] => {
@@ -194,7 +196,7 @@ describe('generateDraft', () => {
   it('writes a moved link through the link resolver, and the check finds it there', () => {
     const html = fixture('recipe-simple.html');
     const resolveLink: LinkResolver = (href) => (href === 'https://example.test/veloute-tahini/' ? '../articles/veloute-tahini.md' : null);
-    const result = generateDraft(htmlToLines(html), meta(), { conventions, resolveImage: noImage, resolveLink });
+    const result = wordpressDraft(htmlToLines(html), meta(), { conventions, resolveImage: noImage, resolveLink });
     expect(result.article).toContain('[dans ce billet](../articles/veloute-tahini.md)');
     expect(result.article).not.toContain('(https://example.test/veloute-tahini/)');
     const input = { lines: htmlToLines(html), gramSource: result.gram, articleMarkdown: result.article, review: result.review };
@@ -210,7 +212,7 @@ describe('generateDraft', () => {
       .replace('- 1 yuzu', '- 1 <a href="../yuzu-confit/">yuzu</a>');
     const written: Record<string, string> = { '/veloute-tahini/': '../articles/veloute-tahini.md', '../yuzu-confit/': 'https://example.test/yuzu-confit/' };
     const resolveLink: LinkResolver = (href) => written[href] ?? null;
-    const result = generateDraft(htmlToLines(html), meta(), { conventions, resolveImage: noImage, resolveLink });
+    const result = wordpressDraft(htmlToLines(html), meta(), { conventions, resolveImage: noImage, resolveLink });
     expect(result.article).toContain('[dans ce billet](../articles/veloute-tahini.md)');
     expect(result.article).toContain('[yuzu](https://example.test/yuzu-confit/)');
     const input = { lines: htmlToLines(html), gramSource: result.gram, articleMarkdown: result.article, review: result.review };
@@ -627,7 +629,7 @@ describe('generateDraft on text after the last step', () => {
       '<p>Je les sers avec <a href="https://example.test/veloute-tahini/">ce velouté</a>.</p>',
     ].join('\n');
     const resolveLink: LinkResolver = (href) => (href === 'https://example.test/veloute-tahini/' ? '../articles/veloute-tahini.md' : null);
-    const result = generateDraft(htmlToLines(html), meta({ featuredImage: null }), { conventions, resolveImage: noImage, resolveLink });
+    const result = wordpressDraft(htmlToLines(html), meta({ featuredImage: null }), { conventions, resolveImage: noImage, resolveLink });
 
     expect(result.gram).not.toContain('Je les sers');
     expect(result.article).toMatch(/Je les sers avec \[ce velouté\]\(\.\.\/articles\/veloute-tahini\.md\)\.\n$/);

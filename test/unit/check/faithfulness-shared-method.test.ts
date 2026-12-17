@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest';
 
 import { checkFaithfulness } from '../../../src/check/faithfulness.js';
 import type { FaithfulnessErrorCode, FaithfulnessReport } from '../../../src/check/faithfulness.js';
-import { generateDraft, SHARED_METHOD_AMBIGUOUS } from '../../../src/gram/generate.js';
-import type { Draft, PostMeta } from '../../../src/gram/generate.js';
+import { SHARED_METHOD_AMBIGUOUS } from '../../../src/gram/generate.js';
+import type { Draft } from '../../../src/gram/generate.js';
+import type { PostMeta } from '../../../src/gram/post-meta.js';
 import { fr } from '../../../src/language/fr/index.js';
 import type { ConversionReview } from '../../../src/review/review.js';
 import { siteConventions } from '../../../src/site/conventions.js';
 import { htmlToLines } from '../../../src/html/lines.js';
+import { wordpressDraft } from '../../../src/gram/post-meta.js';
 
 const meta: PostMeta = {
   id: 4128,
@@ -25,7 +27,7 @@ const meta: PostMeta = {
 
 const conventions = siteConventions(fr);
 const resolveImage = () => null;
-const draftOf = (html: string): Draft => generateDraft(htmlToLines(html), meta, { conventions, resolveImage });
+const draftOf = (html: string): Draft => wordpressDraft(htmlToLines(html), meta, { conventions, resolveImage });
 
 /** The codes about list lines, their usages and their groups. */
 const GROUP_CODES: ReadonlySet<FaithfulnessErrorCode> = new Set<FaithfulnessErrorCode>([

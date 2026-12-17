@@ -2,9 +2,10 @@
  * The Markdown document of an article or a page: the shared frontmatter (no yield), then each
  * source line as Markdown, images through the image resolver, links through the link resolver.
  */
-import { documentFrontmatter } from '../gram/frontmatter.js';
-import type { ImageResolver, LinkResolver, PostMeta } from '../gram/generate.js';
+import type { ImageResolver, LinkResolver } from '../gram/generate.js';
 import { markdownLine } from '../gram/generate.js';
+import type { PostMeta } from '../gram/post-meta.js';
+import { wordpressFrontmatter } from '../gram/post-meta.js';
 import { htmlToLines } from '../html/lines.js';
 import type { SiteConventions } from '../site/conventions.js';
 import type { PublishableItem } from '../wxr/privacy.js';
@@ -17,7 +18,7 @@ export function markdownDocument(
   resolveImage: ImageResolver,
   resolveLink: LinkResolver = () => null,
 ): string {
-  const frontmatter = documentFrontmatter(meta, conventions, resolveImage);
+  const frontmatter = wordpressFrontmatter(meta, conventions, resolveImage);
   const body = htmlToLines(item.contentHtml)
     .map((line) => markdownLine(line, resolveImage, resolveLink))
     .filter(Boolean)

@@ -3,7 +3,6 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import { checkFaithfulness } from '../../../src/check/faithfulness.js';
-import { generateDraft } from '../../../src/gram/generate.js';
 import type { ImageResolver } from '../../../src/gram/generate.js';
 import { postMetaOf } from '../../../src/gram/post-meta.js';
 import { runToolchain } from '../../../src/gram/toolchain.js';
@@ -14,6 +13,7 @@ import { REDACTED_EMAIL, toPublishable } from '../../../src/wxr/privacy.js';
 import type { WxrDocument } from '../../../src/wxr/types.js';
 import { countEmailLike } from '../../support/leaks.js';
 import { htmlToLines } from '../../../src/html/lines.js';
+import { wordpressDraft } from '../../../src/gram/post-meta.js';
 
 const minimal = readFileSync(new URL('../../fixtures/wxr/minimal.xml', import.meta.url), 'utf8');
 const recipeHtml = readFileSync(new URL('../../fixtures/html/recipe-simple.html', import.meta.url), 'utf8');
@@ -36,7 +36,7 @@ describe('checkFaithfulness on a recipe whose source holds an e-mail address', (
   const raw: WxrDocument = { ...doc, items: [{ ...first, contentHtml: withAddresses }] };
   const view = toPublishable(raw);
   const item = view.items[0]!;
-  const draft = generateDraft(htmlToLines(item.contentHtml), postMetaOf(item, view), { conventions, resolveImage });
+  const draft = wordpressDraft(htmlToLines(item.contentHtml), postMetaOf(item, view), { conventions, resolveImage });
 
   it('redacts the addresses before the draft is generated', () => {
     expect(withAddresses).not.toBe(recipeHtml);

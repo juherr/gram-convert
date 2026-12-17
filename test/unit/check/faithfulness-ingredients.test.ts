@@ -5,13 +5,15 @@ import { describe, expect, it } from 'vitest';
 import { compiledAmount, ingredientToken, stepsOf } from '../../../src/check/compiled.js';
 import { aliasRelated, checkFaithfulness, markdownToText } from '../../../src/check/faithfulness.js';
 import type { FaithfulnessErrorCode, FaithfulnessReport } from '../../../src/check/faithfulness.js';
-import { DAY_OVERFLOW_REASON, generateDraft } from '../../../src/gram/generate.js';
+import { DAY_OVERFLOW_REASON } from '../../../src/gram/generate.js';
 import { runToolchain } from '../../../src/gram/toolchain.js';
-import type { Draft, ImageResolver, PostMeta } from '../../../src/gram/generate.js';
+import type { Draft, ImageResolver } from '../../../src/gram/generate.js';
+import type { PostMeta } from '../../../src/gram/post-meta.js';
 import { fr } from '../../../src/language/fr/index.js';
 import type { ConversionReview } from '../../../src/review/review.js';
 import { siteConventions } from '../../../src/site/conventions.js';
 import { htmlToLines } from '../../../src/html/lines.js';
+import { wordpressDraft } from '../../../src/gram/post-meta.js';
 
 const fixture = (name: string) => readFileSync(new URL(`../../fixtures/html/${name}`, import.meta.url), 'utf8');
 
@@ -48,7 +50,7 @@ const INGREDIENT_CODES: ReadonlySet<FaithfulnessErrorCode> = new Set<Faithfulnes
   'quantity-contradicts-text',
 ]);
 
-const draftOf = (html: string): Draft => generateDraft(htmlToLines(html), meta, { conventions, resolveImage });
+const draftOf = (html: string): Draft => wordpressDraft(htmlToLines(html), meta, { conventions, resolveImage });
 
 const check = (html: string, draft: Draft, overrides: { gram?: string; review?: ConversionReview } = {}) =>
   checkFaithfulness(

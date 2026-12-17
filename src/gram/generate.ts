@@ -1,17 +1,16 @@
 /**
  * Deterministic first draft of a post: the Gram recipe, the Markdown article holding what Gram
  * cannot carry, the review declaring every guess, and notes for the conversion report.
- * Language-dependent reading goes through `conventions.language`; messages stay in English.
+ * Language-dependent reading goes through the language pack; messages stay in English.
  */
 import { slugify } from '@gram-lang/kitchen';
 
 import { listItems } from '../extract/list-items.js';
 import { segmentPost } from '../extract/segment.js';
 import type { Line } from '../html/lines.js';
-import type { IngredientLine } from '../language/types.js';
+import type { IngredientLine, LanguagePack } from '../language/types.js';
 import type { ConversionReview, ReviewDiagnosticCode } from '../review/review.js';
 import { emptyReview } from '../review/review.js';
-import type { SiteConventions } from '../site/conventions.js';
 import {
   annotateDurations,
   annotateTemperatures,
@@ -27,28 +26,8 @@ import type { DeclaredQuantity } from './attribution.js';
 import { statedDeclaration } from './attribution.js';
 import { documentFrontmatter, oneLine } from './frontmatter.js';
 import { leavesGram } from './leaves-gram.js';
+import type { ImageResolver, LinkResolver, SourceMetadata } from './metadata.js';
 import { runToolchain } from './toolchain.js';
-
-/** Public post metadata a draft is generated from; `postMetaOf` reads it from the publishable view. */
-export interface PostMeta {
-  id: number;
-  title: string;
-  slug: string;
-  link: string;
-  /** Site-local time, as WordPress stores it (`YYYY-MM-DD HH:MM:SS`). */
-  postDate: string;
-  postDateGmt: string;
-  /** Site-local time, as WordPress stores it. */
-  modifiedDate: string;
-  modifiedDateGmt: string;
-  categories: { slug: string; name: string }[];
-  tags: { slug: string; name: string }[];
-  /**
-   * The featured attachment; `alt` is its `_wp_attachment_image_alt`, null when it has none and
-   * an empty string when the source left it empty.
-   */
-  featuredImage: { url: string; alt: string | null; attachmentId: number } | null;
-}
 
 /** A fact about the draft for the migration report; `detail` never carries recipe text. */
 export interface DraftDiagnostic {
@@ -98,16 +77,7 @@ export const SHARED_METHOD_DECLARATION = "declaration line holding the group's q
  */
 export const DAY_OVERFLOW_REASON = 'schedule advice on a long rest, not a reading error';
 
-/** Maps an image URL to the file it is written to, or null to keep the URL. */
-export type ImageResolver = (url: string) => string | null;
-
-/**
- * Maps a link target of the source to the href written in its place. Called on http(s) URLs,
- * for which it gives a corpus-relative path or null to keep the URL, and on relative references
- * (`relativeReference`), for which it gives a corpus-relative path or the reference's absolute
- * URL, or null when it cannot resolve it (the link is then not written).
- */
-export type LinkResolver = (href: string) => string | null;
+export type { ImageResolver, LinkResolver } from './metadata.js';
 
 /**
  * The target as written when it is a relative reference (`/x/`, `../x/`, `x/`, `//host/x`): no
@@ -208,21 +178,20 @@ export function markdownLine(line: Line, resolveImage: ImageResolver = () => nul
  */
 export function generateDraft(
   lines: Line[],
-  meta: PostMeta,
+  meta: SourceMetadata,
   {
-    conventions,
+    language: pack,
     resolveImage,
     resolveLink = () => null,
   }: {
-    conventions: SiteConventions;
+    language: LanguagePack;
     resolveImage: ImageResolver;
     /** For the links of the article, which sits next to the recipe. */
     resolveLink?: LinkResolver;
   },
 ): Draft {
-  const pack = conventions.language;
   const seg = segmentPost(lines, pack);
-  const review = emptyReview(meta.slug);
+  const review = emptyReview(meta.slug ?? '');
   review.method = REVIEW_METHOD;
   const notes: string[] = seg.diagnostics.map((d) => `segmentation: ${d.code} ${JSON.stringify(d.lines)}`);
   const md = (line: Line) => markdownLine(line, resolveImage, resolveLink);
@@ -527,14 +496,14 @@ export function generateDraft(
   // The article carries the recipe's frontmatter without the yield; an article without content
   // stays empty, so no Markdown file is written for it.
   const articleBody = article.filter(Boolean).join('\n\n');
-  const gram = `${documentFrontmatter(meta, conventions, resolveImage, yields)}\n${body.join('\n\n')}\n`;
+  const gram = `${documentFrontmatter(meta, pack.code, resolveImage, yields)}\n${body.join('\n\n')}\n`;
   if (runToolchain(gram).warnings.some((w) => w.code === 'DAY_OVERFLOW')) {
     review.acceptedWarnings.push({ code: 'DAY_OVERFLOW', reason: DAY_OVERFLOW_REASON });
   }
 
   return {
     gram,
-    article: articleBody ? `${documentFrontmatter(meta, conventions, resolveImage)}\n${articleBody}\n` : '\n',
+    article: articleBody ? `${documentFrontmatter(meta, pack.code, resolveImage)}\n${articleBody}\n` : '\n',
     review,
     notes,
     diagnostics,

@@ -2,11 +2,12 @@ import { describe, expect, it } from 'vitest';
 
 import { checkFaithfulness } from '../../../src/check/faithfulness.js';
 import type { FaithfulnessReport } from '../../../src/check/faithfulness.js';
-import { generateDraft } from '../../../src/gram/generate.js';
-import type { Draft, PostMeta } from '../../../src/gram/generate.js';
+import type { Draft } from '../../../src/gram/generate.js';
+import type { PostMeta } from '../../../src/gram/post-meta.js';
 import { fr } from '../../../src/language/fr/index.js';
 import { siteConventions } from '../../../src/site/conventions.js';
 import { htmlToLines } from '../../../src/html/lines.js';
+import { wordpressDraft } from '../../../src/gram/post-meta.js';
 
 const meta: PostMeta = {
   id: 4127,
@@ -24,7 +25,7 @@ const meta: PostMeta = {
 
 const conventions = siteConventions(fr);
 const resolveImage = () => null;
-const draftOf = (html: string): Draft => generateDraft(htmlToLines(html), meta, { conventions, resolveImage });
+const draftOf = (html: string): Draft => wordpressDraft(htmlToLines(html), meta, { conventions, resolveImage });
 const check = (html: string, draft: Draft, gram = draft.gram): FaithfulnessReport =>
   checkFaithfulness({ lines: htmlToLines(html), gramSource: gram, articleMarkdown: draft.article, review: draft.review }, { pack: fr, resolveImage });
 const crossGroup = (report: FaithfulnessReport) => report.errors.filter((e) => e.code === 'ingredient-cross-group');
