@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { checkFaithfulness } from '../../../src/check/faithfulness.js';
-import type { FaithfulnessReport } from '../../../src/check/faithfulness.js';
-import type { Draft } from '../../../src/gram/generate.js';
-import type { PostMeta } from '../../../src/gram/post-meta.js';
-import { fr } from '../../../src/language/fr/index.js';
-import { siteConventions } from '../../../src/site/conventions.js';
-import { htmlToLines } from '../../../src/html/lines.js';
-import { wordpressDraft } from '../../../src/gram/post-meta.js';
+import { checkFaithfulness } from '../../../src/import/text/faithfulness.js';
+import type { FaithfulnessReport } from '../../../src/import/text/faithfulness.js';
+import type { Draft } from '../../../src/import/text/generate.js';
+import type { PostMeta } from '../../../src/wordpress/post-meta.js';
+import { fr } from '../../../src/import/core/language/fr/index.js';
+import { siteConventions } from '../../../src/wordpress/site/conventions.js';
+import { htmlToLines } from '../../../src/import/html/lines.js';
+import { wordpressDraft } from '../../../src/wordpress/post-meta.js';
 
 const meta: PostMeta = {
   id: 4127,

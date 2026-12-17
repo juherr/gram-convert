@@ -7,8 +7,8 @@ import { fileURLToPath } from 'node:url';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { main } from '../../../src/cli/main.js';
-import { REDACTED_EMAIL } from '../../../src/wxr/privacy.js';
+import { main } from '../../../src/wordpress/cli/main.js';
+import { REDACTED_EMAIL } from '../../../src/wordpress/wxr/privacy.js';
 import { countEmailLike, countPresent, decodeHtml } from '../../support/leaks.js';
 
 const wxrPath = fileURLToPath(new URL('../../fixtures/wxr/corpus.xml', import.meta.url));
@@ -356,7 +356,7 @@ describe('main: input errors exit with code 1', () => {
 describe('main: direct execution', () => {
   it('runs as a script under tsx and exits with the code of main', () => {
     const tsx = join(repoRoot, 'node_modules', '.bin', 'tsx');
-    const script = join(repoRoot, 'src', 'cli', 'main.ts');
+    const script = join(repoRoot, 'src', 'wordpress', 'cli', 'main.ts');
 
     const ok = spawnSync(tsx, [script, 'inventory', wxrPath], { encoding: 'utf8' });
     expect(ok.status).toBe(0);

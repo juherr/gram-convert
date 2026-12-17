@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { linkIndex, linkResolverFor, linkDiagnostics } from '../../../src/corpus/links.js';
-import type { LinkIndexInput } from '../../../src/corpus/links.js';
-import { markdownLine, relativeReference } from '../../../src/gram/generate.js';
-import type { Line } from '../../../src/html/lines.js';
+import { linkIndex, linkResolverFor, linkDiagnostics } from '../../../src/wordpress/corpus/links.js';
+import type { LinkIndexInput } from '../../../src/wordpress/corpus/links.js';
+import { markdownLine, relativeReference } from '../../../src/import/text/generate.js';
+import type { Line } from '../../../src/import/html/lines.js';
 
 const SITE = 'https://blog.example.test';
 

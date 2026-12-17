@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { safeSlug } from '../../src/paths.js';
+import { safeSlug } from '../../src/wordpress/paths.js';
 
 describe('safeSlug', () => {
   it('accepts WordPress-style slugs', () => {

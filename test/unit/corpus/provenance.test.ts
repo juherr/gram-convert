@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { provenanceOf } from '../../../src/corpus/provenance.js';
-import type { PostMeta } from '../../../src/gram/post-meta.js';
-import type { PublishableItem } from '../../../src/wxr/privacy.js';
+import { provenanceOf } from '../../../src/wordpress/corpus/provenance.js';
+import type { PostMeta } from '../../../src/wordpress/post-meta.js';
+import type { PublishableItem } from '../../../src/wordpress/wxr/privacy.js';
 
 const item = (over: Partial<PublishableItem> = {}): PublishableItem => ({
   id: 7342,

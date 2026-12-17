@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { documentFrontmatter } from '../../../src/gram/frontmatter.js';
-import { generateDraft } from '../../../src/gram/generate.js';
-import { runToolchain } from '../../../src/gram/toolchain.js';
-import { htmlToLines } from '../../../src/html/lines.js';
-import { fr } from '../../../src/language/fr/index.js';
+import { documentFrontmatter } from '../../../src/import/core/frontmatter.js';
+import { generateDraft } from '../../../src/import/text/generate.js';
+import { runToolchain } from '../../../src/core/toolchain.js';
+import { htmlToLines } from '../../../src/import/html/lines.js';
+import { fr } from '../../../src/import/core/language/fr/index.js';
 
 const none = () => null;
 

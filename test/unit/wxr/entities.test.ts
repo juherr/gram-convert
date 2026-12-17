@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { decodeHtmlEntities } from '../../../src/wxr/entities.js';
+import { decodeHtmlEntities } from '../../../src/wordpress/wxr/entities.js';
 import { decodeHtml } from '../../support/leaks.js';
 
 describe('decodeHtmlEntities', () => {

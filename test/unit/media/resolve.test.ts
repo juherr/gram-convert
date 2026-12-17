@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { planMedia, type MediaPlanOptions, type MediaSource } from '../../../src/media/plan.js';
-import { imageResolverFor, localImageRefs, uploadRelativePath } from '../../../src/media/resolve.js';
+import { planMedia, type MediaPlanOptions, type MediaSource } from '../../../src/wordpress/media/plan.js';
+import { imageResolverFor, localImageRefs, uploadRelativePath } from '../../../src/wordpress/media/resolve.js';
 
 const site: MediaPlanOptions = {
   siteHosts: ['example.test', 'www.example.test'],
