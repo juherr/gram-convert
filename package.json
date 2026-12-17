@@ -23,7 +23,9 @@
   },
   "devDependencies": {
     "@gram-lang/cli": "1.7.0",
+    "@swc/core": "1.16.31",
     "@types/node": "26.6.12",
+    "dependency-cruiser": "18.9.1",
     "tsx": "4.23.15",
     "typescript": "7.0.2",
     "vitest": "5.1.2",
