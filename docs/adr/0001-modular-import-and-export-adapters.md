@@ -8,7 +8,7 @@ tags:
   - interoperability
   - packaging
   - upstream
-status: proposed
+status: accepted
 created: 2026-12-17
 updated: 2026-12-18
 author: Julien Herr
@@ -33,8 +33,9 @@ used by astro-gram's docs/adr/. See docs/adr/README.md.
 
 ## Status
 
-Proposed. It needs the maintainer's approval (#82); nothing below is implemented by this ADR.
-Revised on 2026-12-18 after the first review of PR #84.
+Accepted by the maintainer on 2026-12-17 (PR #84), after one review round. Nothing below is
+implemented by this ADR; the implementation follows the migration plan (milestone M5), and each
+stage is reviewed on its own pull request.
 
 ## Context
 

@@ -12,4 +12,4 @@ Options, Decision Outcome and Consequences.
 
 | ADR | Title | Status |
 |---|---|---|
-| [0001](0001-modular-import-and-export-adapters.md) | Split the converter into modular import and export adapters around Gram | proposed |
+| [0001](0001-modular-import-and-export-adapters.md) | Split the converter into modular import and export adapters around Gram | accepted |

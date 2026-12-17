@@ -99,9 +99,10 @@ from the real export is byte-identical to the one 1.6.2 generated. The upstream 
 during the migration are reported in #48 (filing upstream pending); taking their fixes is a later
 Gram upgrade.
 
-### M5 — Modular import and export adapters (proposed)
+### M5 — Modular import and export adapters
 
-Status: proposed in `docs/adr/0001-modular-import-and-export-adapters.md` (#82).
+Status: in progress. Design: `docs/adr/0001-modular-import-and-export-adapters.md` (accepted,
+#82).
 
 Make WordPress the first consumer of independently installable adapters, with Gram as the
 interchange: cut every engine-to-source boundary in place (HTML parsing, WordPress metadata),
