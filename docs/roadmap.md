@@ -104,9 +104,11 @@ Gram upgrade.
 Status: proposed in `docs/adr/0001-modular-import-and-export-adapters.md` (#82).
 
 Make WordPress the first consumer of independently installable adapters, with Gram as the
-interchange: cut the three engine-to-WordPress edges in place, type the compiled model (#20),
-move to npm workspaces with a clean-install test, then the Schema.org exporter (#83) and the
-JSON-LD importer (#15). WordPress commands, configuration, reports and resume stay compatible.
+interchange: cut every engine-to-source boundary in place (HTML parsing, WordPress metadata),
+type the compiled model (#20), move to npm workspaces with a build and an external install
+test, then the Schema.org exporter (#83), structured JSON-LD import (#15) and a second language
+pack (#18) for the bilingual proof. WordPress commands, configuration, reports and resume stay
+compatible.
 
 ### Later
 
