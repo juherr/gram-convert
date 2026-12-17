@@ -99,6 +99,15 @@ from the real export is byte-identical to the one 1.6.2 generated. The upstream 
 during the migration are reported in #48 (filing upstream pending); taking their fixes is a later
 Gram upgrade.
 
+### M5 — Modular import and export adapters (proposed)
+
+Status: proposed in `docs/adr/0001-modular-import-and-export-adapters.md` (#82).
+
+Make WordPress the first consumer of independently installable adapters, with Gram as the
+interchange: cut the three engine-to-WordPress edges in place, type the compiled model (#20),
+move to npm workspaces with a clean-install test, then the Schema.org exporter (#83) and the
+JSON-LD importer (#15). WordPress commands, configuration, reports and resume stay compatible.
+
 ### Later
 
 - Recipe-plugin structured data and Schema.org JSON-LD as extraction sources (#15).
