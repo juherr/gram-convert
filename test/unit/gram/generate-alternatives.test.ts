@@ -9,6 +9,7 @@ import type { Compiled } from '../../../src/gram/toolchain.js';
 import { runToolchain } from '../../../src/gram/toolchain.js';
 import { fr } from '../../../src/language/fr/index.js';
 import { siteConventions } from '../../../src/site/conventions.js';
+import { htmlToLines } from '../../../src/html/lines.js';
 
 // A list line naming two alternatives ("A ou B") is one ingredient (#52); a step may name
 // either alternative, and that mention uses the one ingredient (#57).
@@ -29,9 +30,9 @@ const meta: PostMeta = {
 
 const conventions = siteConventions(fr);
 const resolveImage = () => null;
-const draftOf = (html: string): Draft => generateDraft(html, meta, { conventions, resolveImage });
+const draftOf = (html: string): Draft => generateDraft(htmlToLines(html), meta, { conventions, resolveImage });
 const check = (html: string, draft: Draft): FaithfulnessReport =>
-  checkFaithfulness({ sourceHtml: html, gramSource: draft.gram, articleMarkdown: draft.article, review: draft.review }, { pack: fr, resolveImage });
+  checkFaithfulness({ lines: htmlToLines(html), gramSource: draft.gram, articleMarkdown: draft.article, review: draft.review }, { pack: fr, resolveImage });
 /** The Gram after its frontmatter. */
 const bodyOf = (draft: Draft) => draft.gram.slice(draft.gram.indexOf('\n---\n') + 5).trim();
 

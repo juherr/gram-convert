@@ -6,6 +6,7 @@ import { generateDraft } from '../../../src/gram/generate.js';
 import type { Draft, PostMeta } from '../../../src/gram/generate.js';
 import { fr } from '../../../src/language/fr/index.js';
 import { siteConventions } from '../../../src/site/conventions.js';
+import { htmlToLines } from '../../../src/html/lines.js';
 
 const meta: PostMeta = {
   id: 4127,
@@ -23,9 +24,9 @@ const meta: PostMeta = {
 
 const conventions = siteConventions(fr);
 const resolveImage = () => null;
-const draftOf = (html: string): Draft => generateDraft(html, meta, { conventions, resolveImage });
+const draftOf = (html: string): Draft => generateDraft(htmlToLines(html), meta, { conventions, resolveImage });
 const check = (html: string, draft: Draft, gram = draft.gram): FaithfulnessReport =>
-  checkFaithfulness({ sourceHtml: html, gramSource: gram, articleMarkdown: draft.article, review: draft.review }, { pack: fr, resolveImage });
+  checkFaithfulness({ lines: htmlToLines(html), gramSource: gram, articleMarkdown: draft.article, review: draft.review }, { pack: fr, resolveImage });
 const crossGroup = (report: FaithfulnessReport) => report.errors.filter((e) => e.code === 'ingredient-cross-group');
 
 const list = (heading: string, items: string[]) => `<p><strong>${heading}</strong></p><ul>${items.map((i) => `<li>${i}</li>`).join('')}</ul>`;

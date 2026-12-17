@@ -11,6 +11,7 @@ import type { Draft, ImageResolver, PostMeta } from '../../../src/gram/generate.
 import { fr } from '../../../src/language/fr/index.js';
 import type { ConversionReview } from '../../../src/review/review.js';
 import { siteConventions } from '../../../src/site/conventions.js';
+import { htmlToLines } from '../../../src/html/lines.js';
 
 const fixture = (name: string) => readFileSync(new URL(`../../fixtures/html/${name}`, import.meta.url), 'utf8');
 
@@ -47,12 +48,12 @@ const INGREDIENT_CODES: ReadonlySet<FaithfulnessErrorCode> = new Set<Faithfulnes
   'quantity-contradicts-text',
 ]);
 
-const draftOf = (html: string): Draft => generateDraft(html, meta, { conventions, resolveImage });
+const draftOf = (html: string): Draft => generateDraft(htmlToLines(html), meta, { conventions, resolveImage });
 
 const check = (html: string, draft: Draft, overrides: { gram?: string; review?: ConversionReview } = {}) =>
   checkFaithfulness(
     {
-      sourceHtml: html,
+      lines: htmlToLines(html),
       gramSource: overrides.gram ?? draft.gram,
       articleMarkdown: draft.article,
       review: overrides.review ?? draft.review,

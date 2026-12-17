@@ -256,7 +256,7 @@ export function generateItem(
       check: { wpId, documents: [{ path: paths.md, content }], toolchain: null, faithfulness: null, losses: [] },
     };
   }
-  const draft = generateDraft(c.item.contentHtml, meta, { conventions, resolveImage, resolveLink });
+  const draft = generateDraft(htmlToLines(c.item.contentHtml), meta, { conventions, resolveImage, resolveLink });
   const files: PlannedFile[] = [{ path: paths.gram, content: draft.gram }];
   if (draft.article.trim() !== '') files.push({ path: paths.md, content: draft.article });
   files.push({ path: paths.review, content: json({ review: draft.review, provenance: provenanceOf(c.item, meta, c.kind) }) });
@@ -289,7 +289,7 @@ function checkRecipe(
   resolveLink: LinkResolver,
 ): FaithfulnessReport {
   return checkFaithfulness(
-    { sourceHtml: item.contentHtml, gramSource, articleMarkdown, review },
+    { lines: htmlToLines(item.contentHtml), gramSource, articleMarkdown, review },
     { pack: conventions.language, resolveImage, resolveLink },
   );
 }

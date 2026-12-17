@@ -7,6 +7,7 @@ import { runToolchain } from '../../../src/gram/toolchain.js';
 import type { Line } from '../../../src/html/lines.js';
 import { fr } from '../../../src/language/fr/index.js';
 import { siteConventions } from '../../../src/site/conventions.js';
+import { htmlToLines } from '../../../src/html/lines.js';
 
 const line = (overrides: Partial<Line>): Line => ({ text: '', marks: [], links: [], images: [], paragraph: 0, listItem: false, ...overrides });
 
@@ -72,7 +73,7 @@ describe('generateDraft frontmatter values', () => {
     ['a carriage return and a tab', 'Panais\r\n\tconfits', 'Panais confits'],
   ])('normalise %s in a value into one space', (_label, title, expected) => {
     const { gram } = generateDraft(
-      html,
+      htmlToLines(html),
       meta({
         title,
         slug: `panais-${title}`,
@@ -98,7 +99,7 @@ describe('generateDraft frontmatter values', () => {
   });
 
   it('writes a plain post as YAML that parses back to its values', () => {
-    const { gram } = generateDraft(html, meta({ title: "L'hiver des panais" }), { conventions: siteConventions(fr), resolveImage: () => null });
+    const { gram } = generateDraft(htmlToLines(html), meta({ title: "L'hiver des panais" }), { conventions: siteConventions(fr), resolveImage: () => null });
     expect(frontmatterOf(gram)).toStrictEqual({
       title: "L'hiver des panais",
       slug: 'panais-rotis-au-fenugrec',

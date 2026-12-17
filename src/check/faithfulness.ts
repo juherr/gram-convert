@@ -7,6 +7,7 @@
  * both sides. Language-dependent reading goes through the `LanguagePack`; messages stay in
  * English. Reads of Gram's compiled model go through `compiled.ts`.
  */
+import type { Line } from '../html/lines.js';
 import { slugify } from '@gram-lang/kitchen';
 
 import type { SegmentedPost } from '../extract/segment.js';
@@ -21,7 +22,6 @@ import { statedDeclaration } from '../gram/attribution.js';
 import { readingOrder } from '../gram/step-text.js';
 import type { Compiled } from '../gram/toolchain.js';
 import { runToolchain } from '../gram/toolchain.js';
-import { htmlToLines } from '../html/lines.js';
 import type { LanguagePack } from '../language/types.js';
 import type { ConversionReview } from '../review/review.js';
 import { withinOneEdit } from '../text/edit-distance.js';
@@ -72,7 +72,8 @@ export interface FaithfulnessReport {
 }
 
 export interface FaithfulnessInput {
-  sourceHtml: string;
+  /** The lines of the source, as the draft was generated from them. */
+  lines: Line[];
   gramSource: string;
   articleMarkdown: string;
   review: ConversionReview;
@@ -786,7 +787,7 @@ function checkLinks(ctx: CheckContext) {
   const droppedText = new Set(input.review.dropped.map((d) => d.source.trim()));
   const kept = `${input.gramSource}\n${input.articleMarkdown}`;
   const hrefs = new Set(
-    htmlToLines(input.sourceHtml)
+    input.lines
       .flatMap((l) => l.links.map((k) => k.href.trim()))
       .filter((h) => /^https?:\/\//i.test(h) || relativeReference(h) !== null),
   );
@@ -821,7 +822,7 @@ export function checkFaithfulness(input: FaithfulnessInput, options: Faithfulnes
     resolveImage: options.resolveImage,
     resolveLink: options.resolveLink ?? (() => null),
     compiled: tc.compiled,
-    seg: segmentPost(htmlToLines(input.sourceHtml), options.pack),
+    seg: segmentPost(input.lines, options.pack),
     errors,
   };
   const ingredients = checkIngredients(ctx);

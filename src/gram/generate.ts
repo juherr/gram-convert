@@ -8,7 +8,6 @@ import { slugify } from '@gram-lang/kitchen';
 import { listItems } from '../extract/list-items.js';
 import { segmentPost } from '../extract/segment.js';
 import type { Line } from '../html/lines.js';
-import { htmlToLines } from '../html/lines.js';
 import type { IngredientLine } from '../language/types.js';
 import type { ConversionReview, ReviewDiagnosticCode } from '../review/review.js';
 import { emptyReview } from '../review/review.js';
@@ -202,9 +201,13 @@ export function markdownLine(line: Line, resolveImage: ImageResolver = () => nul
   return parts.join('\n\n');
 }
 
-/** Builds a deterministic first draft; every guess is recorded in the review. */
+/**
+ * Builds a deterministic first draft from the lines of a source; every guess is recorded in the
+ * review. The source adapter reads its format into lines (`htmlToLines` for HTML): the
+ * generator parses no source format.
+ */
 export function generateDraft(
-  sourceHtml: string,
+  lines: Line[],
   meta: PostMeta,
   {
     conventions,
@@ -218,7 +221,7 @@ export function generateDraft(
   },
 ): Draft {
   const pack = conventions.language;
-  const seg = segmentPost(htmlToLines(sourceHtml), pack);
+  const seg = segmentPost(lines, pack);
   const review = emptyReview(meta.slug);
   review.method = REVIEW_METHOD;
   const notes: string[] = seg.diagnostics.map((d) => `segmentation: ${d.code} ${JSON.stringify(d.lines)}`);
