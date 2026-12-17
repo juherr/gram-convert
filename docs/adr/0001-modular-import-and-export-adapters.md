@@ -226,14 +226,14 @@ WordPress adapter, privacy and corpus orchestration stay here regardless.
 
 | Package | Owns (from today's `src/`) | Runtime dependencies | Must not depend on |
 |---|---|---|---|
-| `core` | `Diagnostic`, `Loss`, `SourceLocation`, result statuses; `gram/toolchain`; `check/compiled` | `@gram-lang/parser`, `kitchen`, `format` | any adapter |
+| `core` | `Diagnostic`, `Loss`, `SourceLocation`, result statuses; `gram/toolchain`; `check/compiled`; `composeRecipe(entry, host)`, a thin call of `loadModuleGraph` + `compileComposedGraph` that returns a `ComposedCompilationResult` or located diagnostics | `@gram-lang/parser`, `kitchen`, `format`, `modules` | any adapter, `node:fs` (the host is the caller's) |
 | `import-core` | `SourceMetadata`, the frontmatter writer, `language/`, `text/`, `gram/annotate`, `extract/list-items`, `gram/contradiction`, `gram/attribution`, `gram/step-text`, `review/`, `Provenance`, the ingredient-pairing primitives of the check | `core` | HTML, WXR, filesystem, AI SDK, `Line` |
 | `import-text` | `Line`, `extract/segment`, `gram/leaves-gram`, `gram/generate`, `check/faithfulness` | `import-core` | parse5, WXR, filesystem |
 | `import-html` | `html/lines`, `wxr/entities` | `import-text`, `parse5`, `entities` | WXR |
 | `import-jsonld` | new (#15): reader, structured mapper, structured fidelity check | `import-core` | `import-text`, WXR, Astro |
-| `export-schema-org` | ported from astro-gram `src/json-ld.ts` and its helpers (#83) | `core`, `@gram-lang/kitchen`, `renderer`, `i18n`, `modules` (types) | Astro, import packages, filesystem |
+| `export-schema-org` | ported from astro-gram `src/json-ld.ts` and its helpers (#83) | `core`, `@gram-lang/kitchen`, `renderer`, `i18n`, `modules` (`finalizeComposed`, types) | Astro, import packages, filesystem |
 | `wordpress` | `wxr/`, `site/`, `extract/inventory`, `gram/post-meta`, `corpus/`, `media/`, `paths`, the `wp2gram` CLI | `import-html`, `import-text`, `import-jsonld`, `fast-xml-parser` | Astro, AI SDK, `export-*` |
-| `gram-convert` | the generic dispatcher | `core` only; adapters are optional | `wordpress` |
+| `gram-convert` | the generic dispatcher and its filesystem `ModuleHost` | `core` only (composition through `core`'s `composeRecipe`); adapters are optional | `wordpress` |
 
 `yaml` becomes a dev dependency (stage 1), since only tests read it.
 Only the two CLI packages import `node:fs`. Shared code goes to `core` only when both
@@ -364,8 +364,8 @@ interface SchemaOrgOptions {
   that type plus Astro data, so astro-gram passes its data unchanged. A recipe without `@use`
   goes through `finalizeComposed` from the same package. The exporter never reads files.
 - Composition is the caller's: astro-gram already loads the module graph with its own confined
-  `ModuleHost`; `gram-convert export` loads it with `loadModuleGraph` and a filesystem host,
-  then `compileComposedGraph`, as the Gram CLI does, and reports an unresolved `@use` as a
+  `ModuleHost`; `gram-convert export` calls `core`'s `composeRecipe` with a filesystem host
+  (`loadModuleGraph`, then `compileComposedGraph`, as the Gram CLI does), and reports an unresolved `@use` as a
   `failed` result with located diagnostics (exit code 1).
 - The caller keeps image resolution, page and step URLs, DOM ids, `<script>` serialization and
   rich-result diagnostics (astro-gram #178).
@@ -389,6 +389,12 @@ interface SchemaOrgOptions {
   `exports` give `types` and `default` from `dist/`, plus a `source` condition pointing to
   `src/`, which `tsx --conditions=source` uses inside the repository, so `wp2gram` keeps running
   from source without a build. `dist/` is not committed.
+- Build order: each package's `tsconfig.json` is `composite` with `references` to the packages
+  it imports, and the root `build` script is `tsc -b packages/*`, which builds dependencies
+  first (checked with TypeScript 7.0.2 on two sample projects: the referenced project built
+  first from a tree without `dist/`). The install test starts with that build from a clean
+  checkout (`git clean -xfd packages`), so a package that only compiles against a stale
+  `dist/` fails.
 
 ### Independent installation as an executable test
 
@@ -475,7 +481,7 @@ every intended behaviour difference for review.
    results, and the missing-metadata fixtures.
 2. **Typed compiled model (#20).** `check/compiled` on `@gram-lang/kitchen` 1.7's types; no
    cast left, same faithfulness results.
-3. **Workspaces and build.** `packages/*` with their own dependencies, `tsc` emit before pack,
+3. **Workspaces and build.** `packages/*` with their own dependencies, `tsc -b` emit in dependency order before pack,
    the `source` condition for `tsx`, one Dependabot entry per package. `wp2gram` runs as before.
 4. **External install test**, as specified above, on `wordpress` first.
 5. **First exporter (#83).** After the license decision below, port the mapper and its parity
