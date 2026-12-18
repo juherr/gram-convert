@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { documentFrontmatter } from '../../../src/import/core/frontmatter.js';
-import { generateDraft } from '../../../src/import/text/generate.js';
-import { runToolchain } from '../../../src/core/toolchain.js';
-import { htmlToLines } from '../../../src/import/html/lines.js';
-import { fr } from '../../../src/import/core/language/fr/index.js';
+import { documentFrontmatter } from '../../../packages/import-core/src/frontmatter.js';
+import { generateDraft } from '../../../packages/import-text/src/generate.js';
+import { runToolchain } from '../../../packages/core/src/toolchain.js';
+import { htmlToLines } from '../../../packages/import-html/src/lines.js';
+import { fr } from '../../../packages/import-core/src/language/fr/index.js';
 
 const none = () => null;
 

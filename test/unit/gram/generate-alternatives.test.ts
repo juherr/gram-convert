@@ -1,17 +1,17 @@
 import { describe, expect, it } from 'vitest';
 
-import { ingredientToken, stepsOf } from '../../../src/core/compiled.js';
-import { checkFaithfulness } from '../../../src/import/text/faithfulness.js';
-import type { FaithfulnessReport } from '../../../src/import/text/faithfulness.js';
-import { SHARED_METHOD_AMBIGUOUS } from '../../../src/import/text/generate.js';
-import type { Draft } from '../../../src/import/text/generate.js';
-import type { PostMeta } from '../../../src/wordpress/post-meta.js';
-import type { Compiled } from '../../../src/core/toolchain.js';
-import { runToolchain } from '../../../src/core/toolchain.js';
-import { fr } from '../../../src/import/core/language/fr/index.js';
-import { siteConventions } from '../../../src/wordpress/site/conventions.js';
-import { htmlToLines } from '../../../src/import/html/lines.js';
-import { wordpressDraft } from '../../../src/wordpress/post-meta.js';
+import { ingredientToken, stepsOf } from '../../../packages/core/src/compiled.js';
+import { checkFaithfulness } from '../../../packages/import-text/src/faithfulness.js';
+import type { FaithfulnessReport } from '../../../packages/import-text/src/faithfulness.js';
+import { SHARED_METHOD_AMBIGUOUS } from '../../../packages/import-text/src/generate.js';
+import type { Draft } from '../../../packages/import-text/src/generate.js';
+import type { PostMeta } from '../../../packages/wordpress/src/post-meta.js';
+import type { Compiled } from '../../../packages/core/src/toolchain.js';
+import { runToolchain } from '../../../packages/core/src/toolchain.js';
+import { fr } from '../../../packages/import-core/src/language/fr/index.js';
+import { siteConventions } from '../../../packages/wordpress/src/site/conventions.js';
+import { htmlToLines } from '../../../packages/import-html/src/lines.js';
+import { wordpressDraft } from '../../../packages/wordpress/src/post-meta.js';
 
 // A list line naming two alternatives ("A ou B") is one ingredient (#52); a step may name
 // either alternative, and that mention uses the one ingredient (#57).

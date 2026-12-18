@@ -2,8 +2,8 @@ import { readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
-import { compiledAmount, compiledTimers, ingredientToken, stepsOf } from '../../../src/core/compiled.js';
-import { runToolchain, type Compiled } from '../../../src/core/toolchain.js';
+import { compiledAmount, compiledTimers, ingredientToken, stepsOf } from '../../../packages/core/src/compiled.js';
+import { runToolchain, type Compiled } from '../../../packages/core/src/toolchain.js';
 import { typeAssertions } from '../../support/type-assertions.js';
 
 const compile = (source: string): Compiled => {
@@ -86,7 +86,7 @@ describe('typeAssertions', () => {
 
 describe('reading the compiled model', () => {
   // #20: the model is read through Gram's published types, never through a type assertion.
-  it.each(['src/core/compiled.ts', 'src/import/core/step-text.ts'])('%s holds no type assertion', (file) => {
+  it.each(['packages/core/src/compiled.ts', 'packages/import-core/src/step-text.ts'])('%s holds no type assertion', (file) => {
     expect(typeAssertions(readFileSync(file, 'utf8'))).toEqual([]);
   });
 });

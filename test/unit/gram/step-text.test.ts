@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { readingOrder, tokenText } from '../../../src/import/core/step-text.js';
-import { runToolchain, type Compiled } from '../../../src/core/toolchain.js';
+import { readingOrder, tokenText } from '../../../packages/import-core/src/step-text.js';
+import { runToolchain, type Compiled } from '../../../packages/core/src/toolchain.js';
 
 const compile = (source: string): Compiled => {
   const { compiled, parseError } = runToolchain(source);

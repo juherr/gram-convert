@@ -2,12 +2,12 @@ import { canonicalFrontmatterKeys } from '@gram-lang/kitchen';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 
-import { wordpressFrontmatter } from '../../../src/wordpress/post-meta.js';
-import type { ImageResolver } from '../../../src/import/text/generate.js';
-import type { PostMeta } from '../../../src/wordpress/post-meta.js';
-import { runToolchain } from '../../../src/core/toolchain.js';
-import { fr } from '../../../src/import/core/language/fr/index.js';
-import { siteConventions } from '../../../src/wordpress/site/conventions.js';
+import { wordpressFrontmatter } from '../../../packages/wordpress/src/post-meta.js';
+import type { ImageResolver } from '../../../packages/import-text/src/generate.js';
+import type { PostMeta } from '../../../packages/wordpress/src/post-meta.js';
+import { runToolchain } from '../../../packages/core/src/toolchain.js';
+import { fr } from '../../../packages/import-core/src/language/fr/index.js';
+import { siteConventions } from '../../../packages/wordpress/src/site/conventions.js';
 
 const featuredUrl = 'https://example.test/wp-content/uploads/2017/02/yuzu-confit-413.jpg';
 

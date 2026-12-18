@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { postMetaOf, sourceMetadataOf } from '../../../src/wordpress/post-meta.js';
-import type { PostMeta } from '../../../src/wordpress/post-meta.js';
-import type { PublishableDocument, PublishableItem } from '../../../src/wordpress/wxr/privacy.js';
+import { postMetaOf, sourceMetadataOf } from '../../../packages/wordpress/src/post-meta.js';
+import type { PostMeta } from '../../../packages/wordpress/src/post-meta.js';
+import type { PublishableDocument, PublishableItem } from '../../../packages/wordpress/src/wxr/privacy.js';
 
 const item = (over: Partial<PublishableItem>): PublishableItem => ({
   id: 0,

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { attachedMedia, featuredImage, indexAttachments } from '../../../src/wordpress/wxr/media.js';
-import type { WxrDocument, WxrItem } from '../../../src/wordpress/wxr/types.js';
+import { attachedMedia, featuredImage, indexAttachments } from '../../../packages/wordpress/src/wxr/media.js';
+import type { WxrDocument, WxrItem } from '../../../packages/wordpress/src/wxr/types.js';
 
 const item = (over: Partial<WxrItem>): WxrItem => ({
   id: 0,

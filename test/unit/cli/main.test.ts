@@ -7,8 +7,8 @@ import { fileURLToPath } from 'node:url';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { main } from '../../../src/wordpress/cli/main.js';
-import { REDACTED_EMAIL } from '../../../src/wordpress/wxr/privacy.js';
+import { main } from '../../../packages/wordpress/src/cli/main.js';
+import { REDACTED_EMAIL } from '../../../packages/wordpress/src/wxr/privacy.js';
 import { countEmailLike, countPresent, decodeHtml } from '../../support/leaks.js';
 
 const wxrPath = fileURLToPath(new URL('../../fixtures/wxr/corpus.xml', import.meta.url));
@@ -354,15 +354,15 @@ describe('main: input errors exit with code 1', () => {
 });
 
 describe('main: direct execution', () => {
-  it('runs as a script under tsx and exits with the code of main', () => {
+  it('runs as a script under tsx, on the sources, and exits with the code of main', () => {
     const tsx = join(repoRoot, 'node_modules', '.bin', 'tsx');
-    const script = join(repoRoot, 'src', 'wordpress', 'cli', 'main.ts');
+    const script = join(repoRoot, 'packages', 'wordpress', 'src', 'cli', 'main.ts');
 
-    const ok = spawnSync(tsx, [script, 'inventory', wxrPath], { encoding: 'utf8' });
+    const ok = spawnSync(tsx, ['--conditions=source', script, 'inventory', wxrPath], { encoding: 'utf8' });
     expect(ok.status).toBe(0);
     expect(JSON.parse(ok.stdout).publishedPosts.count).toBe(6);
 
-    const usage = spawnSync(tsx, [script, 'transmute'], { encoding: 'utf8' });
+    const usage = spawnSync(tsx, ['--conditions=source', script, 'transmute'], { encoding: 'utf8' });
     expect(usage.status).toBe(2);
     expect(usage.stderr).toContain('Usage: wp2gram');
   }, 30_000);

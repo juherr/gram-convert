@@ -2,14 +2,14 @@ import { readdirSync, readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
-import { classifyItems } from '../../../src/wordpress/corpus/classify.js';
-import { segmentPost } from '../../../src/import/text/segment.js';
-import { htmlToLines } from '../../../src/import/html/lines.js';
-import { fr } from '../../../src/import/core/language/fr/index.js';
-import { siteConventions } from '../../../src/wordpress/site/conventions.js';
-import { parseWxr } from '../../../src/wordpress/wxr/parse.js';
-import type { PublishableDocument, PublishableItem } from '../../../src/wordpress/wxr/privacy.js';
-import { toPublishable } from '../../../src/wordpress/wxr/privacy.js';
+import { classifyItems } from '../../../packages/wordpress/src/corpus/classify.js';
+import { segmentPost } from '../../../packages/import-text/src/segment.js';
+import { htmlToLines } from '../../../packages/import-html/src/lines.js';
+import { fr } from '../../../packages/import-core/src/language/fr/index.js';
+import { siteConventions } from '../../../packages/wordpress/src/site/conventions.js';
+import { parseWxr } from '../../../packages/wordpress/src/wxr/parse.js';
+import type { PublishableDocument, PublishableItem } from '../../../packages/wordpress/src/wxr/privacy.js';
+import { toPublishable } from '../../../packages/wordpress/src/wxr/privacy.js';
 
 const corpusXml = readFileSync(new URL('../../fixtures/wxr/corpus.xml', import.meta.url), 'utf8');
 const doc = toPublishable(parseWxr(corpusXml));

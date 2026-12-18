@@ -2,15 +2,15 @@ import { readdirSync, readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
-import { importHtml } from '../../../src/import/html/import.js';
-import { htmlToLines } from '../../../src/import/html/lines.js';
-import { fr } from '../../../src/import/core/language/fr/index.js';
-import { importText, statusesOf } from '../../../src/import/text/import.js';
-import { checkFaithfulness } from '../../../src/import/text/faithfulness.js';
-import type { FaithfulnessReport } from '../../../src/import/text/faithfulness.js';
-import type { PostMeta } from '../../../src/wordpress/post-meta.js';
-import { sourceMetadataOf, wordpressDraft } from '../../../src/wordpress/post-meta.js';
-import { siteConventions } from '../../../src/wordpress/site/conventions.js';
+import { importHtml } from '../../../packages/import-html/src/import.js';
+import { htmlToLines } from '../../../packages/import-html/src/lines.js';
+import { fr } from '../../../packages/import-core/src/language/fr/index.js';
+import { importText, statusesOf } from '../../../packages/import-text/src/import.js';
+import { checkFaithfulness } from '../../../packages/import-text/src/faithfulness.js';
+import type { FaithfulnessReport } from '../../../packages/import-text/src/faithfulness.js';
+import type { PostMeta } from '../../../packages/wordpress/src/post-meta.js';
+import { sourceMetadataOf, wordpressDraft } from '../../../packages/wordpress/src/post-meta.js';
+import { siteConventions } from '../../../packages/wordpress/src/site/conventions.js';
 
 const dir = new URL('../../fixtures/html/', import.meta.url);
 const fixtures = readdirSync(dir).filter((f) => f.endsWith('.html'));

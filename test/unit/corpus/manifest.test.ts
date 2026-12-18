@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { isManual, parseManifest, sha256 } from '../../../src/wordpress/corpus/manifest.js';
-import type { ManifestItem } from '../../../src/wordpress/corpus/manifest.js';
+import { isManual, parseManifest, sha256 } from '../../../packages/wordpress/src/corpus/manifest.js';
+import type { ManifestItem } from '../../../packages/wordpress/src/corpus/manifest.js';
 
 const validManifest = () => ({
   version: 1,

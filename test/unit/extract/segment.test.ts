@@ -2,9 +2,9 @@ import { readdirSync, readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
-import { segmentPost } from '../../../src/import/text/segment.js';
-import { htmlToLines, type Line, type Mark } from '../../../src/import/html/lines.js';
-import { fr } from '../../../src/import/core/language/fr/index.js';
+import { segmentPost } from '../../../packages/import-text/src/segment.js';
+import { htmlToLines, type Line, type Mark } from '../../../packages/import-html/src/lines.js';
+import { fr } from '../../../packages/import-core/src/language/fr/index.js';
 
 const fixture = (name: string) => readFileSync(new URL(`../../fixtures/html/${name}`, import.meta.url), 'utf8');
 const segment = (name: string) => segmentPost(htmlToLines(fixture(name)), fr);

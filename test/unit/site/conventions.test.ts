@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { fr } from '../../../src/import/core/language/fr/index.js';
+import { fr } from '../../../packages/import-core/src/language/fr/index.js';
 import {
   DEFAULT_IGNORED_CATEGORIES,
   DEFAULT_OUTPUT_LAYOUT,
   DEFAULT_USER_AGENT,
   postnamePermalink,
   siteConventions,
-} from '../../../src/wordpress/site/conventions.js';
+} from '../../../packages/wordpress/src/site/conventions.js';
 
 describe('postnamePermalink', () => {
   it('appends the slug and a trailing slash to the base URL', () => {

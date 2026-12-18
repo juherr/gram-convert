@@ -17,8 +17,9 @@ runs the tests on that floor too.
 
 ```bash
 mise install && npm install
-npm run verify              # typecheck + all tests: what CI runs
-npm run typecheck           # tsc --noEmit
+npm run verify              # typecheck + build + all tests: what CI runs
+npm run typecheck           # tsc --noEmit, on the sources of every package and the tests
+npm run build               # tsc -b: each package's dist/ (JS + .d.ts), dependencies first
 npm test                    # vitest: projects "unit" (test/unit) and "acceptance" (test/acceptance)
 npx vitest run --project unit
 npx vitest run test/unit/smoke.test.ts -t "part of the test name"   # a single test
@@ -29,21 +30,27 @@ npm run wp2gram -- migrate <export.xml> --out <dir> [--config <file>] [--media <
 ```
 
 There is no linter or formatter configured. The CLI runs from source through `tsx` (no build
-step); `README.md` documents its options, exit codes and config file. `WP2GRAM_PILOTS` is never
+needed); `README.md` documents its options, exit codes and config file. `WP2GRAM_PILOTS` is never
 written to the repository, and the acceptance tests print counts and codes only.
 
 ## Architecture
 
 The target pipeline is in `docs/architecture.md`: WXR parsing and inventory, extraction by source
 priority, Gram generation, official validation, a faithfulness check, then the corpus and its
-reports. `src/` is grouped by the packages of ADR-0001 (`docs/adr/`), whose dependency direction
-`npm run verify` enforces (`.dependency-cruiser.cjs`): `core` ← `import/core` ← `import/text` ←
-`import/html` ← `wordpress`; nothing outside `wordpress/` imports WXR, the site conventions or
-`node:fs`, and nothing in `import/` parses HTML except `import/html`.
+reports. The code is one npm workspace per package of ADR-0001 (`docs/adr/`), under `packages/`
+(private, `@wordpress-to-gram/<name>`, exact version `0.0.0` between them), whose dependency
+direction `npm run verify` enforces (`.dependency-cruiser.cjs`, `test/unit/boundaries.test.ts`):
+`core` ← `import-core` ← `import-text` ← `import-html` ← `wordpress`; a package reaches another
+only through its name (its `src/index.ts`) and declares in its own `package.json` every package
+it imports; nothing outside `wordpress` imports WXR, the site conventions or `node:fs`, and
+nothing in `import-*` parses HTML except `import-html`. `exports` point to `dist/` (built by
+`npm run build`, `tsc -b` in dependency order, never committed) and, under the `source`
+condition, to `src/`: `tsx --conditions=source`, Vitest and `npm run typecheck` read the
+sources, so no build is needed to run or test.
 
-- `src/core/`: `toolchain` (wrapper over the official parse, compile and format) and `compiled`
+- `packages/core/src/`: `toolchain` (wrapper over the official parse, compile and format) and `compiled`
   (every read of Gram 1.7.0's compiled model, typed, with no type assertion);
-- `src/import/core/` (source-neutral): `metadata` (`SourceMetadata`, the image and link
+- `packages/import-core/src/` (source-neutral): `metadata` (`SourceMetadata`, the image and link
   resolvers), `frontmatter`, `language/` (`types`: the `LanguagePack` port and its
   `LanguageVocabulary`; `index`: `languagePack(code)`; `fr/`, the French pack; no French word
   lives outside `language/fr/`), `text/` (`typography`: `normalizeTypography`, applied on both
@@ -51,12 +58,12 @@ reports. `src/` is grouped by the packages of ADR-0001 (`docs/adr/`), whose depe
   temperatures, ingredient mentions), `list-items` (the items of a list line, each with its own
   quantity), `contradiction` (the shared quantity-contradiction rule of generator and check),
   `attribution`, `step-text` and `review` (review data for a converted recipe);
-- `src/import/text/` (unstructured sources, on `Line[]`): `line` (the `Line` type), `segment`
+- `packages/import-text/src/` (unstructured sources, on `Line[]`): `line` (the `Line` type), `segment`
   (lines to intro and ingredient groups), `leaves-gram`, `generate` (the deterministic draft:
   Gram source, article, review) and `faithfulness` (the 23-code check of a draft against its
   lines);
-- `src/import/html/lines.ts`: HTML to `Line[]`;
-- `src/wordpress/`: `wxr/` (`parse`: WXR to the raw `WxrDocument`, refusing any DTD;
+- `packages/import-html/src/lines.ts`: HTML to `Line[]`;
+- `packages/wordpress/src/`: `wxr/` (`parse`: WXR to the raw `WxrDocument`, refusing any DTD;
   `entities`; `media`; `featured-image`; `privacy`: `toPublishable`; `types`), `site/`
   (`conventions`: the `SiteConventions` port; `config`: the JSON config file), `post-meta`
   (`PostMeta` from a publishable item, its normalisation into `SourceMetadata`,
@@ -64,14 +71,15 @@ reports. `src/` is grouped by the packages of ADR-0001 (`docs/adr/`), whose depe
   (`classify`, `markdown`, `provenance`, `links`, `manifest`, `plan`: the pure `planCorpus`;
   `report`), `paths` (safe slugs) and `cli/` (`main`: the `wp2gram` entry point and exit codes;
   `inventory`; `migrate`: the orchestration; the `fs` and `fetch` adapters). Only
-  `src/wordpress/cli/` imports `node:fs`.
+  `packages/wordpress/src/cli/` imports `node:fs`.
 
 **Raw versus publishable**: `parseWxr` returns the raw, unfiltered export (logins, e-mails, IP
 addresses, comment bodies, every postmeta key), which stays in memory. Anything written to an
-output goes through `toPublishable` from `src/wordpress/wxr/privacy.ts`, whose rules (commenter pseudonyms,
+output goes through `toPublishable` from `packages/wordpress/src/wxr/privacy.ts`, whose rules (commenter pseudonyms,
 postmeta allow-list) are described in the Privacy section of `docs/architecture.md`.
 
-TypeScript is configured for NodeNext: relative imports carry the `.js` extension
+TypeScript is configured for NodeNext (`tsconfig.base.json`, extended by the root
+`tsconfig.json` and each package's composite `tsconfig.json`): relative imports carry the `.js` extension
 (`import { x } from './wxr/parse.js'`), and `verbatimModuleSyntax` requires `import type` for
 type-only imports.
 
@@ -91,7 +99,8 @@ type-only imports.
   must not reach a publishable output unfiltered. Real exports and `output/` are gitignored and
   never committed.
 - **Exact pinned versions**: dependencies are pinned without ranges (`.npmrc` sets
-  `save-exact=true`); `package-lock.json` is committed.
+  `save-exact=true`); one `package-lock.json` at the root is committed. Edit it with
+  `npx npm@11` (npm 10 drops the `libc` fields).
 - Licensing is undecided (Gram is GPL-3.0-or-later): the package stays `private`, with no license
   file.
 

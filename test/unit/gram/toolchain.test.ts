@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { runToolchain } from '../../../src/core/toolchain.js';
+import { runToolchain } from '../../../packages/core/src/toolchain.js';
 
 describe('runToolchain', () => {
   it('compiles a formatted document without diagnostics', () => {

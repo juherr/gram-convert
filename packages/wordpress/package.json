@@ -1,0 +1,32 @@
+{
+  "name": "@wordpress-to-gram/wordpress",
+  "version": "0.0.0",
+  "private": true,
+  "description": "WordPress adapter: WXR export to a corpus of Gram recipes, with the wp2gram command.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.23.4"
+  },
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "bin": {
+    "wp2gram": "./dist/cli/main.js"
+  },
+  "dependencies": {
+    "@wordpress-to-gram/core": "0.0.0",
+    "@wordpress-to-gram/import-core": "0.0.0",
+    "@wordpress-to-gram/import-html": "0.0.0",
+    "@wordpress-to-gram/import-text": "0.0.0",
+    "entities": "9.0.0",
+    "fast-xml-parser": "5.12.1",
+    "parse5": "8.1.1"
+  }
+}
