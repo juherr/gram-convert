@@ -1,8 +1,6 @@
-import type { Compiled } from '../../core/toolchain.js';
+import type { StepToken } from '@gram-lang/kitchen';
 
-type Section = Compiled['sections'][number];
-type StepItem = Section['steps'][number];
-type Token = Extract<StepItem, { type: 'step' }>['content'][number];
+import type { Compiled } from '../../core/toolchain.js';
 
 /**
  * Reading text of a compiled step: what a cook reads once markers are gone.
@@ -10,32 +8,24 @@ type Token = Extract<StepItem, { type: 'step' }>['content'][number];
  * The kitchen drops the space that follows a token, so callers must compare
  * texts with whitespace-insensitive equality.
  */
-export function tokenText(token: Token, compiled: Compiled): string {
+export function tokenText(token: StepToken, compiled: Compiled): string {
   if (typeof token === 'string') return token;
-  if (!('type' in token) || token.type === undefined || token.type === 'reference') {
-    const usage = token as { id: string; alias?: string | null; name?: string };
-    if (usage.alias) return usage.alias;
-    return (
-      usage.name ??
-      compiled.registry.ingredients[usage.id]?.name ??
-      compiled.registry.cookware[usage.id]?.name ??
-      usage.id
-    );
-  }
   switch (token.type) {
-    case 'temperature': {
-      const t = token as { text?: string; quantity?: { text?: string }; unit?: string };
-      return t.text ?? `${t.quantity?.text ?? ''}${t.unit ?? ''}`;
-    }
+    // An ingredient or a piece of cookware (no `type` in Gram 1.7), or a reference to an intermediate.
+    case undefined:
+    case 'reference':
+      if (token.alias) return token.alias;
+      return token.name ?? compiled.registry.ingredients[token.id]?.name ?? compiled.registry.cookware[token.id]?.name ?? token.id;
+    case 'temperature':
+      return token.text ?? `${token.quantity?.text ?? ''}${token.unit ?? ''}`;
     case 'timer':
-      return (token as { raw?: string }).raw ?? '';
+      return token.raw ?? '';
     case 'checkpoint':
-      return (token as { state: string }).state;
-    case 'comment':
-      return '';
+      return token.state;
     case 'declaration':
-      return (token as { name: string }).name;
-    default:
+      return token.name;
+    case 'comment':
+    case 'alternative':
       return '';
   }
 }
@@ -63,8 +53,8 @@ export function readingOrder(compiled: Compiled): ReadingItem[] {
         text: step.content.map((t) => tokenText(t, compiled)).join(' '),
       });
       for (const t of step.content) {
-        if (typeof t !== 'string' && 'type' in t && t.type === 'comment') {
-          items.push({ section: title, kind: 'comment', text: (t as { value: string }).value });
+        if (typeof t !== 'string' && t.type === 'comment') {
+          items.push({ section: title, kind: 'comment', text: t.value });
         }
       }
     }

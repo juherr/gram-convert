@@ -230,10 +230,12 @@ error, under one of 23 codes, checked in this order:
 The report also lists where each source line was found, the images, and how many times each
 rewrite applied.
 
-The check reads Gram's compiled model from `@gram-lang/kitchen` 1.7.0. Its published types do
-not cover every field the check needs (quantity shapes, preparation notes, modifiers, aliases,
-timers), so those reads go through casts gathered in `src/core/compiled.ts`: a Gram upgrade is
-checked in that one file.
+The check reads Gram's compiled model from `@gram-lang/kitchen` 1.7.0 through its published
+types, with no type assertion (#20): `src/core/compiled.ts` and `src/import/core/step-text.ts`
+narrow tokens on their `type` and tell an ingredient from a piece of cookware with `tokenKind`
+(neither carries a `type` in 1.7). A unit test reads both files' syntax trees (swc) and refuses
+any type assertion there (`as`, `<T>`, `!`; `as const` allowed), so a Gram upgrade that changes
+the model fails `npm run typecheck`.
 
 ## Corpus
 

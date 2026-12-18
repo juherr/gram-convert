@@ -26,7 +26,7 @@ import type { LanguagePack } from '../core/language/types.js';
 import type { ConversionReview } from '../core/review.js';
 import { withinOneEdit } from '../core/text/edit-distance.js';
 import { normalizeTypography } from '../core/text/typography.js';
-import type { CompiledAmount, CompiledTimer } from '../../core/compiled.js';
+import type { CompiledAmount, CompiledTimer, IngredientToken } from '../../core/compiled.js';
 import { compiledAmount, compiledTimers, ingredientName, ingredientToken, plainText, rawIngredientName, stepsOf } from '../../core/compiled.js';
 
 export type FaithfulnessErrorCode =
@@ -129,7 +129,7 @@ export function aliasRelated(alias: string, name: string, pack: LanguagePack): b
 
 interface CompiledUsage {
   id: string;
-  qty: unknown;
+  qty: IngredientToken['qty'];
   unit: string | null;
   note: string | null;
   section: number;
@@ -163,7 +163,7 @@ function ingredientUsages(compiled: Compiled, pack: LanguagePack): { usages: Com
       const next = steps[stepIndex + 1];
       const listedForNext = next !== undefined && pack.vocabulary.wholeList.test(plainText(next));
       const declaration =
-        !listedForNext && step.content.every((t) => (typeof t === 'string' ? /^[\s,]*$/.test(t) : ingredientToken(t) !== null));
+        !listedForNext && step.content.every((t) => (typeof t === 'string' ? /^[\s,]*$/.test(t) : ingredientToken(t, section) !== null));
       let before = '';
       let shown = '';
       for (const t of step.content) {
@@ -174,7 +174,7 @@ function ingredientUsages(compiled: Compiled, pack: LanguagePack): { usages: Com
         }
         const previous = before;
         before = '';
-        const u = ingredientToken(t);
+        const u = ingredientToken(t, section);
         if (!u) continue;
         const at = shown.length;
         // The compiled text after a mention starts without its space.
@@ -630,7 +630,7 @@ function checkIngredients(ctx: CheckContext): FaithfulnessReport['ingredients'] 
   for (const section of compiled?.sections ?? []) {
     for (const step of stepsOf(section)) {
       for (const t of step.content) {
-        const u = ingredientToken(t);
+        const u = ingredientToken(t, section);
         if (!u || u.alias === null || !compiled) continue;
         const name = ingredientName(compiled, u.id);
         if (name === null || declaredIds.has(u.id) || aliasRelated(u.alias, name, pack)) continue;

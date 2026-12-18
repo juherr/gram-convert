@@ -154,8 +154,6 @@ rerun resumes by content hashes (#13).
 - Comment filtering for publishable output: comment bodies stay in the raw document and are left
   out of the publishable view (`toPublishable`) until a filtering policy exists (#21).
 - Non-Celsius temperatures: the generator assumes Celsius for a bare degree sign (#19).
-- Typed access to Gram's compiled model instead of casts (`src/core/compiled.ts`), to revisit on
-  a Gram upgrade (#20).
 - Faithfulness errors remain on 5 of the 229 recipes of the real export on `main`
   after the M4 batch: 1 `group-without-steps` (a listed ingredient the method never uses), 3
   `ingredient-mismatch` (a part of a "+" line, left unlinked because which mention it
