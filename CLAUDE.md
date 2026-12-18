@@ -42,7 +42,7 @@ reports. `src/` is grouped by the packages of ADR-0001 (`docs/adr/`), whose depe
 `node:fs`, and nothing in `import/` parses HTML except `import/html`.
 
 - `src/core/`: `toolchain` (wrapper over the official parse, compile and format) and `compiled`
-  (every cast read of Gram 1.7.0's compiled model);
+  (every read of Gram 1.7.0's compiled model, typed, with no type assertion);
 - `src/import/core/` (source-neutral): `metadata` (`SourceMetadata`, the image and link
   resolvers), `frontmatter`, `language/` (`types`: the `LanguagePack` port and its
   `LanguageVocabulary`; `index`: `languagePack(code)`; `fr/`, the French pack; no French word

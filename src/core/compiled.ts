@@ -1,21 +1,16 @@
 /**
- * Every read of Gram's compiled model the faithfulness check makes that its published types do
- * not cover. The fields below (`qty` shapes, `preparation`, `modifiers`, `alias`,
- * `is_intermediate`, step token discrimination, timer `raw` and `minutes`) are those of `@gram-lang/kitchen` 1.7.0's
- * output; reading them goes through casts, gathered here so a Gram upgrade is checked in one
- * place.
+ * Every read of Gram's compiled model the faithfulness check makes, through the types
+ * `@gram-lang/kitchen` 1.7.0 publishes: no type assertion (#20). Mentions are told apart with
+ * `tokenKind`, since an ingredient and a piece of cookware carry no `type` in 1.7.
  */
-import type { Compiled } from './toolchain.js';
+import { isUsage, tokenKind, type MentionFields, type ProcessedSection, type ProcessedStep, type StepToken } from '@gram-lang/kitchen';
 
-type Section = Compiled['sections'][number];
-type StepItem = Section['steps'][number];
-type Step = Extract<StepItem, { type: 'step' }>;
-type Token = Step['content'][number];
+import type { Compiled } from './toolchain.js';
 
 /** An ingredient token as compiled: a usage, a reference (`@&`) or an alias mention. */
 export interface IngredientToken {
   id: string;
-  qty: unknown;
+  qty: MentionFields['qty'];
   unit: string | null;
   /** The preparation note written in parentheses after the quantity. */
   note: string | null;
@@ -28,29 +23,28 @@ export interface IngredientToken {
 export type CompiledAmount = { min: number; max: number } | null | 'text';
 
 /** The steps of a section, without its comments. */
-export function stepsOf(section: Section): Step[] {
-  return section.steps.filter((s): s is Step => s.type === 'step');
+export function stepsOf(section: ProcessedSection): ProcessedStep[] {
+  return section.steps.filter((s) => s.type === 'step');
 }
 
 /** The plain text of a step, tokens left out. */
-export function plainText(step: Step): string {
+export function plainText(step: ProcessedStep): string {
   return step.content.map((t) => (typeof t === 'string' ? t : '')).join('');
 }
 
 /**
- * The token as an ingredient usage, or null for any other token. Usages carry no `type`;
- * every other token (timer, temperature, cookware…) does.
+ * The token as an ingredient mention, or null for any other token: cookware (even one sharing an
+ * ingredient's id), an alternative group, a reference to an intermediate (`&dough`), a timer…
  */
-export function ingredientToken(token: Token): IngredientToken | null {
-  if (typeof token === 'string' || ('type' in token && token.type !== undefined)) return null;
-  const u = token as { id: string; qty?: unknown; unit?: string | null; preparation?: string | null; modifiers?: string[]; alias?: string | null };
+export function ingredientToken(token: StepToken, section: ProcessedSection): IngredientToken | null {
+  if (!isUsage(token) || tokenKind(token, section) !== 'ingredient') return null;
   return {
-    id: u.id,
-    qty: u.qty,
-    unit: u.unit ?? null,
-    note: u.preparation ?? null,
-    alias: u.alias ?? null,
-    reference: u.modifiers?.includes('reference') ?? false,
+    id: token.id,
+    qty: token.qty,
+    unit: token.unit ?? null,
+    note: token.preparation ?? null,
+    alias: token.alias ?? null,
+    reference: token.modifiers?.includes('reference') ?? false,
   };
 }
 
@@ -82,13 +76,11 @@ export function compiledTimers(compiled: Compiled): CompiledTimer[] {
   for (const section of compiled.sections) {
     for (const step of stepsOf(section)) {
       step.content.forEach((t, i) => {
-        if (typeof t === 'string') return;
-        const timer = t as { type?: string; raw?: string; minutes?: number };
-        if (timer.type !== 'timer' || typeof timer.minutes !== 'number') return;
+        if (typeof t === 'string' || t.type !== 'timer' || t.minutes === undefined) return;
         const [prev, next] = [step.content[i - 1], step.content[i + 1]];
         out.push({
-          raw: timer.raw ?? '',
-          minutes: timer.minutes,
+          raw: t.raw ?? '',
+          minutes: t.minutes,
           before: typeof prev === 'string' ? prev : '',
           after: typeof next === 'string' ? next : '',
         });
@@ -100,14 +92,14 @@ export function compiledTimers(compiled: Compiled): CompiledTimer[] {
 
 /**
  * A usage quantity as an amount: a number, a range (`{ range: { min, max } }`) or a single
- * value (`{ value }`); any other shape is text.
+ * value or fraction (`{ value }`); any other shape (text, a share or ratio of another
+ * ingredient) is text.
  */
-export function compiledAmount(qty: unknown): CompiledAmount {
-  if (qty === undefined || qty === null) return null;
+export function compiledAmount(qty: MentionFields['qty']): CompiledAmount {
+  if (qty === undefined) return null;
   if (typeof qty === 'number') return { min: qty, max: qty };
   if (typeof qty === 'string') return 'text';
-  const q = qty as { value?: number; range?: { min: number; max: number } };
-  if (q.range) return { min: q.range.min, max: q.range.max };
-  if (typeof q.value === 'number') return { min: q.value, max: q.value };
+  if ('range' in qty) return { min: qty.range.min, max: qty.range.max };
+  if ('value' in qty && typeof qty.value === 'number') return { min: qty.value, max: qty.value };
   return 'text';
 }

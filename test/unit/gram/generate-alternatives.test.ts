@@ -55,7 +55,7 @@ const usagesOf = (compiled: Compiled) =>
   compiled.sections.flatMap((s) =>
     stepsOf(s).flatMap((step) =>
       step.content.flatMap((t) => {
-        const u = ingredientToken(t);
+        const u = ingredientToken(t, s);
         return u ? [{ id: u.id, qty: u.qty ?? null, unit: u.unit, reference: u.reference }] : [];
       }),
     ),

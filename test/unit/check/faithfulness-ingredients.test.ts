@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
+import { isUsage } from '@gram-lang/kitchen';
 
 import { compiledAmount, ingredientToken, stepsOf } from '../../../src/core/compiled.js';
 import { aliasRelated, checkFaithfulness, markdownToText } from '../../../src/import/text/faithfulness.js';
@@ -292,7 +293,7 @@ describe('checkFaithfulness on a list line whose items state their own quantitie
     return (compiled?.sections ?? []).flatMap((s) =>
       stepsOf(s).flatMap((step) =>
         step.content.flatMap((t) => {
-          const u = ingredientToken(t);
+          const u = ingredientToken(t, s);
           return u ? [{ id: u.id, amount: compiledAmount(u.qty), unit: u.unit }] : [];
         }),
       ),
@@ -381,8 +382,8 @@ describe('checkFaithfulness on a list line whose items state their own quantitie
     return (compiled?.sections ?? []).flatMap((s) =>
       stepsOf(s).flatMap((step) =>
         step.content.flatMap((t) => {
-          const u = ingredientToken(t);
-          const optional = (t as { modifiers?: string[] }).modifiers?.includes('optional') ?? false;
+          const u = ingredientToken(t, s);
+          const optional = (isUsage(t) && t.modifiers?.includes('optional')) ?? false;
           return u ? [{ id: u.id, note: u.note, optional }] : [];
         }),
       ),
