@@ -196,3 +196,15 @@ describe('documentFrontmatter', () => {
     expect(keysOf(fm).filter((k) => !known.has(k))).toEqual(['slug', 'published', 'updated', 'image', 'image_alt']);
   });
 });
+
+describe('wordpressFrontmatter keeps the historical category rule', () => {
+  it('writes a chosen category with an empty name as an empty string', () => {
+    const fm = wordpressFrontmatter(meta({ categories: [{ slug: 'sans-nom', name: '' }] }), conventions, remote);
+    expect(fm).toContain("\ncategory: ''\n");
+  });
+
+  it('writes no category when every category is ignored', () => {
+    const fm = wordpressFrontmatter(meta({ categories: [{ slug: 'uncategorized', name: 'Sans rubrique' }] }), conventions, remote);
+    expect(fm).not.toContain('category:');
+  });
+});

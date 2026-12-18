@@ -5,6 +5,7 @@
  * provenance, never here.
  */
 import type { ImageResolver, SourceMetadata } from './metadata.js';
+import { metadataProblems } from './metadata.js';
 
 /**
  * Line breaks and control characters, with the spaces around them: in a frontmatter value they
@@ -15,6 +16,11 @@ export const oneLine = (v: string) => v.replace(CONTROL_RUN, ' ');
 const q = (v: string) => `'${oneLine(v).replace(/'/g, "''")}'`;
 const list = (vs: string[]) => `[${vs.map(q).join(', ')}]`;
 
+/** A BCP 47 language tag (`fr`, `en-GB`), the form of a language pack code. */
+const LANGUAGE_TAG = /^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$/;
+/** A portion count, as the language packs read it from a yield. */
+const PORTIONS = /^\d+$/;
+
 /**
  * A `---` block with, in this order and only when the metadata has the value: `title`, `slug`,
  * `date`, `published`, `lastUpdated`, `updated`, `category`, `tags`, `language`, `portions`,
@@ -23,6 +29,10 @@ const list = (vs: string[]) => `[${vs.map(q).join(', ')}]`;
  * day when the source gives no instant. `image` is the image as the resolver maps it, else its
  * URL; `image_alt` is written only when the source has an alt text, an empty one included (it
  * marks a decorative image). `language` is the code of the language pack of the import.
+ *
+ * Values written unquoted are refused with a `RangeError` unless they keep to their grammar: an
+ * ISO day or UTC instant (`metadataProblems`), a language tag, a portion count. A caller passing
+ * them unchecked is a programming error; `importText` reports malformed metadata as a result.
  */
 export function documentFrontmatter(
   meta: SourceMetadata,
@@ -30,6 +40,10 @@ export function documentFrontmatter(
   resolveImage: ImageResolver,
   yields: { portions?: string; makes?: string } = {},
 ): string {
+  const problems = metadataProblems(meta);
+  if (!LANGUAGE_TAG.test(language)) problems.push(`language ${JSON.stringify(language)} is not a language tag`);
+  if (yields.portions !== undefined && !PORTIONS.test(yields.portions)) problems.push('portions is not a whole number');
+  if (problems.length) throw new RangeError(`frontmatter: ${problems.join('; ')}`);
   const date = meta.published?.day;
   const lastUpdated = meta.updated?.day;
   const published = meta.published?.instant ?? date;
@@ -42,7 +56,8 @@ export function documentFrontmatter(
     ...(published ? [`published: ${q(published)}`] : []),
     ...(lastUpdated ? [`lastUpdated: ${lastUpdated}`] : []),
     ...(updated ? [`updated: ${q(updated)}`] : []),
-    ...(meta.category ? [`category: ${q(meta.category)}`] : []),
+    // An empty category name is written (`category: ''`), as the WordPress path always has.
+    ...(meta.category !== undefined ? [`category: ${q(meta.category)}`] : []),
     ...(meta.tags?.length ? [`tags: ${list(meta.tags)}`] : []),
     `language: ${language}`,
     ...(yields.portions ? [`portions: ${yields.portions}`] : []),

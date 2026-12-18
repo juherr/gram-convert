@@ -43,3 +43,24 @@ export type ImageResolver = (url: string) => string | null;
  * URL, or null when it cannot resolve it (the link is then not written).
  */
 export type LinkResolver = (href: string) => string | null;
+
+/** The ISO 8601 calendar day the frontmatter writes unquoted. */
+export const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+/** The ISO 8601 UTC date-time the frontmatter writes. */
+export const ISO_UTC_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
+
+/**
+ * Why each date of the metadata cannot be written, empty when every one can. Free-text values
+ * need no check: the frontmatter quotes them and folds their line breaks.
+ */
+export function metadataProblems(meta: SourceMetadata): string[] {
+  const problems: string[] = [];
+  for (const key of ['published', 'updated'] as const) {
+    const date = meta[key];
+    if (date?.day !== undefined && !ISO_DAY.test(date.day)) problems.push(`${key}.day is not an ISO 8601 day (YYYY-MM-DD)`);
+    if (date?.instant !== undefined && !ISO_UTC_INSTANT.test(date.instant)) {
+      problems.push(`${key}.instant is not an ISO 8601 UTC date-time (YYYY-MM-DDTHH:MM:SSZ)`);
+    }
+  }
+  return problems;
+}
