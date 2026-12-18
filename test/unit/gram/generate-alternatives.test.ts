@@ -1,14 +1,17 @@
 import { describe, expect, it } from 'vitest';
 
-import { ingredientToken, stepsOf } from '../../../src/check/compiled.js';
-import { checkFaithfulness } from '../../../src/check/faithfulness.js';
-import type { FaithfulnessReport } from '../../../src/check/faithfulness.js';
-import { generateDraft, SHARED_METHOD_AMBIGUOUS } from '../../../src/gram/generate.js';
-import type { Draft, PostMeta } from '../../../src/gram/generate.js';
-import type { Compiled } from '../../../src/gram/toolchain.js';
-import { runToolchain } from '../../../src/gram/toolchain.js';
-import { fr } from '../../../src/language/fr/index.js';
-import { siteConventions } from '../../../src/site/conventions.js';
+import { ingredientToken, stepsOf } from '../../../src/core/compiled.js';
+import { checkFaithfulness } from '../../../src/import/text/faithfulness.js';
+import type { FaithfulnessReport } from '../../../src/import/text/faithfulness.js';
+import { SHARED_METHOD_AMBIGUOUS } from '../../../src/import/text/generate.js';
+import type { Draft } from '../../../src/import/text/generate.js';
+import type { PostMeta } from '../../../src/wordpress/post-meta.js';
+import type { Compiled } from '../../../src/core/toolchain.js';
+import { runToolchain } from '../../../src/core/toolchain.js';
+import { fr } from '../../../src/import/core/language/fr/index.js';
+import { siteConventions } from '../../../src/wordpress/site/conventions.js';
+import { htmlToLines } from '../../../src/import/html/lines.js';
+import { wordpressDraft } from '../../../src/wordpress/post-meta.js';
 
 // A list line naming two alternatives ("A ou B") is one ingredient (#52); a step may name
 // either alternative, and that mention uses the one ingredient (#57).
@@ -29,9 +32,9 @@ const meta: PostMeta = {
 
 const conventions = siteConventions(fr);
 const resolveImage = () => null;
-const draftOf = (html: string): Draft => generateDraft(html, meta, { conventions, resolveImage });
+const draftOf = (html: string): Draft => wordpressDraft(htmlToLines(html), meta, { conventions, resolveImage });
 const check = (html: string, draft: Draft): FaithfulnessReport =>
-  checkFaithfulness({ sourceHtml: html, gramSource: draft.gram, articleMarkdown: draft.article, review: draft.review }, { pack: fr, resolveImage });
+  checkFaithfulness({ lines: htmlToLines(html), gramSource: draft.gram, articleMarkdown: draft.article, review: draft.review }, { pack: fr, resolveImage });
 /** The Gram after its frontmatter. */
 const bodyOf = (draft: Draft) => draft.gram.slice(draft.gram.indexOf('\n---\n') + 5).trim();
 

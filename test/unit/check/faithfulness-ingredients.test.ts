@@ -2,15 +2,18 @@ import { readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
-import { compiledAmount, ingredientToken, stepsOf } from '../../../src/check/compiled.js';
-import { aliasRelated, checkFaithfulness, markdownToText } from '../../../src/check/faithfulness.js';
-import type { FaithfulnessErrorCode, FaithfulnessReport } from '../../../src/check/faithfulness.js';
-import { DAY_OVERFLOW_REASON, generateDraft } from '../../../src/gram/generate.js';
-import { runToolchain } from '../../../src/gram/toolchain.js';
-import type { Draft, ImageResolver, PostMeta } from '../../../src/gram/generate.js';
-import { fr } from '../../../src/language/fr/index.js';
-import type { ConversionReview } from '../../../src/review/review.js';
-import { siteConventions } from '../../../src/site/conventions.js';
+import { compiledAmount, ingredientToken, stepsOf } from '../../../src/core/compiled.js';
+import { aliasRelated, checkFaithfulness, markdownToText } from '../../../src/import/text/faithfulness.js';
+import type { FaithfulnessErrorCode, FaithfulnessReport } from '../../../src/import/text/faithfulness.js';
+import { DAY_OVERFLOW_REASON } from '../../../src/import/text/generate.js';
+import { runToolchain } from '../../../src/core/toolchain.js';
+import type { Draft, ImageResolver } from '../../../src/import/text/generate.js';
+import type { PostMeta } from '../../../src/wordpress/post-meta.js';
+import { fr } from '../../../src/import/core/language/fr/index.js';
+import type { ConversionReview } from '../../../src/import/core/review.js';
+import { siteConventions } from '../../../src/wordpress/site/conventions.js';
+import { htmlToLines } from '../../../src/import/html/lines.js';
+import { wordpressDraft } from '../../../src/wordpress/post-meta.js';
 
 const fixture = (name: string) => readFileSync(new URL(`../../fixtures/html/${name}`, import.meta.url), 'utf8');
 
@@ -47,12 +50,12 @@ const INGREDIENT_CODES: ReadonlySet<FaithfulnessErrorCode> = new Set<Faithfulnes
   'quantity-contradicts-text',
 ]);
 
-const draftOf = (html: string): Draft => generateDraft(html, meta, { conventions, resolveImage });
+const draftOf = (html: string): Draft => wordpressDraft(htmlToLines(html), meta, { conventions, resolveImage });
 
 const check = (html: string, draft: Draft, overrides: { gram?: string; review?: ConversionReview } = {}) =>
   checkFaithfulness(
     {
-      sourceHtml: html,
+      lines: htmlToLines(html),
       gramSource: overrides.gram ?? draft.gram,
       articleMarkdown: draft.article,
       review: overrides.review ?? draft.review,

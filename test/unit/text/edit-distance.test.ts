@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { withinOneEdit } from '../../../src/text/edit-distance.js';
+import { withinOneEdit } from '../../../src/import/core/text/edit-distance.js';
 
 describe('withinOneEdit', () => {
   it.each([

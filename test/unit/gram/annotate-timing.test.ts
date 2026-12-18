@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { annotateDurations, annotateTemperatures } from '../../../src/gram/annotate.js';
-import { fr } from '../../../src/language/fr/index.js';
+import { annotateDurations, annotateTemperatures } from '../../../src/import/core/annotate.js';
+import { fr } from '../../../src/import/core/language/fr/index.js';
 
 describe('annotateTemperatures', () => {
   it('adds the Celsius unit to a bare degree value and reports the rewrite', () => {

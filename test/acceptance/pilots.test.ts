@@ -5,9 +5,9 @@ import { join, relative, sep } from 'node:path';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { main } from '../../src/cli/main.js';
-import type { MainIo } from '../../src/cli/main.js';
-import type { MigrationReport } from '../../src/corpus/report.js';
+import { main } from '../../src/wordpress/cli/main.js';
+import type { MainIo } from '../../src/wordpress/cli/main.js';
+import type { MigrationReport } from '../../src/wordpress/corpus/report.js';
 import { countEmailLike, countIpv4, countIpv6 } from '../support/leaks.js';
 
 // Opt-in: runs `migrate` on a real export (WP2GRAM_WXR) and checks the pilot recipes named by

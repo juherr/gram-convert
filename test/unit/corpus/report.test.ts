@@ -2,18 +2,18 @@ import { readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
-import type { FaithfulnessError, FaithfulnessReport } from '../../../src/check/faithfulness.js';
-import { classifyItems } from '../../../src/corpus/classify.js';
-import type { CorpusPlan, ItemStatus } from '../../../src/corpus/plan.js';
-import { buildReport, isInError, REVIEW_ITEM_CLARIFY, reportJson, reportMarkdown } from '../../../src/corpus/report.js';
-import type { ReportDiagnostic, ReportInput, ReportItemInput, ReviewItemCode } from '../../../src/corpus/report.js';
-import { SHARED_METHOD_AMBIGUOUS, SHARED_METHOD_GROUPS } from '../../../src/gram/generate.js';
-import type { ToolchainResult } from '../../../src/gram/toolchain.js';
-import { fr } from '../../../src/language/fr/index.js';
-import type { AcquiredMedia } from '../../../src/media/acquire.js';
-import { siteConventions } from '../../../src/site/conventions.js';
-import { parseWxr } from '../../../src/wxr/parse.js';
-import { toPublishable } from '../../../src/wxr/privacy.js';
+import type { FaithfulnessError, FaithfulnessReport } from '../../../src/import/text/faithfulness.js';
+import { classifyItems } from '../../../src/wordpress/corpus/classify.js';
+import type { CorpusPlan, ItemStatus } from '../../../src/wordpress/corpus/plan.js';
+import { buildReport, isInError, REVIEW_ITEM_CLARIFY, reportJson, reportMarkdown } from '../../../src/wordpress/corpus/report.js';
+import type { ReportDiagnostic, ReportInput, ReportItemInput, ReviewItemCode } from '../../../src/wordpress/corpus/report.js';
+import { SHARED_METHOD_AMBIGUOUS, SHARED_METHOD_GROUPS } from '../../../src/import/text/generate.js';
+import type { ToolchainResult } from '../../../src/core/toolchain.js';
+import { fr } from '../../../src/import/core/language/fr/index.js';
+import type { AcquiredMedia } from '../../../src/wordpress/media/acquire.js';
+import { siteConventions } from '../../../src/wordpress/site/conventions.js';
+import { parseWxr } from '../../../src/wordpress/wxr/parse.js';
+import { toPublishable } from '../../../src/wordpress/wxr/privacy.js';
 import { countEmailLike, countIpv4, countIpv6, countPresent } from '../../support/leaks.js';
 
 const corpusXml = readFileSync(new URL('../../fixtures/wxr/corpus.xml', import.meta.url), 'utf8');

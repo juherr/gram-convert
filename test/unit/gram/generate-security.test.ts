@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 
-import { generateDraft, markdownLine } from '../../../src/gram/generate.js';
-import type { PostMeta } from '../../../src/gram/generate.js';
-import { runToolchain } from '../../../src/gram/toolchain.js';
-import type { Line } from '../../../src/html/lines.js';
-import { fr } from '../../../src/language/fr/index.js';
-import { siteConventions } from '../../../src/site/conventions.js';
+import { markdownLine } from '../../../src/import/text/generate.js';
+import type { PostMeta } from '../../../src/wordpress/post-meta.js';
+import { runToolchain } from '../../../src/core/toolchain.js';
+import type { Line } from '../../../src/import/html/lines.js';
+import { fr } from '../../../src/import/core/language/fr/index.js';
+import { siteConventions } from '../../../src/wordpress/site/conventions.js';
+import { htmlToLines } from '../../../src/import/html/lines.js';
+import { wordpressDraft } from '../../../src/wordpress/post-meta.js';
 
 const line = (overrides: Partial<Line>): Line => ({ text: '', marks: [], links: [], images: [], paragraph: 0, listItem: false, ...overrides });
 
@@ -71,8 +73,8 @@ describe('generateDraft frontmatter values', () => {
     ['a line separator', 'Panais\u2028fondants', 'Panais fondants'],
     ['a carriage return and a tab', 'Panais\r\n\tconfits', 'Panais confits'],
   ])('normalise %s in a value into one space', (_label, title, expected) => {
-    const { gram } = generateDraft(
-      html,
+    const { gram } = wordpressDraft(
+      htmlToLines(html),
       meta({
         title,
         slug: `panais-${title}`,
@@ -98,7 +100,7 @@ describe('generateDraft frontmatter values', () => {
   });
 
   it('writes a plain post as YAML that parses back to its values', () => {
-    const { gram } = generateDraft(html, meta({ title: "L'hiver des panais" }), { conventions: siteConventions(fr), resolveImage: () => null });
+    const { gram } = wordpressDraft(htmlToLines(html), meta({ title: "L'hiver des panais" }), { conventions: siteConventions(fr), resolveImage: () => null });
     expect(frontmatterOf(gram)).toStrictEqual({
       title: "L'hiver des panais",
       slug: 'panais-rotis-au-fenugrec',

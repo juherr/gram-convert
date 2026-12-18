@@ -2,13 +2,16 @@ import { readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
-import { checkFaithfulness } from '../../../src/check/faithfulness.js';
-import { generateDraft, markdownLine, REVIEW_METHOD } from '../../../src/gram/generate.js';
-import type { ImageResolver, LinkResolver, PostMeta } from '../../../src/gram/generate.js';
-import { runToolchain } from '../../../src/gram/toolchain.js';
-import type { Line } from '../../../src/html/lines.js';
-import { fr } from '../../../src/language/fr/index.js';
-import { siteConventions } from '../../../src/site/conventions.js';
+import { checkFaithfulness } from '../../../src/import/text/faithfulness.js';
+import { markdownLine, REVIEW_METHOD } from '../../../src/import/text/generate.js';
+import type { ImageResolver, LinkResolver } from '../../../src/import/text/generate.js';
+import type { PostMeta } from '../../../src/wordpress/post-meta.js';
+import { runToolchain } from '../../../src/core/toolchain.js';
+import type { Line } from '../../../src/import/html/lines.js';
+import { fr } from '../../../src/import/core/language/fr/index.js';
+import { siteConventions } from '../../../src/wordpress/site/conventions.js';
+import { htmlToLines } from '../../../src/import/html/lines.js';
+import { wordpressDraft } from '../../../src/wordpress/post-meta.js';
 
 const fixture = (name: string) => readFileSync(new URL(`../../fixtures/html/${name}`, import.meta.url), 'utf8');
 
@@ -34,7 +37,7 @@ const meta = (overrides: Partial<PostMeta> = {}): PostMeta => ({
 const noImage: ImageResolver = () => null;
 const conventions = siteConventions(fr);
 const draft = (html: string, m: PostMeta = meta(), resolveImage: ImageResolver = noImage, c = conventions) =>
-  generateDraft(html, m, { conventions: c, resolveImage });
+  wordpressDraft(htmlToLines(html), m, { conventions: c, resolveImage });
 
 /** The frontmatter block of a Gram document, as `key -> raw value`. */
 const frontmatter = (gram: string): [string, string][] => {
@@ -193,10 +196,10 @@ describe('generateDraft', () => {
   it('writes a moved link through the link resolver, and the check finds it there', () => {
     const html = fixture('recipe-simple.html');
     const resolveLink: LinkResolver = (href) => (href === 'https://example.test/veloute-tahini/' ? '../articles/veloute-tahini.md' : null);
-    const result = generateDraft(html, meta(), { conventions, resolveImage: noImage, resolveLink });
+    const result = wordpressDraft(htmlToLines(html), meta(), { conventions, resolveImage: noImage, resolveLink });
     expect(result.article).toContain('[dans ce billet](../articles/veloute-tahini.md)');
     expect(result.article).not.toContain('(https://example.test/veloute-tahini/)');
-    const input = { sourceHtml: html, gramSource: result.gram, articleMarkdown: result.article, review: result.review };
+    const input = { lines: htmlToLines(html), gramSource: result.gram, articleMarkdown: result.article, review: result.review };
     const codesWith = (options: { resolveLink?: LinkResolver }) =>
       checkFaithfulness(input, { pack: fr, resolveImage: noImage, ...options }).errors.map((e) => e.code);
     expect(codesWith({ resolveLink })).not.toContain('link-missing');
@@ -209,10 +212,10 @@ describe('generateDraft', () => {
       .replace('- 1 yuzu', '- 1 <a href="../yuzu-confit/">yuzu</a>');
     const written: Record<string, string> = { '/veloute-tahini/': '../articles/veloute-tahini.md', '../yuzu-confit/': 'https://example.test/yuzu-confit/' };
     const resolveLink: LinkResolver = (href) => written[href] ?? null;
-    const result = generateDraft(html, meta(), { conventions, resolveImage: noImage, resolveLink });
+    const result = wordpressDraft(htmlToLines(html), meta(), { conventions, resolveImage: noImage, resolveLink });
     expect(result.article).toContain('[dans ce billet](../articles/veloute-tahini.md)');
     expect(result.article).toContain('[yuzu](https://example.test/yuzu-confit/)');
-    const input = { sourceHtml: html, gramSource: result.gram, articleMarkdown: result.article, review: result.review };
+    const input = { lines: htmlToLines(html), gramSource: result.gram, articleMarkdown: result.article, review: result.review };
     const codes = (articleMarkdown: string, options: { resolveLink?: LinkResolver }) =>
       checkFaithfulness({ ...input, articleMarkdown }, { pack: fr, resolveImage: noImage, ...options }).errors.map((e) => e.code);
     expect(codes(result.article, { resolveLink })).not.toContain('link-missing');
@@ -349,7 +352,7 @@ describe('generateDraft on a pastry post with editorial text around one preparat
   const resolveImage: ImageResolver = (url) => (url === image ? 'images/semoule-yuzu-craquante.jpg' : null);
   const result = draft(html, meta({ featuredImage: null }), resolveImage);
   const report = checkFaithfulness(
-    { sourceHtml: html, gramSource: result.gram, articleMarkdown: result.article, review: result.review },
+    { lines: htmlToLines(html), gramSource: result.gram, articleMarkdown: result.article, review: result.review },
     { pack: fr, resolveImage },
   );
 
@@ -391,7 +394,7 @@ describe('generateDraft on an ordered list of steps after an unordered ingredien
     const result = draft(html, meta({ featuredImage: null }));
     const toolchain = runToolchain(result.gram);
     const report = checkFaithfulness(
-      { sourceHtml: html, gramSource: result.gram, articleMarkdown: result.article, review: result.review },
+      { lines: htmlToLines(html), gramSource: result.gram, articleMarkdown: result.article, review: result.review },
       { pack: fr, resolveImage: noImage },
     );
 
@@ -407,7 +410,7 @@ describe('generateDraft on text after the last step', () => {
     const html = fixture(name);
     const result = draft(html, meta({ featuredImage: null }));
     const report = checkFaithfulness(
-      { sourceHtml: html, gramSource: result.gram, articleMarkdown: result.article, review: result.review },
+      { lines: htmlToLines(html), gramSource: result.gram, articleMarkdown: result.article, review: result.review },
       { pack: fr, resolveImage: noImage },
     );
     return { result, report, toolchain: runToolchain(result.gram) };
@@ -529,7 +532,7 @@ describe('generateDraft on text after the last step', () => {
     ].join('\n');
     const result = draft(html, meta({ featuredImage: null }));
     const report = checkFaithfulness(
-      { sourceHtml: html, gramSource: result.gram, articleMarkdown: result.article, review: result.review },
+      { lines: htmlToLines(html), gramSource: result.gram, articleMarkdown: result.article, review: result.review },
       { pack: fr, resolveImage: noImage },
     );
     const toolchain = runToolchain(result.gram);
@@ -575,7 +578,7 @@ describe('generateDraft on text after the last step', () => {
     ].join('\n');
     const result = draft(html, meta({ featuredImage: null }));
     const report = checkFaithfulness(
-      { sourceHtml: html, gramSource: result.gram, articleMarkdown: result.article, review: result.review },
+      { lines: htmlToLines(html), gramSource: result.gram, articleMarkdown: result.article, review: result.review },
       { pack: fr, resolveImage: noImage },
     );
     const toolchain = runToolchain(result.gram);
@@ -601,7 +604,7 @@ describe('generateDraft on text after the last step', () => {
     ].join('\n');
     const result = draft(html, meta({ featuredImage: null }));
     const report = checkFaithfulness(
-      { sourceHtml: html, gramSource: result.gram, articleMarkdown: result.article, review: result.review },
+      { lines: htmlToLines(html), gramSource: result.gram, articleMarkdown: result.article, review: result.review },
       { pack: fr, resolveImage: noImage },
     );
 
@@ -626,13 +629,13 @@ describe('generateDraft on text after the last step', () => {
       '<p>Je les sers avec <a href="https://example.test/veloute-tahini/">ce velouté</a>.</p>',
     ].join('\n');
     const resolveLink: LinkResolver = (href) => (href === 'https://example.test/veloute-tahini/' ? '../articles/veloute-tahini.md' : null);
-    const result = generateDraft(html, meta({ featuredImage: null }), { conventions, resolveImage: noImage, resolveLink });
+    const result = wordpressDraft(htmlToLines(html), meta({ featuredImage: null }), { conventions, resolveImage: noImage, resolveLink });
 
     expect(result.gram).not.toContain('Je les sers');
     expect(result.article).toMatch(/Je les sers avec \[ce velouté\]\(\.\.\/articles\/veloute-tahini\.md\)\.\n$/);
     expect(result.review.movedToArticle).toContainEqual({ source: 'Je les sers avec ce velouté.', reason: 'editorial text after the last step' });
     const report = checkFaithfulness(
-      { sourceHtml: html, gramSource: result.gram, articleMarkdown: result.article, review: result.review },
+      { lines: htmlToLines(html), gramSource: result.gram, articleMarkdown: result.article, review: result.review },
       { pack: fr, resolveImage: noImage, resolveLink },
     );
     expect(report.errors).toEqual([]);
@@ -734,7 +737,7 @@ describe('generateDraft and Gram-reserved characters in a list line note', () =>
   const result = draft(html, meta({ featuredImage: null }));
   const toolchain = runToolchain(result.gram);
   const codes = checkFaithfulness(
-    { sourceHtml: html, gramSource: result.gram, articleMarkdown: result.article, review: result.review },
+    { lines: htmlToLines(html), gramSource: result.gram, articleMarkdown: result.article, review: result.review },
     { pack: fr, resolveImage: noImage },
   ).errors.map((e) => e.code);
 
@@ -773,7 +776,7 @@ describe('generateDraft and trailing punctuation of a list name', () => {
     expect(ingredientNames(result.gram)).toContain('sel');
     expect(runToolchain(result.gram).warnings).toEqual([]);
     const report = checkFaithfulness(
-      { sourceHtml: html, gramSource: result.gram, articleMarkdown: result.article, review: result.review },
+      { lines: htmlToLines(html), gramSource: result.gram, articleMarkdown: result.article, review: result.review },
       { pack: fr, resolveImage: noImage },
     );
     expect(report.errors).toEqual([]);
@@ -795,7 +798,7 @@ describe('generateDraft and a colon in a list name with a quantity', () => {
     expect(result.notes.some((n) => n.includes('Gram-reserved') && n.includes(line))).toBe(true);
     expect(result.review.losses.some((l) => l.includes(line))).toBe(true);
     const codes = checkFaithfulness(
-      { sourceHtml: html, gramSource: result.gram, articleMarkdown: result.article, review: result.review },
+      { lines: htmlToLines(html), gramSource: result.gram, articleMarkdown: result.article, review: result.review },
       { pack: fr, resolveImage: noImage },
     ).errors.map((e) => e.code);
     expect(codes).toEqual(['ingredient-missing']);

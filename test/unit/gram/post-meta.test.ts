@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { postMetaOf } from '../../../src/gram/post-meta.js';
-import type { PublishableDocument, PublishableItem } from '../../../src/wxr/privacy.js';
+import { postMetaOf, sourceMetadataOf } from '../../../src/wordpress/post-meta.js';
+import type { PostMeta } from '../../../src/wordpress/post-meta.js';
+import type { PublishableDocument, PublishableItem } from '../../../src/wordpress/wxr/privacy.js';
 
 const item = (over: Partial<PublishableItem>): PublishableItem => ({
   id: 0,
@@ -110,5 +111,71 @@ describe('postMetaOf', () => {
   it('only resolves _thumbnail_id to an attachment, never to another post', () => {
     const other = item({ id: 5820, type: 'post', attachmentUrl: 'https://example.test/x.jpg' });
     expect(postMetaOf(post, doc(post, other)).featuredImage).toBeNull();
+  });
+});
+
+describe('sourceMetadataOf', () => {
+  const wp = (over: Partial<PostMeta> = {}): PostMeta => ({
+    id: 41,
+    title: 'Tarte au citron',
+    slug: 'tarte-au-citron',
+    link: 'https://example.test/tarte-au-citron/',
+    postDate: '2025-03-10 10:00:00',
+    postDateGmt: '2025-03-10 09:00:00',
+    modifiedDate: '2025-03-12 11:30:00',
+    modifiedDateGmt: '2025-03-12 10:30:00',
+    categories: [
+      { slug: 'uncategorized', name: 'Sans rubrique' },
+      { slug: 'tartes', name: 'Tartes' },
+    ],
+    tags: [{ slug: 'citron', name: 'Citron' }],
+    featuredImage: { url: 'https://example.test/a.jpg', alt: 'Une tarte', attachmentId: 42 },
+    ...over,
+  });
+
+  it('reads the dates as days and UTC instants, and keeps no WordPress identifier', () => {
+    expect(sourceMetadataOf(wp(), ['uncategorized'])).toEqual({
+      title: 'Tarte au citron',
+      slug: 'tarte-au-citron',
+      sourceUrl: 'https://example.test/tarte-au-citron/',
+      published: { day: '2025-03-10', instant: '2025-03-10T09:00:00Z' },
+      updated: { day: '2025-03-12', instant: '2025-03-12T10:30:00Z' },
+      category: 'Tartes',
+      tags: ['Citron'],
+      image: { url: 'https://example.test/a.jpg', alt: 'Une tarte' },
+    });
+  });
+
+  it('keeps the day alone when the GMT date is zero', () => {
+    const meta = sourceMetadataOf(wp({ postDateGmt: '0000-00-00 00:00:00' }), []);
+    expect(meta.published).toEqual({ day: '2025-03-10' });
+  });
+
+  it('leaves out a date the export does not hold, and every empty value', () => {
+    const meta = sourceMetadataOf(
+      wp({
+        title: '',
+        slug: '',
+        link: '',
+        postDate: '0000-00-00 00:00:00',
+        postDateGmt: '0000-00-00 00:00:00',
+        modifiedDate: '',
+        modifiedDateGmt: '',
+        categories: [],
+        tags: [],
+        featuredImage: null,
+      }),
+      [],
+    );
+    expect(meta).toEqual({});
+  });
+
+  it('skips the ignored categories and keeps a null alt text as none', () => {
+    const meta = sourceMetadataOf(wp({ featuredImage: { url: 'https://example.test/b.jpg', alt: null, attachmentId: 7 } }), [
+      'uncategorized',
+      'tartes',
+    ]);
+    expect(meta.category).toBeUndefined();
+    expect(meta.image).toEqual({ url: 'https://example.test/b.jpg', alt: null });
   });
 });

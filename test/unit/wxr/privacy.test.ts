@@ -2,17 +2,17 @@ import { readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
-import { htmlToLines } from '../../../src/html/lines.js';
-import { parseWxr } from '../../../src/wxr/parse.js';
-import { decodeHtmlEntities } from '../../../src/wxr/entities.js';
+import { htmlToLines } from '../../../src/import/html/lines.js';
+import { parseWxr } from '../../../src/wordpress/wxr/parse.js';
+import { decodeHtmlEntities } from '../../../src/wordpress/wxr/entities.js';
 import {
   DEFAULT_META_ALLOW_LIST,
   REDACTED_EMAIL,
   redactEmails,
   redactHtmlEmails,
   toPublishable,
-} from '../../../src/wxr/privacy.js';
-import type { WxrComment, WxrDocument } from '../../../src/wxr/types.js';
+} from '../../../src/wordpress/wxr/privacy.js';
+import type { WxrComment, WxrDocument } from '../../../src/wordpress/wxr/types.js';
 import { countEmailLike } from '../../support/leaks.js';
 
 const minimal = readFileSync(new URL('../../fixtures/wxr/minimal.xml', import.meta.url), 'utf8');

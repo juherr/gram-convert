@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
-import { checkFaithfulness } from '../../../src/check/faithfulness.js';
-import type { FaithfulnessErrorCode, FaithfulnessReport } from '../../../src/check/faithfulness.js';
-import { generateDraft, SHARED_METHOD_AMBIGUOUS } from '../../../src/gram/generate.js';
-import type { Draft, PostMeta } from '../../../src/gram/generate.js';
-import { fr } from '../../../src/language/fr/index.js';
-import type { ConversionReview } from '../../../src/review/review.js';
-import { siteConventions } from '../../../src/site/conventions.js';
+import { checkFaithfulness } from '../../../src/import/text/faithfulness.js';
+import type { FaithfulnessErrorCode, FaithfulnessReport } from '../../../src/import/text/faithfulness.js';
+import { SHARED_METHOD_AMBIGUOUS } from '../../../src/import/text/generate.js';
+import type { Draft } from '../../../src/import/text/generate.js';
+import type { PostMeta } from '../../../src/wordpress/post-meta.js';
+import { fr } from '../../../src/import/core/language/fr/index.js';
+import type { ConversionReview } from '../../../src/import/core/review.js';
+import { siteConventions } from '../../../src/wordpress/site/conventions.js';
+import { htmlToLines } from '../../../src/import/html/lines.js';
+import { wordpressDraft } from '../../../src/wordpress/post-meta.js';
 
 const meta: PostMeta = {
   id: 4128,
@@ -24,7 +27,7 @@ const meta: PostMeta = {
 
 const conventions = siteConventions(fr);
 const resolveImage = () => null;
-const draftOf = (html: string): Draft => generateDraft(html, meta, { conventions, resolveImage });
+const draftOf = (html: string): Draft => wordpressDraft(htmlToLines(html), meta, { conventions, resolveImage });
 
 /** The codes about list lines, their usages and their groups. */
 const GROUP_CODES: ReadonlySet<FaithfulnessErrorCode> = new Set<FaithfulnessErrorCode>([
@@ -43,7 +46,7 @@ const GROUP_CODES: ReadonlySet<FaithfulnessErrorCode> = new Set<FaithfulnessErro
 /** Checks `body` written under the draft's own frontmatter, with the draft's review or `review`. */
 const check = (html: string, draft: Draft, body?: string, review: ConversionReview = draft.review): FaithfulnessReport => {
   const gram = body === undefined ? draft.gram : `${draft.gram.slice(0, draft.gram.indexOf('\n## ') + 1)}${body}`;
-  return checkFaithfulness({ sourceHtml: html, gramSource: gram, articleMarkdown: draft.article, review }, { pack: fr, resolveImage });
+  return checkFaithfulness({ lines: htmlToLines(html), gramSource: gram, articleMarkdown: draft.article, review }, { pack: fr, resolveImage });
 };
 const groupErrors = (report: FaithfulnessReport) => report.errors.filter((e) => GROUP_CODES.has(e.code));
 

@@ -36,45 +36,39 @@ written to the repository, and the acceptance tests print counts and codes only.
 
 The target pipeline is in `docs/architecture.md`: WXR parsing and inventory, extraction by source
 priority, Gram generation, official validation, a faithfulness check, then the corpus and its
-reports. The modules of milestones M1 and M2, ported from an earlier, blog-specific migration tool
-and parameterised on the way in, and the corpus and CLI of M3 are in place:
+reports. `src/` is grouped by the packages of ADR-0001 (`docs/adr/`), whose dependency direction
+`npm run verify` enforces (`.dependency-cruiser.cjs`): `core` ← `import/core` ← `import/text` ←
+`import/html` ← `wordpress`; nothing outside `wordpress/` imports WXR, the site conventions or
+`node:fs`, and nothing in `import/` parses HTML except `import/html`.
 
-- `src/wxr/`: `parse` (WXR to the raw `WxrDocument`, refusing any DTD), `entities` (HTML entity
-  decoding), `media` (media references of a post), `featured-image` (an item's featured
-  attachment and its alt text), `privacy` (`toPublishable`), `types`;
-- `src/html/lines.ts`: post HTML to `Line[]`;
-- `src/language/`: `types` (the `LanguagePack` port and its `LanguageVocabulary`), `index`
-  (`languagePack(code)`) and `fr/`, the
-  French pack; no French word lives outside `src/language/fr/`;
-- `src/text/`: `typography` (`normalizeTypography`, applied on both sides of every source-vs-Gram
-  comparison) and `edit-distance`;
-- `src/site/`: `conventions` (the `SiteConventions` port: language, ignored categories,
-  permalink, user-agent, excluded slugs, output layout) and `config` (the JSON config file);
-- `src/extract/`: `segment` (post lines to intro and ingredient groups), `list-items` (the
-  items of a list line, each with its own quantity, read by the generator and the check) and
-  `inventory`;
-- `src/gram/`: `toolchain` (wrapper over the official parse, compile and format), `step-text`,
-  `annotate` (durations, temperatures, ingredient mentions), `contradiction` (the shared
-  quantity-contradiction rule of generator and check), `generate` (the deterministic
-  draft: Gram source, article, review), `post-meta` (`PostMeta` from a publishable item) and
-  `frontmatter`;
-- `src/check/`: `faithfulness` (the 23-code check of a draft against its source) and `compiled`
+- `src/core/`: `toolchain` (wrapper over the official parse, compile and format) and `compiled`
   (every cast read of Gram 1.7.0's compiled model);
-- `src/review/review.ts`: review data for a converted recipe;
-- `src/media/`: `plan` (the media plan, with site hosts, base URL and output layout as
-  options), `resolve` (the image resolver and local image references) and `acquire` (corpus,
-  local copy and download as media sources);
-- `src/corpus/`: `classify` (published items to recipes, articles and pages), `markdown`,
-  `provenance`, `links` (body links to corpus-relative paths), `manifest` (hashes), `plan`
-  (the pure `planCorpus`: resume statuses, writes, URL map) and `report` (JSON and Markdown
-  migration reports);
-- `src/paths.ts`: safe slugs;
-- `src/cli/`: `main` (the `wp2gram` entry point and exit codes), `inventory`, `migrate` (the
-  orchestration), and the `fs` and `fetch` adapters. Only `src/cli/` imports `node:fs`.
+- `src/import/core/` (source-neutral): `metadata` (`SourceMetadata`, the image and link
+  resolvers), `frontmatter`, `language/` (`types`: the `LanguagePack` port and its
+  `LanguageVocabulary`; `index`: `languagePack(code)`; `fr/`, the French pack; no French word
+  lives outside `language/fr/`), `text/` (`typography`: `normalizeTypography`, applied on both
+  sides of every source-vs-Gram comparison; `edit-distance`), `annotate` (durations,
+  temperatures, ingredient mentions), `list-items` (the items of a list line, each with its own
+  quantity), `contradiction` (the shared quantity-contradiction rule of generator and check),
+  `attribution`, `step-text` and `review` (review data for a converted recipe);
+- `src/import/text/` (unstructured sources, on `Line[]`): `line` (the `Line` type), `segment`
+  (lines to intro and ingredient groups), `leaves-gram`, `generate` (the deterministic draft:
+  Gram source, article, review) and `faithfulness` (the 23-code check of a draft against its
+  lines);
+- `src/import/html/lines.ts`: HTML to `Line[]`;
+- `src/wordpress/`: `wxr/` (`parse`: WXR to the raw `WxrDocument`, refusing any DTD;
+  `entities`; `media`; `featured-image`; `privacy`: `toPublishable`; `types`), `site/`
+  (`conventions`: the `SiteConventions` port; `config`: the JSON config file), `post-meta`
+  (`PostMeta` from a publishable item, its normalisation into `SourceMetadata`,
+  `wordpressDraft`), `inventory`, `media/` (`plan`, `resolve`, `acquire`), `corpus/`
+  (`classify`, `markdown`, `provenance`, `links`, `manifest`, `plan`: the pure `planCorpus`;
+  `report`), `paths` (safe slugs) and `cli/` (`main`: the `wp2gram` entry point and exit codes;
+  `inventory`; `migrate`: the orchestration; the `fs` and `fetch` adapters). Only
+  `src/wordpress/cli/` imports `node:fs`.
 
 **Raw versus publishable**: `parseWxr` returns the raw, unfiltered export (logins, e-mails, IP
 addresses, comment bodies, every postmeta key), which stays in memory. Anything written to an
-output goes through `toPublishable` from `src/wxr/privacy.ts`, whose rules (commenter pseudonyms,
+output goes through `toPublishable` from `src/wordpress/wxr/privacy.ts`, whose rules (commenter pseudonyms,
 postmeta allow-list) are described in the Privacy section of `docs/architecture.md`.
 
 TypeScript is configured for NodeNext: relative imports carry the `.js` extension

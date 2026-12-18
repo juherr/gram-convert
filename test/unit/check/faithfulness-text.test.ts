@@ -2,15 +2,17 @@ import { readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
-import { compiledTimers } from '../../../src/check/compiled.js';
-import { checkFaithfulness } from '../../../src/check/faithfulness.js';
-import type { FaithfulnessReport } from '../../../src/check/faithfulness.js';
-import { generateDraft } from '../../../src/gram/generate.js';
-import type { Draft, ImageResolver, PostMeta } from '../../../src/gram/generate.js';
-import { runToolchain } from '../../../src/gram/toolchain.js';
-import { fr } from '../../../src/language/fr/index.js';
-import type { ConversionReview } from '../../../src/review/review.js';
-import { siteConventions } from '../../../src/site/conventions.js';
+import { compiledTimers } from '../../../src/core/compiled.js';
+import { checkFaithfulness } from '../../../src/import/text/faithfulness.js';
+import type { FaithfulnessReport } from '../../../src/import/text/faithfulness.js';
+import type { Draft, ImageResolver } from '../../../src/import/text/generate.js';
+import type { PostMeta } from '../../../src/wordpress/post-meta.js';
+import { runToolchain } from '../../../src/core/toolchain.js';
+import { fr } from '../../../src/import/core/language/fr/index.js';
+import type { ConversionReview } from '../../../src/import/core/review.js';
+import { siteConventions } from '../../../src/wordpress/site/conventions.js';
+import { htmlToLines } from '../../../src/import/html/lines.js';
+import { wordpressDraft } from '../../../src/wordpress/post-meta.js';
 
 const fixture = (name: string) => readFileSync(new URL(`../../fixtures/html/${name}`, import.meta.url), 'utf8');
 
@@ -31,12 +33,12 @@ const meta: PostMeta = {
 const resolveImage: ImageResolver = (url) => (url.endsWith('/a.jpg') ? 'images/a-resolved-7.jpg' : null);
 const conventions = siteConventions(fr);
 
-const draftOf = (html: string): Draft => generateDraft(html, meta, { conventions, resolveImage });
+const draftOf = (html: string): Draft => wordpressDraft(htmlToLines(html), meta, { conventions, resolveImage });
 
 const check = (html: string, draft: Draft, overrides: { gram?: string; article?: string; review?: ConversionReview } = {}) =>
   checkFaithfulness(
     {
-      sourceHtml: html,
+      lines: htmlToLines(html),
       gramSource: overrides.gram ?? draft.gram,
       articleMarkdown: overrides.article ?? draft.article,
       review: overrides.review ?? draft.review,
@@ -229,7 +231,7 @@ describe('checkFaithfulness: images and links', () => {
   it("does not count the article's frontmatter as keeping an image or a link", () => {
     // The featured image is the body image and the source URL is the body link: only the
     // frontmatter still names them once the body loses both.
-    const remote = generateDraft(html, { ...meta, link: href, featuredImage: { url: src, alt: null, attachmentId: 6130 } }, { conventions, resolveImage: () => null });
+    const remote = wordpressDraft(htmlToLines(html), { ...meta, link: href, featuredImage: { url: src, alt: null, attachmentId: 6130 } }, { conventions, resolveImage: () => null });
     expect(remote.article).toContain(`image: '${src}'`);
     expect(remote.article).toContain(`source: ['${href}']`);
     const article = replaceOnce(replaceOnce(remote.article, `[![Le velouté fumant](${src})](${src})`, ''), `[dans ce billet](${href})`, 'dans ce billet');

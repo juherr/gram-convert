@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { GRAM_NAME_RESERVED, gramQuantity, ingredientMarkup, ingredientSigil, linkIngredient, linkStatedQuantities } from '../../../src/gram/annotate.js';
-import { runToolchain } from '../../../src/gram/toolchain.js';
-import type { IngredientSpec } from '../../../src/gram/annotate.js';
-import { fr } from '../../../src/language/fr/index.js';
+import { GRAM_NAME_RESERVED, gramQuantity, ingredientMarkup, ingredientSigil, linkIngredient, linkStatedQuantities } from '../../../src/import/core/annotate.js';
+import { runToolchain } from '../../../src/core/toolchain.js';
+import type { IngredientSpec } from '../../../src/import/core/annotate.js';
+import { fr } from '../../../src/import/core/language/fr/index.js';
 
 const spec = (name: string, amount: string | null = null, unit: string | null = null, note: string | null = null): IngredientSpec => ({
   name,

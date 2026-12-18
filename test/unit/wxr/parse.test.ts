@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
-import { parseWxr, UnsafeXmlError } from '../../../src/wxr/parse.js';
+import { parseWxr, UnsafeXmlError } from '../../../src/wordpress/wxr/parse.js';
 
 const minimal = readFileSync(new URL('../../fixtures/wxr/minimal.xml', import.meta.url), 'utf8');
 

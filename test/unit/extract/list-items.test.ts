@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { listItems } from '../../../src/extract/list-items.js';
-import { fr } from '../../../src/language/fr/index.js';
+import { listItems } from '../../../src/import/core/list-items.js';
+import { fr } from '../../../src/import/core/language/fr/index.js';
 
 const itemsOf = (line: string) => listItems(fr.parseIngredientLine(line), fr);
 const item = (name: string, amount: string | null = null, unit: string | null = null, note: string | null = null, optional = false) => ({
