@@ -46,7 +46,11 @@ it imports; nothing outside `wordpress` imports WXR, the site conventions or `no
 nothing in `import-*` parses HTML except `import-html`. `exports` point to `dist/` (built by
 `npm run build`, `tsc -b` in dependency order, never committed) and, under the `source`
 condition, to `src/`: `tsx --conditions=source`, Vitest and `npm run typecheck` read the
-sources, so no build is needed to run or test.
+sources, so no build is needed to run or test, except `test/unit/cli/built.test.ts`, which
+rebuilds every package cleanly and runs the built `wp2gram` under plain Node. The package list
+comes from the root `workspaces` (explicit `packages/<name>` entries; `test/support/workspaces.ts`):
+a new package goes there, in `build`, and gets `references` matching its dependencies. Installing
+a package alone, outside the workspace, is not supported before ADR-0001's stage 4.
 
 - `packages/core/src/`: `toolchain` (wrapper over the official parse, compile and format) and `compiled`
   (every read of Gram 1.7.0's compiled model, typed, with no type assertion);

@@ -41,7 +41,12 @@ segmentation, generation, the faithfulness check), `packages/import-html/src/` (
 its own dependencies and reaches another one only through its name and public entry point
 (`src/index.ts`); its `exports` give the built `dist/` and, under the `source` condition, the
 sources, which `tsx`, Vitest and `tsc --noEmit` use, so nothing in the repository needs a build
-but `npm pack`. The generator and the check
+but `npm pack`. `test/unit/cli/built.test.ts` runs the other side: a clean `tsc -b`, then the
+built `wp2gram` under plain Node, compared with the sources (inventory, a migrated corpus byte for
+byte, exit codes 0, 1 and 2). The packages are used inside this workspace only: installing one
+alone is not supported until the install test of stage 4. Their entry points re-export whole
+modules (`export *`) for now; each package's public contract is narrowed to explicit exports
+when its adapter is stabilised. The generator and the check
 receive the source's `Line[]` and its `SourceMetadata`; they never parse HTML nor read WordPress
 data, which `packages/wordpress/src/post-meta.ts` normalises (dates as days and UTC instants, the chosen
 category, the featured image) while keeping WordPress ids for the provenance.

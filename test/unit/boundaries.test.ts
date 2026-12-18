@@ -5,6 +5,8 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
+import { workspacePackages } from '../support/workspaces.js';
+
 const root = fileURLToPath(new URL('../../', import.meta.url));
 
 /** Every `.ts` file under a `src/` directory of `dir`, as dependency-cruiser names it (POSIX, from the root). */
@@ -14,8 +16,8 @@ function filesUnder(dir: string): string[] {
   );
 }
 
-/** The packages of ADR-0001. */
-const PACKAGES = ['core', 'import-core', 'import-text', 'import-html', 'wordpress'];
+/** The packages of ADR-0001: every workspace the root manifest declares. */
+const PACKAGES = workspacePackages();
 
 /** Every `.ts` source file of every package. */
 const sourceFiles = () => PACKAGES.flatMap((p) => filesUnder(join(root, 'packages', p, 'src')));
@@ -37,6 +39,12 @@ describe('package boundaries', () => {
     maxBuffer: 64 * 1024 * 1024,
   });
   const result = JSON.parse(run.stdout) as CruiseResult;
+
+  it('covers every package directory, each a declared workspace', () => {
+    const dirs = readdirSync(join(root, 'packages'), { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name);
+    expect(dirs.sort()).toEqual([...PACKAGES].sort());
+    expect(PACKAGES).toEqual(expect.arrayContaining(['core', 'import-core', 'import-text', 'import-html', 'wordpress']));
+  });
 
   it('reads every source file', () => {
     const files = sourceFiles();
