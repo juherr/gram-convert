@@ -5,8 +5,9 @@ import { describe, expect, it } from 'vitest';
 import { importHtml } from '../../../src/import/html/import.js';
 import { htmlToLines } from '../../../src/import/html/lines.js';
 import { fr } from '../../../src/import/core/language/fr/index.js';
-import { importText } from '../../../src/import/text/import.js';
+import { importText, statusesOf } from '../../../src/import/text/import.js';
 import { checkFaithfulness } from '../../../src/import/text/faithfulness.js';
+import type { FaithfulnessReport } from '../../../src/import/text/faithfulness.js';
 import type { PostMeta } from '../../../src/wordpress/post-meta.js';
 import { sourceMetadataOf, wordpressDraft } from '../../../src/wordpress/post-meta.js';
 import { siteConventions } from '../../../src/wordpress/site/conventions.js';
@@ -51,7 +52,7 @@ describe('importHtml and importText', () => {
       { lines: htmlToLines(html), gramSource: draft.gram, articleMarkdown: draft.article, review: draft.review },
       { pack: fr, resolveImage },
     );
-    expect(result.fidelity).toBe(report.errors.length ? 'unfaithful' : 'faithful');
+    expect({ validity: result.validity, fidelity: result.fidelity }).toEqual(statusesOf(report));
     expect(result.diagnostics.filter((d) => d.severity === 'error').map((d) => d.code)).toEqual(report.errors.map((e) => e.code));
     expect(result.provenance).toEqual({ format: 'html', sourceUrl: meta.link });
   });
@@ -68,5 +69,31 @@ describe('importHtml and importText', () => {
     expect(result.validity).toBe('valid');
     expect(result.gram.startsWith('---\nlanguage: fr\n')).toBe(true);
     expect(result.provenance).toEqual({ format: 'lines' });
+  });
+});
+
+describe('importText at the boundary', () => {
+  it('fails on malformed metadata instead of writing it', () => {
+    const result = importText(htmlToLines(read('recipe-simple.html')), {
+      language: fr,
+      metadata: { published: { day: '2024-05-01\nslug: injected' } },
+    });
+    expect(result.status).toBe('failed');
+    expect(result.diagnostics).toEqual([
+      { code: 'invalid-metadata', severity: 'error', message: 'published.day is not an ISO 8601 day (YYYY-MM-DD)' },
+    ]);
+  });
+});
+
+describe('statusesOf', () => {
+  const report = (...codes: string[]) => ({ errors: codes.map((code) => ({ code })) }) as unknown as FaithfulnessReport;
+  it.each([
+    [[], 'valid', 'faithful'],
+    [['gram-not-formatted'], 'invalid', 'faithful'],
+    [['gram-warning', 'gram-parse-error'], 'invalid', 'faithful'],
+    [['ingredient-missing'], 'valid', 'unfaithful'],
+    [['gram-warning', 'ingredient-missing'], 'invalid', 'unfaithful'],
+  ])('reads %j as %s and %s', (codes, validity, fidelity) => {
+    expect(statusesOf(report(...codes))).toEqual({ validity, fidelity });
   });
 });

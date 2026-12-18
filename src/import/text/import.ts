@@ -3,15 +3,41 @@
  * with `generateDraft`, then checks the draft against the same lines (`checkFaithfulness`).
  */
 import type { Diagnostic, Loss } from '../../core/result.js';
-import { runToolchain } from '../../core/toolchain.js';
+import { metadataProblems } from '../core/metadata.js';
 import type { ImportOptions, ImportResult, Provenance } from '../core/result.js';
+import type { FaithfulnessReport } from './faithfulness.js';
 import { checkFaithfulness } from './faithfulness.js';
 import { generateDraft } from './generate.js';
 import type { Line } from './line.js';
 
+/** The codes of the check that come from the official toolchain, not from the source. */
+const TOOLCHAIN_CODES: ReadonlySet<string> = new Set(['gram-parse-error', 'gram-not-formatted', 'gram-warning']);
+
+/**
+ * Validity and fidelity of a checked draft, each from its own codes. `valid`: the official
+ * toolchain accepts the Gram as written (it parses, is formatted and carries no warning the
+ * review does not accept). `faithful`: the check finds no difference with the source. A
+ * mis-formatted recipe is invalid, never unfaithful. The WordPress report keeps its own reading.
+ */
+export function statusesOf(report: Pick<FaithfulnessReport, 'errors'>): { validity: 'valid' | 'invalid'; fidelity: 'faithful' | 'unfaithful' } {
+  const toolchain = report.errors.filter((e) => TOOLCHAIN_CODES.has(e.code));
+  return {
+    validity: toolchain.length ? 'invalid' : 'valid',
+    fidelity: report.errors.length > toolchain.length ? 'unfaithful' : 'faithful',
+  };
+}
+
 /** Imports a recipe from the lines of an unstructured source. */
 export function importText(lines: Line[], options: ImportOptions, format = 'lines'): ImportResult {
   const { language, metadata = {}, resolveImage = () => null, resolveLink } = options;
+  const problems = metadataProblems(metadata);
+  if (problems.length) {
+    return {
+      status: 'failed',
+      diagnostics: problems.map((message): Diagnostic => ({ code: 'invalid-metadata', severity: 'error', message })),
+      losses: [],
+    };
+  }
   const draft = generateDraft(lines, metadata, { language, resolveImage, ...(resolveLink ? { resolveLink } : {}) });
   if (draft.failures.length) {
     return {
@@ -33,8 +59,7 @@ export function importText(lines: Line[], options: ImportOptions, format = 'line
     status: 'converted',
     gram: draft.gram,
     ...(draft.article.trim() !== '' ? { article: draft.article } : {}),
-    validity: runToolchain(draft.gram).parseError === null ? 'valid' : 'invalid',
-    fidelity: report.errors.length ? 'unfaithful' : 'faithful',
+    ...statusesOf(report),
     review: draft.review,
     provenance,
     diagnostics: [

@@ -27,10 +27,13 @@ export interface Provenance {
 }
 
 /**
- * `failed`: no recipe could be read (an unreadable source, or one without a recipe); blocking.
- * `converted`: a Gram text exists. It may still be `invalid` for the official toolchain or
- * `unfaithful` to its source: it is kept for review, never fixed silently. `unchecked` means no
- * fidelity check exists for that source.
+ * `failed`: no recipe could be read (malformed metadata, an unreadable source, or one without a
+ * recipe); blocking. `converted`: a Gram text exists. Two independent statuses qualify it:
+ * `validity` is the official toolchain's verdict (it parses, is formatted, carries no warning
+ * the review does not accept); `fidelity` is the source-specific check's, on what the source
+ * states (ingredients, quantities, steps, timers, images, links), toolchain codes excluded. A
+ * result may be `invalid` and `faithful`, or `valid` and `unfaithful`; it is kept for review,
+ * never fixed silently. `unchecked` means no fidelity check exists for that source.
  */
 export type ImportResult =
   | { status: 'failed'; diagnostics: Diagnostic[]; losses: Loss[] }
