@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { compiledAmount, compiledTimers, ingredientToken, stepsOf } from '../../../src/core/compiled.js';
 import { runToolchain, type Compiled } from '../../../src/core/toolchain.js';
+import { typeAssertions } from '../../support/type-assertions.js';
 
 const compile = (source: string): Compiled => {
   const { compiled, parseError } = runToolchain(source);
@@ -71,10 +72,21 @@ describe('compiledTimers', () => {
   });
 });
 
+describe('typeAssertions', () => {
+  it('finds every type assertion, `any`, `never` and `unknown` included', () => {
+    const source = '// é…\nconst a = x as any;\nconst b = y as never;\nconst c = <T>z;\nconst d = w!;\nconst e = v as unknown as T;\n';
+    expect(typeAssertions(source)).toEqual(['x as any', 'y as never', '<T>z', 'w!', 'v as unknown as T', 'v as unknown']);
+  });
+
+  it('allows `as const` and `satisfies`, and never reads comments or strings as code', () => {
+    const source = "const a = ['é'] as const;\nconst b = {} satisfies object;\n// x as Foo\nconst c = 'y as Bar';\n";
+    expect(typeAssertions(source)).toEqual([]);
+  });
+});
+
 describe('reading the compiled model', () => {
   // #20: the model is read through Gram's published types, never through a type assertion.
   it.each(['src/core/compiled.ts', 'src/import/core/step-text.ts'])('%s holds no type assertion', (file) => {
-    const code = readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
-    expect(code).not.toMatch(/\bas\s+(?:\{|unknown\b|[A-Z]\w*)|<[A-Z]\w*>\s*\w/);
+    expect(typeAssertions(readFileSync(file, 'utf8'))).toEqual([]);
   });
 });

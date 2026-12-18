@@ -233,8 +233,9 @@ rewrite applied.
 The check reads Gram's compiled model from `@gram-lang/kitchen` 1.7.0 through its published
 types, with no type assertion (#20): `src/core/compiled.ts` and `src/import/core/step-text.ts`
 narrow tokens on their `type` and tell an ingredient from a piece of cookware with `tokenKind`
-(neither carries a `type` in 1.7). A unit test keeps type assertions out of those two files, so
-a Gram upgrade that changes the model fails `npm run typecheck`.
+(neither carries a `type` in 1.7). A unit test reads both files' syntax trees (swc) and refuses
+any type assertion there (`as`, `<T>`, `!`; `as const` allowed), so a Gram upgrade that changes
+the model fails `npm run typecheck`.
 
 ## Corpus
 

@@ -74,4 +74,30 @@ describe('tokenText', () => {
     const texts = step.content.filter((t) => typeof t !== 'string').map((t) => tokenText(t, compiled));
     expect(texts).toEqual(['vanilla custard', 'sugar']);
   });
+
+  it('shows every other kind of token as a cook reads it', () => {
+    const compiled = compile(
+      [
+        'Mix @flour{200 g} in a #large bowl{}, with @butter{10 g}|@oil{1 tbsp}. ->&dough',
+        '',
+        'Add &dough{100 g}, bake ~{13 minutes} at ^{180°C} until ={golden}. // watch it',
+        '',
+      ].join('\n'),
+    );
+    const texts = compiled.sections.flatMap((s) =>
+      s.steps.flatMap((step) => (step.type === 'step' ? step.content.filter((t) => typeof t !== 'string') : [])),
+    );
+    expect(texts.map((t) => tokenText(t, compiled))).toEqual([
+      'flour', // an ingredient: its registry name
+      'large bowl', // a piece of cookware: its registry name
+      '', // an alternative group shows none of its options
+      'dough', // a declaration of an intermediate
+      'dough', // a reference to that intermediate
+      '13 minutes', // a timer, as written
+      '180°C', // a temperature, as written
+      'golden', // a checkpoint: the state to reach
+      '', // an inline comment
+    ]);
+  });
+
 });
