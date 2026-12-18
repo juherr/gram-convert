@@ -22,6 +22,7 @@ import { buildReport, reportJson, reportMarkdown } from '../corpus/report.js';
 import type { MigrationReport, ReportDiagnostic, ReportItemInput } from '../corpus/report.js';
 import type { DraftDiagnostic, ImageResolver, LinkResolver } from '../../import/text/generate.js';
 import { htmlToLines } from '../../import/html/lines.js';
+import type { Line } from '../../import/text/line.js';
 import { postMetaOf, wordpressDraft } from '../post-meta.js';
 import { runToolchain } from '../../core/toolchain.js';
 import type { ToolchainResult } from '../../core/toolchain.js';
@@ -255,12 +256,14 @@ export function generateItem(
       check: { wpId, documents: [{ path: paths.md, content }], toolchain: null, faithfulness: null, losses: [] },
     };
   }
-  const draft = wordpressDraft(htmlToLines(c.item.contentHtml), meta, { conventions, resolveImage, resolveLink });
+  // The post is read into lines once, for the draft and for its check.
+  const lines = htmlToLines(c.item.contentHtml);
+  const draft = wordpressDraft(lines, meta, { conventions, resolveImage, resolveLink });
   const files: PlannedFile[] = [{ path: paths.gram, content: draft.gram }];
   if (draft.article.trim() !== '') files.push({ path: paths.md, content: draft.article });
   files.push({ path: paths.review, content: json({ review: draft.review, provenance: provenanceOf(c.item, meta, c.kind) }) });
   const toolchain = runToolchain(draft.gram);
-  const faithfulness = checkRecipe(c.item, draft.gram, draft.article, draft.review, conventions, resolveImage, resolveLink);
+  const faithfulness = checkRecipe(lines, draft.gram, draft.article, draft.review, conventions, resolveImage, resolveLink);
   return {
     files,
     check: {
@@ -279,7 +282,7 @@ export function generateItem(
 }
 
 function checkRecipe(
-  item: PublishableItem,
+  lines: Line[],
   gramSource: string,
   articleMarkdown: string,
   review: ConversionReview,
@@ -288,7 +291,7 @@ function checkRecipe(
   resolveLink: LinkResolver,
 ): FaithfulnessReport {
   return checkFaithfulness(
-    { lines: htmlToLines(item.contentHtml), gramSource, articleMarkdown, review },
+    { lines, gramSource, articleMarkdown, review },
     { pack: conventions.language, resolveImage, resolveLink },
   );
 }
@@ -345,7 +348,7 @@ async function recheckFromDisk(
   if (gram !== null) toolchain = runToolchain(gram);
   if (gram !== null && review !== null) {
     try {
-      faithfulness = checkRecipe(c.item, gram, article, review, conventions, resolveImage, linkResolverFor(links, articlePath, c.item.link));
+      faithfulness = checkRecipe(htmlToLines(c.item.contentHtml), gram, article, review, conventions, resolveImage, linkResolverFor(links, articlePath, c.item.link));
     } catch (err) {
       errors.push({ code: 'check-failed', detail: `the faithfulness check failed on the files on disk: ${message(err)}` });
     }
