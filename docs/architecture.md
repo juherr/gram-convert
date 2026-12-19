@@ -470,6 +470,63 @@ content, fixtures and URLs stay out of this repository. M2 ported its segmentati
 annotation, generation and faithfulness check, with the French specifics moved into the `fr`
 language pack and the blog's choices into the site conventions.
 
+## Structured import (`import-jsonld`)
+
+`packages/import-jsonld/` imports a Schema.org `Recipe` in JSON-LD (ADR-0001 *Unstructured and
+structured import*, #15), with no `Line[]`: what the source states is mapped, never re-inferred.
+
+- `read` (`readJsonLd`): the first `Recipe` of the document (at its root, in an array or a
+  `@graph`; `@type` with or without the `schema.org` prefix), each value with its JSON Pointer.
+  It reads compact Schema.org, not expanded JSON-LD: `@context` is not processed, so a term a
+  context aliases or a property written as a full IRI is an unmapped property (a loss), not read
+  as the Schema.org property; full expansion is deferred.
+  Instructions are a text (one step per line), strings, `HowToStep`s (`text`, else the
+  `HowToDirection`s they hold, else `name`) and `HowToSection`s; a `HowToTip` is kept apart.
+  What it cannot carry is a located loss: a property it does not map (`nutrition`,
+  `aggregateRating`…), a step `name` that says more than the start of its text, a step `url`
+  or `image`, a `position` the reading order does not carry, any other key of a step, a section
+  or a tip, any property of an author or image node but its `name` or `url` (`sameAs`,
+  `caption`…), the children of a step whose `text` does not already say them (`shadowedByText`; the
+  text wins), the name of a nested section (Gram sections do not nest; its steps stay in the enclosing
+  one), an unreadable value. Temporary until Gram ships a library reader (gram#468): the Gram
+  CLI's reader is internal to `gram import`.
+- `map` (`mapJsonLdRecipe`): each section keeps its name (an untitled run of steps after a
+  section opens an untitled `##` section); step texts are annotated by `import-core`
+  (temperatures, durations, then `linkIngredient` over every step in reading order); a step
+  Gram cannot hold goes to the article, and a named section whose every step goes there takes
+  its name there too, as a heading above them; a
+  `recipeIngredient` no step names is declared in a leading step (`noGrouping` loss), one
+  `import-core` cannot write in Gram markup is kept in the article (`reservedCharacter`), a "+"
+  quantity no step states is a loss (`plusQuantity`). The caller's `SourceMetadata` wins over the
+  source (`overridden` loss); dates are a day or a zoned date-time (`notIsoDate` otherwise);
+  `recipeYield`'s first whole number is `portions` and its first other text `makes`, as written
+  (nothing is collapsed on a shared number: "6" and "6 tartes" give both), any further value a
+  loss; ISO 8601 durations are
+  written component by component (`gramDuration`: `PT90M` stays `90 min`; years, months, weeks
+  and zero are losses). `documentFrontmatter`'s extras carry `description`, `cuisine`, `author`
+  and the three duration keys Schema.org export reads.
+- `fidelity` (`checkJsonLdFidelity`): against the structured source, every `recipeIngredient`
+  item paired with a usage of its id (amount and unit equal), every step text kept in order and
+  in its section (after the review's rewrites, or in the article when the review moved it),
+  the section names kept as an ordered sequence (untitled sections and repeated names included;
+  a fully moved section's name in the article), every yield, duration and mapped property
+  carried with its value (the image as the resolver maps it, each date as its day and its UTC
+  instant), unless a reported loss locates that value. Ingredients are checked whatever loss
+  their line carries (a placement or kept-in-the-article loss waives no amount, unit or usage);
+  only a "+" quantity reported by its own `plusQuantity` entry is waived. Moved steps and the
+  headings of fully moved sections are whole article blocks, found in source order, each once. Codes: `ingredient-missing`, `ingredient-mismatch`,
+  `ingredient-added`, `step-missing`, `step-changed`, `step-moved`, `text-added`,
+  `section-lost`, `section-added`, `yield-missing`, `duration-missing`, `property-missing`; the
+  toolchain's `gram-parse-error`, `gram-not-formatted` and `gram-warning` decide `validity`; a
+  parse error also leaves `fidelity` `unchecked`, since nothing could be compared.
+- `import` (`importJsonLd(input, options)`): an `ImportResult` of format `jsonld`; `failed` for
+  malformed metadata, a document that is not JSON (`jsonld-unreadable`), one without a recipe
+  (`no-recipe`) or a recipe with neither ingredient nor instruction (`empty-recipe`).
+- `adapter`: `gram-convert import jsonld`, with a required `--language`.
+
+The WordPress path (JSON-LD of a post first, HTML as fallback, provenance) is the next pull
+request of stage 6.
+
 ## Export and `gram-convert`
 
 `packages/export-schema-org/` maps a compiled recipe to a Schema.org `Recipe`
@@ -493,6 +550,12 @@ replaces is not a loss. Dates are ISO 8601 dates or date-times with `Z` or an of
 resolution, page and step URLs, `<script>` serialization and rich-result checks are the caller's.
 `test/unit/export/parity.test.ts` compares it with astro-gram's own output for every fixture under
 `test/fixtures/schema-org/` and four option sets; each difference is listed there with its reason.
+
+`gram-convert import <format> <file>` reads the file as UTF-8 text (`input-unreadable` when it
+cannot) and hands it to the import adapter, which returns an `ImportResult`; the Gram goes to
+stdout, the statuses and losses to stderr, and `--json` prints the whole result, article and
+review included. An import adapter's option values are checked when it runs, after the file is
+read.
 
 `gram-convert export <format> <file.gram>` composes the recipe under its project root (the
 nearest folder with a `.gram` entry, else the file's folder, with the `paths:` aliases of its

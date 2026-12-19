@@ -15,6 +15,7 @@ updates:
       - /packages/import-core
       - /packages/import-text
       - /packages/import-html
+      - /packages/import-jsonld
       - /packages/export-schema-org
       - /packages/gram-convert
       - /packages/wordpress

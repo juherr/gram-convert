@@ -11,4 +11,5 @@ export * from './attribution.js';
 export * from './step-text.js';
 export * from './review.js';
 export * from './text/typography.js';
+export * from './text/markup.js';
 export * from './text/edit-distance.js';

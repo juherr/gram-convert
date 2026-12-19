@@ -113,8 +113,10 @@ compatible.
 
 Done: stages 1 to 4 (boundaries, typed compiled model, workspaces and build, install test).
 Stage 5 (#83): `export-schema-org`, ported from astro-gram 567f1d7 (license decided at
-publication, maintainer's choice of 2026-12-19), with `gram-convert export schema-org`. Next:
-#15, then #18 and the proof.
+publication, maintainer's choice of 2026-12-19), with `gram-convert export schema-org`, merged.
+Stage 6 (#15): `import-jsonld` (reader, structured mapper, structured fidelity check) and
+`gram-convert import jsonld`; its use by the WordPress path is the next pull request. Then #18
+and the proof.
 
 ### Later
 

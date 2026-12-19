@@ -93,13 +93,35 @@ missing or broken adapter, unexpected error) an envelope of the same shape with 
 "failed"` and one diagnostic. `@use` paths resolve under the project root (the nearest folder
 holding a `.gram` entry, else the file's folder), with the `paths:` aliases of its
 `.gram/config.yaml`. Adapters are separate packages, loaded when installed next to
-`gram-convert`: `@wordpress-to-gram/export-schema-org` for `schema-org`.
+`gram-convert`: `@wordpress-to-gram/export-schema-org` for `schema-org`,
+`@wordpress-to-gram/import-jsonld` for `jsonld`.
 
 Exit codes: `0` exported; `1` unreadable input or failed export (an unresolved `@use`, an
 invalid `.gram/config.yaml`, a Gram diagnostic of severity `error` such as an undefined
 reference); `2` invalid usage, an invalid option value included, checked before the adapter
 loads for the generic arguments; `3` adapter not installed; `4` adapter broken
 (fails to load or speaks another contract version).
+
+Its import format reads the first Schema.org `Recipe` of a JSON-LD document (a `.json` file
+holding the JSON-LD, at its root, in an array or in a `@graph`) and prints the Gram recipe:
+
+```bash
+npm run gram-convert -- import jsonld <file.json> --language <code> [--source-url <url>] [--json]
+```
+
+`--language` is required: it names the language pack that reads the ingredient lines and step
+texts (`fr` for now). Each `HowToSection` becomes a Gram section with its name and each step one
+Gram step; each `recipeIngredient` takes its quantity on the step mention that names it, or on a
+declaration step at the start of the recipe when no step names it (Schema.org has no ingredient
+groups: that placement is reported as a loss). `recipeYield` is written as `portions` (a whole
+number) or `makes`, ISO 8601 durations as `prep_time`, `cook_time` and `total_time` (`PT1H30M`
+as `1 h 30 min`); `name`, `description`, `recipeCategory`, `recipeCuisine`, `keywords` (as
+tags), `author`, `image`, `datePublished`, `dateModified` and `url` go to the frontmatter. Tips
+and steps Gram cannot hold as text (a URL, Gram-reserved characters) go to the article, which
+only `--json` prints. Everything else the recipe states is a loss, located by its JSON Pointer.
+stderr gives the two statuses (`valid` or `invalid` for the official toolchain, `faithful` or
+`unfaithful` for the structured fidelity check) and the losses. Exit codes as for `export`; `0`
+for a converted recipe, whatever its statuses.
 
 ### Config file
 

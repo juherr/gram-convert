@@ -22,9 +22,24 @@ const LANGUAGE_TAG = /^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$/;
 const PORTIONS = /^\d+$/;
 
 /**
+ * Frontmatter values only a structured source states: written after the yield, quoted, in this
+ * order. The duration keys are the ones Schema.org export reads (`prep_time: '20 min'`), each a
+ * duration `@gram-lang/i18n`'s `parseDuration` reads.
+ */
+export interface FrontmatterExtras {
+  description?: string;
+  cuisine?: string;
+  author?: string[];
+  prep_time?: string;
+  cook_time?: string;
+  total_time?: string;
+}
+
+/**
  * A `---` block with, in this order and only when the metadata has the value: `title`, `slug`,
  * `date`, `published`, `lastUpdated`, `updated`, `category`, `tags`, `language`, `portions`,
- * `makes`, `source`, `image`, `image_alt`. `date` and `lastUpdated` are the days of publication
+ * `makes`, the `extras` (`description`, `cuisine`, `author`, `prep_time`, `cook_time`,
+ * `total_time`), `source`, `image`, `image_alt`. `date` and `lastUpdated` are the days of publication
  * and modification; `published` and `updated` are their UTC instants as quoted date-times, or the
  * day when the source gives no instant. `image` is the image as the resolver maps it, else its
  * URL; `image_alt` is written only when the source has an alt text, an empty one included (it
@@ -39,6 +54,7 @@ export function documentFrontmatter(
   language: string,
   resolveImage: ImageResolver,
   yields: { portions?: string; makes?: string } = {},
+  extras: FrontmatterExtras = {},
 ): string {
   const problems = metadataProblems(meta);
   if (!LANGUAGE_TAG.test(language)) problems.push(`language ${JSON.stringify(language)} is not a language tag`);
@@ -62,6 +78,10 @@ export function documentFrontmatter(
     `language: ${language}`,
     ...(yields.portions ? [`portions: ${yields.portions}`] : []),
     ...(yields.makes ? [`makes: ${q(yields.makes)}`] : []),
+    ...(extras.description ? [`description: ${q(extras.description)}`] : []),
+    ...(extras.cuisine ? [`cuisine: ${q(extras.cuisine)}`] : []),
+    ...(extras.author?.length ? [`author: ${list(extras.author)}`] : []),
+    ...(['prep_time', 'cook_time', 'total_time'] as const).flatMap((key) => (extras[key] ? [`${key}: ${q(extras[key])}`] : [])),
     ...(meta.sourceUrl ? [`source: [${q(meta.sourceUrl)}]`] : []),
     ...(image ? [`image: ${q(resolveImage(image.url) ?? image.url)}`] : []),
     ...(image && image.alt !== null && image.alt !== undefined ? [`image_alt: ${q(image.alt)}`] : []),

@@ -5,6 +5,7 @@
  */
 import { slugify } from '@gram-lang/kitchen';
 
+import { markdownLiteral } from '@wordpress-to-gram/import-core';
 import { listItems } from '@wordpress-to-gram/import-core';
 import { segmentPost } from './segment.js';
 import type { Line } from './line.js';
@@ -97,13 +98,7 @@ export const REVIEW_METHOD = 'deterministic draft';
 
 type Yields = { portions?: string; makes?: string };
 
-/** Source text is untrusted: decoded entities must not become live HTML in Markdown. */
-const escapeHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-/**
- * Source text is literal: Markdown link, image, emphasis and code syntax it holds is
- * backslash-escaped (`<` is already an entity), so only the links read from the HTML are live.
- */
-const literal = (s: string) => escapeHtml(s).replace(/[\\[\]()*_`!]/g, '\\$&');
+const literal = markdownLiteral;
 /** Only absolute http(s) URLs survive; `javascript:`, `data:` and the like are dropped. */
 const safeUrl = (u: string | null): string | null => (u && /^https?:\/\/[^\s()<>]+$/i.test(u.trim()) ? u.trim() : null);
 /**

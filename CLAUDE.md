@@ -29,6 +29,7 @@ WP2GRAM_WXR=… WP2GRAM_PILOTS=slug-a,slug-b npx vitest run --project acceptance
 npm run wp2gram -- inventory <export.xml> [--config <file>]
 npm run wp2gram -- migrate <export.xml> --out <dir> [--config <file>] [--media <dir>] [--download] [--dry-run] [--regenerate <id|slug>]...
 npm run gram-convert -- export schema-org <file.gram> [--json] [--url <url>] [--step-url <template with {n}>] ...
+npm run gram-convert -- import jsonld <file.json> --language fr [--source-url <url>] [--json]
 ```
 
 There is no linter or formatter configured. The CLI runs from source through `tsx` (no build
@@ -42,7 +43,8 @@ priority, Gram generation, official validation, a faithfulness check, then the c
 reports. The code is one npm workspace per package of ADR-0001 (`docs/adr/`), under `packages/`
 (private, `@wordpress-to-gram/<name>`, exact version `0.0.0` between them), whose dependency
 direction `npm run verify` enforces (`.dependency-cruiser.cjs`, `test/unit/boundaries.test.ts`):
-`core` ← `import-core` ← `import-text` ← `import-html` ← `wordpress`, and `core` ←
+`core` ← `import-core` ← `import-text` ← `import-html` ← `wordpress`, `import-core` ←
+`import-jsonld` (no `import-text`, `import-html` or `wordpress`), and `core` ←
 `export-schema-org`, `core` ← `gram-convert` (which loads its adapters by name at run time and
 imports none; no import package or `wordpress` reaches an exporter); a package reaches another
 only through its name (its `src/index.ts`) and declares in its own `package.json` every package
@@ -74,12 +76,19 @@ single tarball nor from a registry (checked at publication). The other projects 
   sides of every source-vs-Gram comparison; `edit-distance`), `annotate` (durations,
   temperatures, ingredient mentions), `list-items` (the items of a list line, each with its own
   quantity), `contradiction` (the shared quantity-contradiction rule of generator and check),
-  `attribution`, `step-text` and `review` (review data for a converted recipe);
+  `attribution`, `step-text`, `review` (review data for a converted recipe) and `text/markup`
+  (`unsafeInGram`, `markdownLiteral`, shared by the import adapters);
 - `packages/import-text/src/` (unstructured sources, on `Line[]`): `line` (the `Line` type), `segment`
   (lines to intro and ingredient groups), `leaves-gram`, `generate` (the deterministic draft:
   Gram source, article, review) and `faithfulness` (the 23-code check of a draft against its
   lines);
 - `packages/import-html/src/lines.ts`: HTML to `Line[]`;
+- `packages/import-jsonld/src/` (structured sources, no `Line[]`): `read` (`readJsonLd`: the first
+  Schema.org `Recipe` of a JSON-LD document, values with their JSON Pointers, losses for what it
+  cannot carry; temporary until gram#468), `duration` (`gramDuration`: ISO 8601 to a Gram
+  duration, as stated), `map` (`mapJsonLdRecipe`: the Gram draft, sections and steps as stated,
+  quantities on the step mention or a declaration step), `fidelity` (`checkJsonLdFidelity`: the
+  structured check), `import` (`importJsonLd`) and `adapter` (`gram-convert import jsonld`);
 - `packages/wordpress/src/`: `wxr/` (`parse`: WXR to the raw `WxrDocument`, refusing any DTD;
   `entities`; `media`; `featured-image`; `privacy`: `toPublishable`; `types`), `site/`
   (`conventions`: the `SiteConventions` port; `config`: the JSON config file), `post-meta`
@@ -96,8 +105,8 @@ single tarball nor from a registry (checked at publication). The other projects 
   astro-gram is `test/unit/export/parity.test.ts`, on `test/fixtures/schema-org/` (CC0, copied
   from astro-gram) and the reference output `astro-gram-567f1d7.json`; a new difference goes in
   its `REVIEWED_DIFFERENCES` with its reason.
-- `packages/gram-convert/src/`: `main` (`gram-convert export <format> <file.gram>`, the adapter
-  table, generic usage checked before an adapter loads, the `--json` failure envelope, exit codes
+- `packages/gram-convert/src/`: `main` (`gram-convert export <format> <file.gram>` and `import
+  <format> <file>`, the adapter tables, generic usage checked before an adapter loads, the `--json` failure envelope, exit codes
   0 to 4), `host` (`fileHost`, the filesystem `ModuleHost`, with `paths:` aliases), `config`
   (`.gram/config.yaml`) and `cli` (the bin).
 

@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { CONVERT_CONTRACT } from '@wordpress-to-gram/core';
 import { exportSchemaOrgRecipe, gramConvertAdapter } from '@wordpress-to-gram/export-schema-org';
 import { main, type MainIo } from '@wordpress-to-gram/gram-convert';
+import { languagePack } from '@wordpress-to-gram/import-core';
+import { gramConvertAdapter as jsonLdAdapter, importJsonLd } from '@wordpress-to-gram/import-jsonld';
+import { readFileSync } from 'node:fs';
 import { loadRecipe } from '../../support/gram-files.js';
 
 const dir = 'test/fixtures/gram-convert';
@@ -106,7 +109,8 @@ describe('gram-convert export schema-org', () => {
 
   it.each([
     ['no command', []],
-    ['an unknown command', ['import', 'jsonld', 'x.json']],
+    ['an unknown command', ['convert', 'jsonld', 'x.json']],
+    ['an unknown import format', ['import', 'schema-org', tarte]],
     ['no format', ['export']],
     ['an unknown format', ['export', 'pdf', tarte]],
     ['a format named like an Object.prototype property', ['export', 'toString', tarte]],
@@ -284,5 +288,66 @@ describe('gram-convert project configuration', () => {
       diagnostics: [{ code: 'config-invalid', severity: 'error', message: expect.stringMatching(/^\.gram\/config\.yaml: /), location }],
       losses: [],
     });
+  });
+});
+
+describe('gram-convert import jsonld', () => {
+  const crepes = 'test/fixtures/jsonld/crepes.json';
+  const JSONLD = '@wordpress-to-gram/import-jsonld';
+  const library = () => importJsonLd(readFileSync(crepes, 'utf8'), { language: languagePack('fr') });
+
+  it('prints the Gram, equal to the library result, with its statuses and losses on stderr', async () => {
+    const { code, stdout, stderr } = await run(['import', 'jsonld', crepes, '--language', 'fr']);
+    const result = library();
+
+    expect(code).toBe(0);
+    expect(stdout).toBe(result.status === 'converted' ? result.gram : null);
+    expect(stderr).toBe('gram-convert: converted, valid, faithful\ngram-convert: loss: placement of "1 pincée de sel" (noGrouping) at /@graph/1/recipeIngredient/3\n');
+  });
+
+  it('prints the whole result with --json, and passes --source-url', async () => {
+    const plain = await run(['import', 'jsonld', crepes, '--language', 'fr', '--json']);
+    const sourced = await run(['import', 'jsonld', crepes, '--language', 'fr', '--json', '--source-url', 'https://example.com/crepes']);
+
+    expect(JSON.parse(plain.stdout)).toEqual(library());
+    expect(JSON.parse(sourced.stdout)).toMatchObject({ provenance: { format: 'jsonld', sourceUrl: 'https://example.com/crepes' } });
+  });
+
+  it.each([
+    ['no --language', ['import', 'jsonld', crepes]],
+    ['an unknown language', ['import', 'jsonld', crepes, '--language', 'xx']],
+    ['no file', ['import', 'jsonld']],
+  ])('refuses %s with exit code 2 and the usage', async (_, argv) => {
+    const { code, stdout, stderr } = await run([...argv, '--json']);
+
+    expect(code).toBe(2);
+    expect(JSON.parse(stdout)).toMatchObject({ status: 'failed', diagnostics: [{ code: 'usage' }] });
+    expect(stderr).toMatch(/Usage: gram-convert export/);
+  });
+
+  it('fails with exit code 1 on a file it cannot read or that holds no recipe', async () => {
+    const missing = await run(['import', 'jsonld', `${dir}/none.json`, '--language', 'fr', '--json']);
+    const none = await run(['import', 'jsonld', tarte, '--language', 'fr', '--json']);
+
+    expect(missing.code).toBe(1);
+    expect(JSON.parse(missing.stdout)).toMatchObject({ status: 'failed', diagnostics: [{ code: 'input-unreadable' }] });
+    expect(none.code).toBe(1);
+    expect(JSON.parse(none.stdout)).toMatchObject({ status: 'failed', diagnostics: [{ code: 'jsonld-unreadable' }] });
+  });
+
+  it('exits with 3 when the adapter is missing, 4 when the package holds an adapter of the other direction', async () => {
+    const missing = await run(['import', 'jsonld', crepes, '--language', 'fr'], () => Promise.reject(notFound(JSONLD)));
+    const other = await run(['import', 'jsonld', crepes, '--json'], () => Promise.resolve({ gramConvertAdapter: { ...gramConvertAdapter, format: 'jsonld' } }));
+    const loaded: string[] = [];
+    await run(['import', 'jsonld', crepes, '--language', 'fr'], (specifier) => {
+      loaded.push(specifier);
+      return Promise.resolve({ gramConvertAdapter: jsonLdAdapter });
+    });
+
+    expect(missing.code).toBe(3);
+    expect(missing.stderr).toBe(`gram-convert: the jsonld adapter is not installed: npm install ${JSONLD}\n`);
+    expect(other.code).toBe(4);
+    expect(JSON.parse(other.stdout)).toMatchObject({ diagnostics: [{ code: 'adapter-broken', package: JSONLD }] });
+    expect(loaded).toEqual([JSONLD]);
   });
 });
