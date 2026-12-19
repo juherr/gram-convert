@@ -7,9 +7,9 @@ import { slugify } from '@gram-lang/kitchen';
 
 import { markdownLiteral } from '@wordpress-to-gram/import-core';
 import { listItems } from '@wordpress-to-gram/import-core';
-import { segmentPost } from './segment.js';
+import { segmentPost, sourceLine } from './segment.js';
 import type { Line } from './line.js';
-import type { IngredientLine, LanguagePack } from '@wordpress-to-gram/import-core';
+import type { IngredientIssue, IngredientLine, LanguagePack } from '@wordpress-to-gram/import-core';
 import type { ConversionReview, ReviewDiagnosticCode } from '@wordpress-to-gram/import-core';
 import { emptyReview } from '@wordpress-to-gram/import-core';
 import {
@@ -52,6 +52,11 @@ export interface Draft {
   review: ConversionReview;
   /** Generator observations for the conversion report. */
   notes: string[];
+  /**
+   * Every list line the ingredient line parser could not read with certainty, with its issues,
+   * in reading order: `line` is the input line it comes from, `text` what the parser read.
+   */
+  ingredientIssues: { line: Line; text: string; issues: IngredientIssue[] }[];
   diagnostics: DraftDiagnostic[];
   failures: DraftFailure[];
 }
@@ -189,6 +194,7 @@ export function generateDraft(
   const review = emptyReview(meta.slug ?? '');
   review.method = REVIEW_METHOD;
   const notes: string[] = seg.diagnostics.map((d) => `segmentation: ${d.code} ${JSON.stringify(d.lines)}`);
+  const ingredientIssues: Draft['ingredientIssues'] = [];
   const md = (line: Line) => markdownLine(line, resolveImage, resolveLink);
   const article: string[] = seg.intro.map(md);
   const body: string[] = [];
@@ -361,7 +367,10 @@ export function generateDraft(
         linkedListLines.push(`- ${md(ing)}`);
         notes.push(`list line copied to the article for its link: ${ing.text}`);
       }
-      if (parsed.issues.length) notes.push(`ingredient needs review (${parsed.issues.join(', ')}): ${ing.text}`);
+      if (parsed.issues.length) {
+        notes.push(`ingredient needs review (${parsed.issues.join(', ')}): ${ing.text}`);
+        ingredientIssues.push({ line: sourceLine(ing), text: ing.text, issues: parsed.issues });
+      }
       const items = listItems(parsed, pack);
       const names = items.map((item) => item.name);
       const specs = items.map(({ name, amount, unit, note, optional }) => ({ name, amount, unit, note, optional }));
@@ -501,6 +510,7 @@ export function generateDraft(
     article: articleBody ? `${documentFrontmatter(meta, pack.code, resolveImage)}\n${articleBody}\n` : '\n',
     review,
     notes,
+    ingredientIssues,
     diagnostics,
     failures: seg.diagnostics.flatMap(({ code, detail }): DraftFailure[] => (code === 'no-ingredient-group' ? [{ code, detail }] : [])),
   };

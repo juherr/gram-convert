@@ -64,7 +64,18 @@ export interface SegmentedPost {
 const BULLET = /^[-–•]\s+/;
 /** A line of an HTML list, or a line opening with a typed bullet. */
 const isListItem = (l: Line) => l.listItem || BULLET.test(l.text);
-const stripBullet = (l: Line): Line => ({ ...l, text: l.text.replace(BULLET, '') });
+/**
+ * The input line each line the segmentation derives (a bullet stripped, a glued heading split)
+ * comes from, so that a caller can locate it in the lines it passed.
+ */
+const ORIGIN = new WeakMap<Line, Line>();
+const derived = (from: Line, line: Line): Line => {
+  ORIGIN.set(line, ORIGIN.get(from) ?? from);
+  return line;
+};
+/** The input line a segmented line comes from: itself when the segmentation kept it as given. */
+export const sourceLine = (line: Line): Line => ORIGIN.get(line) ?? line;
+const stripBullet = (l: Line): Line => derived(l, { ...l, text: l.text.replace(BULLET, '') });
 const endsWithColon = (l: Line) => /:\s*$/.test(l.text);
 /**
  * Emphasis alone makes a heading only for a short label: an emphasised intro sentence that
@@ -170,13 +181,13 @@ function splitGluedHeadings(lines: Line[], pack: LanguagePack): Line[] {
     const glued = isListItem(line) ? null : /^(.*\S\s*:)\s*([-–•]\s+\S.*)$/.exec(line.text);
     if (!glued) return [line];
     const [, headText = '', itemText = ''] = glued;
-    const head: Line = { ...line, text: headText, links: line.links.filter((k) => headText.includes(k.text)) };
-    const item: Line = {
+    const head: Line = derived(line, { ...line, text: headText, links: line.links.filter((k) => headText.includes(k.text)) });
+    const item: Line = derived(line, {
       ...line,
       text: itemText,
       links: line.links.filter((k) => !headText.includes(k.text)),
       images: [],
-    };
+    });
     return isHeading([head, item], 0, pack) ? [head, item] : [line];
   });
 }
