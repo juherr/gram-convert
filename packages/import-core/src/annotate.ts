@@ -360,10 +360,10 @@ function candidates(name: string, others: string[], pack: LanguagePack): string[
     wordCount(forms) === 1 && (vocabulary.sizeAdjective.test(forms[0] ?? '') || vocabulary.partWord.test(forms[0] ?? ''))
       ? 0.5
       : wordCount(forms);
-  // A shorter phrase an alternative of another list line names may be that line's: never an
-  // anchor.
+  // A shorter phrase another list line, or an alternative of one, also names may be that
+  // line's ("flour" of "plain flour" and "rice flour"): never an anchor.
   const otherAlternatives = others.flatMap((o) => pack.alternatives(normalizeTypography(o)).flat());
-  const shorter = (whole < 0 ? [] : levels.splice(whole)).filter((forms) => !namedIn(otherAlternatives, forms, pack));
+  const shorter = (whole < 0 ? [] : levels.splice(whole)).filter((forms) => !namedIn([...others, ...otherAlternatives], forms, pack));
   levels.push(...(turned.length ? [turned] : []), ...[...shorter, ...headLevels].sort((a, b) => rank(b) - rank(a)));
   // Without its quantifier.
   if (quantified) levels.push(...prefixLevels(core, shaped ? 0 : -1, pack));
@@ -472,26 +472,33 @@ export function mentionSpans(lines: string[], names: string[], pack: LanguagePac
 }
 
 /**
- * Prefixes of `words`, longest first, each followed by its other-number last word, with the
- * shape word at `shapeAt` in both numbers. A lone letter is never a prefix: it matches elisions.
+ * The shorter phrases of `words` that keep its head noun, longest first: its prefixes when the
+ * language puts the head first (`pack.headFirst`, French "chocolat noir"), its suffixes when it
+ * puts it last (English "dark chocolate"). Each is followed by its other-number last word, with
+ * the shape word at `shapeAt` in both numbers. A phrase never starts or ends on a linking word
+ * on the side it was cut, and a lone letter is never one: it matches elisions.
  */
 function prefixLevels(words: string[], shapeAt: number, pack: LanguagePack): string[][] {
   const out: string[][] = [];
+  const first = pack.headFirst(words);
   for (let n = words.length; n >= 1; n--) {
-    const phrase = words.slice(0, n);
+    const cut = first ? 0 : words.length - n;
+    const phrase = words.slice(cut, cut + n);
+    const edge = (first ? phrase[n - 1] : phrase[0]) ?? '';
     const last = phrase[n - 1] ?? '';
     if (
-      pack.vocabulary.linkingWords.has(last.toLowerCase()) ||
+      pack.vocabulary.linkingWords.has(edge.toLowerCase()) ||
       contentFree(phrase, pack.vocabulary) ||
       (n === 1 && [...last].length === 1)
     ) {
       continue;
     }
+    const shape = shapeAt - cut;
     for (const lastForm of [last, pack.pluralVariant(last)]) {
       const form = [...phrase.slice(0, -1), lastForm];
       const forms = [form.join(' ')];
-      if (shapeAt >= 0 && shapeAt < n - 1) {
-        form[shapeAt] = pack.pluralVariant(form[shapeAt] ?? '');
+      if (shape >= 0 && shape < n - 1) {
+        form[shape] = pack.pluralVariant(form[shape] ?? '');
         forms.push(form.join(' '));
       }
       out.push(forms);

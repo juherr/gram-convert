@@ -138,6 +138,11 @@ export function alternatives(text: string): string[][] {
   return items.map((item, k) => (k > 0 && lead.length && !/\s/.test(item) ? [[...lead, item].join(' '), item] : [item]));
 }
 
+/** French puts the head noun first: "chocolat noir", "bouillon de légumes". */
+export function headFirst(): boolean {
+  return true;
+}
+
 /**
  * The other grammatical number of a word: a final `s` or `x` is dropped, otherwise an `s` is
  * added. Crude on purpose: a word whose singular ends in `s` or `x` loses that letter.

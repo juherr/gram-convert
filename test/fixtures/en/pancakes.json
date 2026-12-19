@@ -1,0 +1,27 @@
+{
+  "@context": "https://schema.org",
+  "@type": "Recipe",
+  "name": "Thin pancakes",
+  "description": "Thin, soft pancakes.",
+  "recipeYield": ["12", "12 pancakes"],
+  "prepTime": "PT10M",
+  "cookTime": "PT30M",
+  "inLanguage": "en",
+  "recipeIngredient": ["250 g plain flour", "4 eggs", "500 ml whole milk", "1 pinch of salt", "30 g butter, melted"],
+  "recipeInstructions": [
+    {
+      "@type": "HowToSection",
+      "name": "Batter",
+      "itemListElement": [
+        { "@type": "HowToStep", "text": "Put the flour in a bowl and add the eggs." },
+        { "@type": "HowToStep", "text": "Whisk in the milk little by little, then the butter." },
+        { "@type": "HowToStep", "text": "Leave to rest for 1 hour." }
+      ]
+    },
+    {
+      "@type": "HowToSection",
+      "name": "Cooking",
+      "itemListElement": [{ "@type": "HowToStep", "text": "Cook the pancakes for 1 to 2 minutes on each side in a hot pan." }]
+    }
+  ]
+}
