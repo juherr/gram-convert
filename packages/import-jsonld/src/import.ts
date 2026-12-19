@@ -5,9 +5,22 @@
  */
 import type { Diagnostic } from '@wordpress-to-gram/core';
 import { metadataProblems, type ImportOptions, type ImportResult, type Provenance } from '@wordpress-to-gram/import-core';
-import { checkJsonLdFidelity, TOOLCHAIN_CODES } from './fidelity.js';
+import { checkJsonLdFidelity, TOOLCHAIN_CODES, type JsonLdFidelityError } from './fidelity.js';
 import { mapJsonLdRecipe } from './map.js';
 import { readJsonLd } from './read.js';
+
+/**
+ * The two statuses of a checked draft: `validity` from the toolchain codes, `fidelity` from the
+ * others. Without a compiled recipe (`gram-parse-error`) nothing was compared, so the fidelity
+ * is `unchecked`; a formatting or warning problem leaves the comparisons run.
+ */
+export function jsonLdVerdict(errors: readonly JsonLdFidelityError[]): { validity: 'valid' | 'invalid'; fidelity: 'faithful' | 'unfaithful' | 'unchecked' } {
+  const toolchain = errors.filter((e) => TOOLCHAIN_CODES.has(e.code)).length;
+  return {
+    validity: toolchain ? 'invalid' : 'valid',
+    fidelity: errors.some((e) => e.code === 'gram-parse-error') ? 'unchecked' : errors.length > toolchain ? 'unfaithful' : 'faithful',
+  };
+}
 
 /** Imports the first Schema.org `Recipe` of a JSON-LD document (a JSON text or a parsed value). */
 export function importJsonLd(input: unknown, options: ImportOptions): ImportResult {
@@ -35,17 +48,13 @@ export function importJsonLd(input: unknown, options: ImportOptions): ImportResu
   }
   const draft = mapJsonLdRecipe(recipe, { language, metadata, ...(resolveImage ? { resolveImage } : {}) });
   const errors = checkJsonLdFidelity({ recipe, gram: draft.gram, article: draft.article, review: draft.review, losses: draft.losses }, { pack: language, ...(resolveImage ? { resolveImage } : {}) });
-  const toolchain = errors.filter((e) => TOOLCHAIN_CODES.has(e.code));
   const sourceUrl = draft.metadata.sourceUrl;
   const provenance: Provenance = { format: 'jsonld', ...(sourceUrl ? { sourceUrl } : {}) };
   return {
     status: 'converted',
     gram: draft.gram,
     ...(draft.article.trim() !== '' ? { article: draft.article } : {}),
-    validity: toolchain.length ? 'invalid' : 'valid',
-    // Without a compiled recipe nothing was compared: the fidelity is unchecked, not faithful.
-    // A formatting or warning problem leaves the comparisons run, so it does not change it.
-    fidelity: errors.some((e) => e.code === 'gram-parse-error') ? 'unchecked' : errors.length > toolchain.length ? 'unfaithful' : 'faithful',
+    ...jsonLdVerdict(errors),
     review: draft.review,
     provenance,
     diagnostics: [

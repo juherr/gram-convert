@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { composeSource } from '../../support/gram-files.js';
 import { exportSchemaOrgRecipe } from '@wordpress-to-gram/export-schema-org';
 import { languagePack } from '@wordpress-to-gram/import-core';
-import { importJsonLd } from '@wordpress-to-gram/import-jsonld';
+import { checkJsonLdFidelity, importJsonLd, jsonLdVerdict, mapJsonLdRecipe, MOVED_STEP_REASON, readJsonLd } from '@wordpress-to-gram/import-jsonld';
 
 const fr = languagePack('fr');
 const crepes = () => readFileSync('test/fixtures/jsonld/crepes.json', 'utf8');
@@ -23,20 +23,27 @@ describe('importJsonLd', () => {
     expect(result.status === 'converted' && result.article).toBeUndefined();
   });
 
-  it('leaves the fidelity unchecked when the Gram does not compile, and decides it when only the formatting differs', () => {
-    // A bare "|" is Gram's alternative operator: the step does not parse (found while testing).
-    expect(importJsonLd({ '@type': 'Recipe', recipeInstructions: ['Mélanger | servir.'] }, { language: fr })).toMatchObject({
+  it('moves a step holding a bare "|" to the article, so the draft parses', () => {
+    // Gram 1.7 reads "|" only between alternative ingredients: elsewhere the step does not parse.
+    expect(importJsonLd({ '@type': 'Recipe', recipeInstructions: ['Mélanger | servir.', 'Cuire.'] }, { language: fr })).toMatchObject({
       status: 'converted',
-      validity: 'invalid',
-      fidelity: 'unchecked',
-      diagnostics: [{ code: 'gram-parse-error' }],
-    });
-    expect(importJsonLd({ '@type': 'Recipe', recipeInstructions: ['Cuire ~{'] }, { language: fr })).toMatchObject({
-      status: 'converted',
-      validity: 'invalid',
+      validity: 'valid',
       fidelity: 'faithful',
-      diagnostics: [{ code: 'gram-not-formatted' }],
+      article: expect.stringContaining('Mélanger | servir.'),
+      review: { movedToArticle: [{ source: 'Mélanger | servir.', reason: MOVED_STEP_REASON }] },
     });
+  });
+
+  it('leaves the fidelity unchecked when the Gram does not compile, and decides it when only the formatting differs', () => {
+    const read = readJsonLd(crepes());
+    if (read.status !== 'read') throw new Error('not read');
+    const draft = mapJsonLdRecipe(read.recipe, { language: fr });
+    const verdict = (gram: string) => jsonLdVerdict(checkJsonLdFidelity({ recipe: read.recipe, gram, article: draft.article, review: draft.review, losses: draft.losses }, { pack: fr }));
+
+    expect(verdict(draft.gram)).toEqual({ validity: 'valid', fidelity: 'faithful' });
+    expect(verdict('Mélanger @farine{.\n')).toEqual({ validity: 'invalid', fidelity: 'unchecked' });
+    expect(verdict(draft.gram.replace('## Pâte\n\n', '## Pâte\n\n\n'))).toEqual({ validity: 'invalid', fidelity: 'faithful' });
+    expect(verdict(draft.gram.replace('@farine{250 g}', '@farine{200 g}'))).toEqual({ validity: 'valid', fidelity: 'unfaithful' });
   });
 
   it('fails on a document without a recipe, an empty recipe, or malformed metadata', () => {

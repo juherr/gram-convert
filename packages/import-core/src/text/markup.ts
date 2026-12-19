@@ -6,9 +6,10 @@
 /**
  * Text the Gram grammar would read as markup or comments, or that holds a URL. A "^" opens a
  * temperature only before "{" (caught by `\{`): Gram reads "^^" and "^_^" as plain text, so
- * those emoticons stay in the recipe.
+ * those emoticons stay in the recipe. Any "|" is refused: Gram 1.7 accepts it only between
+ * alternative ingredients or cookware, and fails to parse a step holding one anywhere else.
  */
-const UNSAFE_IN_GRAM = /\/\/|https?:|(^|\s)[@#~&]\S|^\[|\{|\}/;
+const UNSAFE_IN_GRAM = /\/\/|https?:|(^|\s)[@#~&]\S|^\[|\{|\}|\|/;
 
 /** Whether a source text cannot live in Gram text as written. */
 export const unsafeInGram = (text: string): boolean => UNSAFE_IN_GRAM.test(text);
