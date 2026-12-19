@@ -80,18 +80,16 @@ export function contentWords(text: string): string[] {
 }
 
 /**
- * Crude stem: drops a plural ("berries", "tomatoes", "peaches", "eggs"), then a final `y`
- * becomes `i` and a final `ed` or `e` goes after a stem of 3+ letters, so "berry" and
- * "berries", "slice" and "sliced", "cookie" and "cookies" meet. Expects a word from
+ * Crude stem: only drops a regular plural ("berries" to "berry", "tomatoes" to "tomato",
+ * "peaches" to "peach", "eggs" to "egg"). No other ending goes: "olive", "sage" and "rice" stay
+ * whole, so that no two ingredient words meet on a shorter stem. Expects a word from
  * `contentWords`.
  */
 export function stem(word: string): string {
   return word
-    .replace(/ies$/, 'i')
+    .replace(/ies$/, 'y')
     .replace(/(ch|sh|x|ss|z|o)es$/, '$1')
-    .replace(/([^s])s$/, '$1')
-    .replace(/y$/, 'i')
-    .replace(/(.{3})(?:ed|e)$/, '$1');
+    .replace(/([^s])s$/, '$1');
 }
 
 /**

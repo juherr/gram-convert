@@ -52,8 +52,23 @@ describe('parseIngredientLine', () => {
     // English writes the preparation after a comma: it is the note, verbatim.
     ['1 onion, finely chopped', { amount: '1', unit: null, name: 'onion', note: 'finely chopped' }],
     ['200 g flour, sifted', { amount: '200', unit: 'g', name: 'flour', note: 'sifted' }],
-    // One note only: a parenthesised note keeps the comma detail in the name.
+    ['1 onion, peeled and chopped', { amount: '1', unit: null, name: 'onion', note: 'peeled and chopped' }],
+    ['2 carrots, peeled, then grated', { amount: '2', unit: null, name: 'carrots', note: 'peeled, then grated' }],
+    ['100 g butter, cut into cubes', { amount: '100', unit: 'g', name: 'butter', note: 'cut into cubes' }],
+    ['2 eggs, beaten', { amount: '2', unit: null, name: 'eggs', note: 'beaten' }],
+    ['1 aubergine, halved lengthways', { amount: '1', unit: null, name: 'aubergine', note: 'halved lengthways' }],
+    ['50 g butter, at room temperature', { amount: '50', unit: 'g', name: 'butter', note: 'at room temperature' }],
+    ['10 g butter, plus extra for greasing', { amount: '10', unit: 'g', name: 'butter', note: 'plus extra for greasing' }],
+    ['2 tbsp mixed herbs, chopped', { amount: '2', unit: 'tbsp', name: 'mixed herbs', note: 'chopped' }],
+    // One note only: a parenthesised note keeps the preparation in the name, unflagged.
     ['1 onion, chopped (red)', { amount: '1', unit: null, name: 'onion, chopped', note: 'red' }],
+    // Anything else after a comma may be more ingredients: the line stays whole and is flagged.
+    ['1 cup salt, pepper and nutmeg', { amount: '1', unit: 'cup', name: 'salt, pepper and nutmeg', issues: ['possible-list'] }],
+    ['2 tbsp parsley, basil and chives', { amount: '2', unit: 'tbsp', name: 'parsley, basil and chives', issues: ['possible-list'] }],
+    // A participle followed by a noun names an ingredient, not a preparation.
+    ['1 tbsp cumin, smoked paprika', { amount: '1', unit: 'tbsp', name: 'cumin, smoked paprika', issues: ['possible-list'] }],
+    ['1 lemon, zest and juice', { amount: '1', unit: null, name: 'lemon, zest and juice', issues: ['possible-list'] }],
+    ['1 avocado, ripe', { amount: '1', unit: null, name: 'avocado, ripe', issues: ['possible-list'] }],
     // A package size between the number and the unit is the note.
     ['1 (14 oz) can chopped tomatoes', { amount: '1', unit: 'can', name: 'chopped tomatoes', note: '14 oz' }],
     ['1 heaped teaspoon cinnamon', { amount: '1', unit: 'teaspoon', name: 'cinnamon', note: 'heaped' }],

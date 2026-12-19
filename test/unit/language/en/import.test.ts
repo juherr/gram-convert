@@ -77,3 +77,29 @@ describe('an English JSON-LD recipe through importJsonLd', () => {
     ]);
   });
 });
+
+describe('English counter-examples through importHtml', () => {
+  const result = importHtml(fixture('counter-examples.html'), { language: en });
+  if (result.status !== 'converted') throw new Error('not converted');
+
+  it('is converted, valid and faithful, linking nothing to a different ingredient', () => {
+    expect([result.validity, result.fidelity]).toEqual(['valid', 'faithful']);
+    expect(result.diagnostics).toEqual([]);
+  });
+
+  it('declares the ingredients no step names for certain at the start, never on a near word', () => {
+    // "flour" names both flours, and "peas" is not "pears": all three are declared, unlinked.
+    expect(result.gram).toContain('\n@plain flour{100 g}, @rice flour{50 g}, @pears{4 oz}(peeled and diced)\n');
+    expect(result.gram).toContain('Sift the flour into a bowl.');
+    expect(result.gram).toContain('scatter the peas on top.');
+  });
+
+  it('keeps an enumeration after a comma whole, as one ingredient', () => {
+    expect(result.gram).toContain('Chop the @parsley, basil and chives{2 tbsp}.');
+  });
+
+  it('reads the ingredient after a container word, and keeps the head before "of"', () => {
+    expect(result.gram).toContain('Add the @bottle of olive oil:oil{1}, then the @juice of 2 lemons:juice{}.');
+    expect(result.gram).toContain('Squeeze the lemons over');
+  });
+});

@@ -107,6 +107,20 @@ const DISTRIBUTIVE = /^(.+?)\s+(?:of\s+each(?:\s+of\s+the\s+following)?|each(?:\
 const COLON_NOTE = /^([^:]+?)\s*:\s*(.+)$/;
 /** A sub-part label ("For the sauce: …") is never a name: its colon is not read as a note. */
 const PART_LABEL = /^for\s/i;
+/**
+ * A preparation written after a comma: past participles, each with an optional adverb, joined
+ * by commas, "and", "or" or "then" ("diced", "finely chopped", "peeled and chopped", "halved
+ * lengthways"), and an optional phrase after a preposition ("cut into cubes", "beaten until
+ * frothy"); or a closed list of leads ("at room temperature", "for greasing", "to serve",
+ * "plus extra"). A participle followed by a noun ("smoked paprika") names an ingredient, and
+ * anything else after a comma may be another ingredient.
+ */
+const PARTICIPLE = String.raw`(?:\p{L}+ly\s+)?(?:\p{L}{2,}ed|beaten|cut|ground|torn|frozen|shaken|split)(?:\s+(?:\p{L}+ly|\p{L}+ways|\p{L}+wise))?`;
+const PREPARATION = new RegExp(
+  String.raw`^(?:${PARTICIPLE}(?:(?:\s*,\s*(?:(?:and|or|then)\s+)?|\s+(?:and|or|then)\s+)${PARTICIPLE})*(?:\s+(?:into|in|to|until|for|with|at|from|on|off|if)\s.+)?` +
+    String.raw`|at room temperature|for (?:greasing|dusting|brushing|frying|serving|garnish(?:ing)?|decoration)|to serve|plus (?:extra|more)(?:\s.+)?)$`,
+  'iu',
+);
 /** A "+" followed by a number inside the name ("1 whole egg + 2 yolks"). */
 const PLUS = /\s*\+\s*(?=\d)/;
 /** A package size between the number and its unit: "1 (14 oz) can tomatoes". */
@@ -243,13 +257,17 @@ export function parseIngredientLine(raw: string): IngredientLine {
     // list; a detail without one ("200 g flour, sifted") does not.
     if (!plus.length && splitList(name).slice(1).some((item) => parseIngredientLine(item).amount !== null)) {
       issues.push('possible-list');
-    } else if (note === null && !plus.length) {
+    } else if (name.includes(',')) {
       // English writes the preparation after a comma ("1 onion, finely chopped"): it is kept
-      // verbatim as the note, so that steps writing "the onion" name the ingredient.
+      // verbatim as the note, so that steps writing "the onion" name the ingredient. Any other
+      // text after a comma may be more ingredients ("2 tbsp parsley, basil and chives"): the
+      // line stays whole and is flagged.
       const detail = /^([^,]+?)\s*,\s*(.+)$/.exec(name);
-      if (detail?.[1] && detail[2]) {
-        name = detail[1];
-        note = detail[2];
+      // One note only: with a note already there, the preparation stays in the name.
+      if (detail?.[1] && detail[2] && PREPARATION.test(detail[2])) {
+        if (note === null && !plus.length) [name, note] = [detail[1], detail[2]];
+      } else {
+        issues.push('possible-list');
       }
     }
   } else {

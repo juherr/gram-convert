@@ -85,11 +85,26 @@ describe('contentWords and stem', () => {
     ['berries', 'berry'],
     ['tomatoes', 'tomato'],
     ['peaches', 'peach'],
-    ['cookies', 'cookie'],
     ['eggs', 'egg'],
-    ['sliced', 'slice'],
+    ['apples', 'apple'],
+    ['olives', 'olive'],
   ])('meets %s and %s on one stem', (a, b) => {
     expect(en.stem(a)).toBe(en.stem(b));
+  });
+
+  it.each(['olive', 'sage', 'rice', 'apple', 'lime', 'pea'])('keeps %s whole: only a plural goes', (word) => {
+    expect(en.stem(word)).toBe(word);
+  });
+
+  it.each([
+    ['sage', 'sausage'],
+    ['olive', 'oil'],
+    ['rice', 'ricotta'],
+    ['pea', 'pear'],
+    ['lime', 'lemon'],
+    ['cream', 'creamed'],
+  ])('keeps %s and %s on different stems', (a, b) => {
+    expect(en.stem(a)).not.toBe(en.stem(b));
   });
 });
 

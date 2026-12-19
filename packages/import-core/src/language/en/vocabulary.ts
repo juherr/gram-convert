@@ -162,9 +162,9 @@ export const vocabulary: LanguageVocabulary = {
   /** "a few berries", "a little butter", "an apple". */
   quantifierPrefix: /^(?:a few\s+|a little\s+|some\s+|an?\s+)/i,
   quantifierWords: new Set(['a', 'an', 'few', 'little', 'some']),
-  /** "sticks of cinnamon", "sheets of pastry", "cubes of pumpkin". */
+  /** "sticks of cinnamon", "sheets of pastry", "a bottle of olive oil": the container or cut. */
   shapeWord:
-    /^(?:slices?|discs?|rolls?|sheets?|handfuls?|leaf|leaves|pieces?|sprigs?|stalks?|sticks?|cubes?|packs?|packages?|cups?|pots?|jars?|cans?|tins?|ladles?|drops?|bunch(?:es)?)$/i,
+    /^(?:slices?|discs?|rolls?|sheets?|handfuls?|leaf|leaves|pieces?|sprigs?|stalks?|sticks?|cubes?|packs?|packages?|cups?|pots?|jars?|bottles?|bags?|box(?:es)?|cartons?|cans?|tins?|ladles?|drops?|bunch(?:es)?)$/i,
   ofWord: /^of$/i,
   /** English never elides "of" onto the next word. */
   elidedOf: /(?!)/,

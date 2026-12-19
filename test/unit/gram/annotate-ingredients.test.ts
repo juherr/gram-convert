@@ -158,6 +158,39 @@ describe('linkIngredient in a language that puts the head noun last', () => {
   it('drops a size adjective to find the noun', () => {
     expect(linkIngredient(['Grate the parsnip into the bowl.'], spec('large parsnip', '1'), en).matched).toBe('parsnip');
   });
+
+  it.each([
+    ['Peel the peas.', 'pears'],
+    ['Fry the sausage.', 'sage'],
+    ['Halve the olives.', 'olive oil'],
+    ['Rinse the rice.', 'rice flour'],
+    ['Squeeze the lime.', 'lemon'],
+    ['Stir in the creamed corn.', 'cream'],
+  ])('never links %j to %s, a different ingredient', (line, name) => {
+    expect(linkIngredient([line], spec(name), en).matched).toBeNull();
+  });
+
+  it('never takes a phrase another list line also names for an anchor', () => {
+    const others = { others: ['rice flour'] };
+    expect(linkIngredient(['Sift the flour into a bowl.'], spec('plain flour', '100', 'g'), en, others).matched).toBeNull();
+    expect(linkIngredient(['Sift the plain flour into a bowl.'], spec('plain flour', '100', 'g'), en, others).matched).toBe('plain flour');
+  });
+
+  it('reads the ingredient after a container word and "of"', () => {
+    expect(linkIngredient(['Add the oil.'], spec('bottle of olive oil', '1'), en).matched).toBe('oil');
+  });
+
+  it('keeps the head before "of": the juice of lemons is not the lemons', () => {
+    expect(linkIngredient(['Squeeze the lemons over.'], spec('juice of 2 lemons'), en).matched).toBeNull();
+    expect(linkIngredient(['Add the juice.'], spec('juice of 2 lemons'), en).matched).toBe('juice');
+  });
+});
+
+describe('linkIngredient and a phrase two list lines share', () => {
+  it('never anchors the shared head noun on either line', () => {
+    const others = { others: ['farine de riz'] };
+    expect(linkIngredient(['Tamisez la farine.'], spec('farine de blé', '100', 'g'), fr, others).matched).toBeNull();
+  });
 });
 
 describe('GRAM_NAME_RESERVED', () => {

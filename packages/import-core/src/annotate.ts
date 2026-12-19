@@ -360,10 +360,10 @@ function candidates(name: string, others: string[], pack: LanguagePack): string[
     wordCount(forms) === 1 && (vocabulary.sizeAdjective.test(forms[0] ?? '') || vocabulary.partWord.test(forms[0] ?? ''))
       ? 0.5
       : wordCount(forms);
-  // A shorter phrase an alternative of another list line names may be that line's: never an
-  // anchor.
+  // A shorter phrase another list line, or an alternative of one, also names may be that
+  // line's ("flour" of "plain flour" and "rice flour"): never an anchor.
   const otherAlternatives = others.flatMap((o) => pack.alternatives(normalizeTypography(o)).flat());
-  const shorter = (whole < 0 ? [] : levels.splice(whole)).filter((forms) => !namedIn(otherAlternatives, forms, pack));
+  const shorter = (whole < 0 ? [] : levels.splice(whole)).filter((forms) => !namedIn([...others, ...otherAlternatives], forms, pack));
   levels.push(...(turned.length ? [turned] : []), ...[...shorter, ...headLevels].sort((a, b) => rank(b) - rank(a)));
   // Without its quantifier.
   if (quantified) levels.push(...prefixLevels(core, shaped ? 0 : -1, pack));
