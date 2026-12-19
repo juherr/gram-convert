@@ -8,6 +8,8 @@
  * temperature only before "{" (caught by `\{`): Gram reads "^^" and "^_^" as plain text, so
  * those emoticons stay in the recipe. Any "|" is refused: Gram 1.7 accepts it only between
  * alternative ingredients or cookware, and fails to parse a step holding one anywhere else.
+ * Refusing every "|" is deliberately conservative (a source's "|" is never our alternative
+ * markup); revisit it when Gram can represent a literal "|" in step text.
  */
 const UNSAFE_IN_GRAM = /\/\/|https?:|(^|\s)[@#~&]\S|^\[|\{|\}|\|/;
 
