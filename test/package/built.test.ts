@@ -8,8 +8,9 @@ import { fileURLToPath } from 'node:url';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { main } from '../../../packages/wordpress/src/cli/main.js';
-import { repoRoot, workspacePackages } from '../../support/workspaces.js';
+import { main } from '../../packages/wordpress/src/cli/main.js';
+import { cleanBuild } from '../support/build.js';
+import { repoRoot, workspacePackages } from '../support/workspaces.js';
 
 /**
  * The built packages, run as a user would: a clean `npm run build` (`tsc -b`), then
@@ -19,7 +20,7 @@ import { repoRoot, workspacePackages } from '../../support/workspaces.js';
 
 const PACKAGES = workspacePackages();
 const builtCli = join(repoRoot, 'packages', 'wordpress', 'dist', 'cli', 'main.js');
-const wxrPath = fileURLToPath(new URL('../../fixtures/wxr/corpus.xml', import.meta.url));
+const wxrPath = fileURLToPath(new URL('../fixtures/wxr/corpus.xml', import.meta.url));
 
 interface Manifest {
   name: string;
@@ -36,7 +37,7 @@ const plainEnv = (): NodeJS.ProcessEnv => {
 };
 
 const runBuilt = (...argv: string[]): SpawnSyncReturns<string> =>
-  spawnSync(process.execPath, [builtCli, ...argv], { cwd: repoRoot, encoding: 'utf8', env: plainEnv(), maxBuffer: 64 * 1024 * 1024 });
+  spawnSync(process.execPath, [builtCli, ...argv], { cwd: repoRoot, encoding: 'utf8', env: plainEnv(), timeout: 120_000, maxBuffer: 64 * 1024 * 1024 });
 
 /** The command run in process on the sources, as the rest of the suite does. */
 async function runSources(...argv: string[]): Promise<{ status: number; stdout: string; stderr: string }> {
@@ -75,16 +76,8 @@ describe('the built wp2gram, run by Node without the source condition', () => {
   let tmp: string;
 
   beforeAll(async () => {
-    // A clean build: no dist/ nor build info left from an earlier run can satisfy an import.
-    for (const p of PACKAGES) {
-      await rm(join(repoRoot, 'packages', p, 'dist'), { recursive: true, force: true });
-      await rm(join(repoRoot, 'packages', p, 'tsconfig.tsbuildinfo'), { force: true });
-    }
-    const build = spawnSync(join(repoRoot, 'node_modules', '.bin', 'tsc'), ['-b', ...PACKAGES.map((p) => `packages/${p}`)], {
-      cwd: repoRoot,
-      encoding: 'utf8',
-    });
-    expect(build.stdout + build.stderr).toBe('');
+    const build = await cleanBuild();
+    expect(build.output).toBe('');
     expect(build.status).toBe(0);
     tmp = await mkdtemp(join(tmpdir(), 'wp2gram-built-'));
   }, 180_000);
@@ -98,6 +91,7 @@ describe('the built wp2gram, run by Node without the source condition', () => {
     const resolved = spawnSync(process.execPath, ['--input-type=module', '-e', script], {
       cwd: join(repoRoot, 'packages', 'wordpress'),
       encoding: 'utf8',
+      timeout: 60_000,
       env: plainEnv(),
     });
     expect(resolved.status).toBe(0);

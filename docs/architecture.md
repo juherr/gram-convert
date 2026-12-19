@@ -41,10 +41,25 @@ segmentation, generation, the faithfulness check), `packages/import-html/src/` (
 its own dependencies and reaches another one only through its name and public entry point
 (`src/index.ts`); its `exports` give the built `dist/` and, under the `source` condition, the
 sources, which `tsx`, Vitest and `tsc --noEmit` use, so nothing in the repository needs a build
-but `npm pack`. `test/unit/cli/built.test.ts` runs the other side: a clean `tsc -b`, then the
+but `npm pack`. `test/package/built.test.ts` runs the other side: a clean `tsc -b`, then the
 built `wp2gram` under plain Node, compared with the sources (inventory, a migrated corpus byte for
-byte, exit codes 0, 1 and 2). The packages are used inside this workspace only: installing one
-alone is not supported until the install test of stage 4. Their entry points re-export whole
+byte, exit codes 0, 1 and 2). `test/package/install.test.ts` packs every package (`npm pack -w`), then, for `core`,
+`import-text`, `import-html` and `wordpress`, installs that package and the tarballs of its
+internal closure (computed from the manifests) into a fresh project under the system temporary
+directory, with an empty npm cache and no `node_modules` above it; external dependencies come
+from the registry at their pinned versions. It checks `npm ls --all` (nothing missing, extraneous
+or invalid, no forbidden package: no HTML or XML parser under `core` and `import-text`, no WXR
+parser under `import-html`), then runs a real conversion through the public entry point
+(`runToolchain`, `importText`, `importHtml`) or the `wp2gram` bin (inventory, migrate, exit
+codes 1 and 2 on the WXR fixtures, with the same messages) and compares it with the same call on
+the sources. What it guarantees: a package works once installed together with the tarballs of the workspace
+packages it depends on, which the consumer provides, since they are not published. It does not
+guarantee that one tarball installs alone, and an install from an npm registry will be checked
+separately when the packages are published. For each library (`core`, `import-text`, `import-html`), a TypeScript
+consumer in its own installed project type-checks against the published declarations (`skipLibCheck: false`, no `source` condition),
+with `@ts-expect-error` lines proving they are real types. npm retries the registry (4 retries, 60 s timeout), an install
+failure is reported apart from a failure of the packages' code (its cause is the registry, the
+network, npm or a manifest), and every child process has a timeout. Their entry points re-export whole
 modules (`export *`) for now; each package's public contract is narrowed to explicit exports
 when its adapter is stabilised. The generator and the check
 receive the source's `Line[]` and its `SourceMetadata`; they never parse HTML nor read WordPress

@@ -27,7 +27,8 @@ mise install && npm install
 npm run verify      # typecheck + build + tests: what CI runs
 npm run typecheck   # tsc --noEmit
 npm run build       # tsc -b: each workspace package's dist/, dependencies first
-npm test            # vitest: unit tests, plus acceptance tests when WP2GRAM_WXR is set
+npm test            # vitest: unit and package tests, plus acceptance tests when WP2GRAM_WXR is set
+npx vitest run --project package   # the built and packed packages (needs the npm registry)
 WP2GRAM_WXR=/path/to/export.xml npm test   # also run the acceptance tests on a real export
 WP2GRAM_WXR=/path/to/export.xml WP2GRAM_PILOTS=slug-a,slug-b npm test   # and check pilot recipes
 ```
@@ -39,12 +40,14 @@ the acceptance tests print counts and codes only, never the content of the expor
 
 `wp2gram` runs from source through `tsx` (`--conditions=source`); no build is needed. The built
 command (`npm run build`, then `node packages/wordpress/dist/cli/main.js`) behaves the same, which
-`test/unit/cli/built.test.ts` checks after a clean build.
+`test/package/built.test.ts` checks after a clean build.
 
-The code is split into private npm workspace packages under `packages/` (ADR-0001). They are
-used from this repository only: installing a packed package on its own, outside the workspace,
-is **not supported yet**, since its internal dependencies are not published. The external
-install test of ADR-0001's stage 4 will make it a checked guarantee.
+The code is split into private npm workspace packages under `packages/` (ADR-0001). None is
+published. Outside this repository, a package installs from its `npm pack` tarball **together
+with the tarballs of the workspace packages it depends on**, which the consumer must provide;
+`test/package/install.test.ts` checks it on every run. Installing a single tarball on its own is
+not guaranteed yet, and installing from an npm registry will be checked separately when the
+packages are published.
 
 ```bash
 npm run wp2gram -- inventory <export.xml> [--config <file>]
