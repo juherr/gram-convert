@@ -97,7 +97,9 @@ single tarball nor from a registry (checked at publication). The other projects 
   from astro-gram) and the reference output `astro-gram-567f1d7.json`; a new difference goes in
   its `REVIEWED_DIFFERENCES` with its reason.
 - `packages/gram-convert/src/`: `main` (`gram-convert export <format> <file.gram>`, the adapter
-  table, exit codes 0 to 4), `host` (`fileHost`, the filesystem `ModuleHost`) and `cli` (the bin).
+  table, generic usage checked before an adapter loads, the `--json` failure envelope, exit codes
+  0 to 4), `host` (`fileHost`, the filesystem `ModuleHost`, with `paths:` aliases), `config`
+  (`.gram/config.yaml`) and `cli` (the bin).
 
 **Raw versus publishable**: `parseWxr` returns the raw, unfiltered export (logins, e-mails, IP
 addresses, comment bodies, every postmeta key), which stays in memory. Anything written to an

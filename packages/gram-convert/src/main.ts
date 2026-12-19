@@ -4,10 +4,22 @@
  * static table names. Adapters are not dependencies of this package: the user installs the ones
  * they want next to it (ADR-0001 "Two CLIs"). `main` returns the exit code.
  *
- * Exit codes: 0 for an `exported` result; 1 for an unreadable input or a `failed` result; 2 for
- * invalid usage; 3 when the adapter is not installed; 4 when it is installed but fails to load or
- * does not speak `CONVERT_CONTRACT`. With `--json`, the result (or the failure) is printed on
- * stdout as JSON; without it, the exported value goes to stdout and diagnostics to stderr.
+ * Exit codes: 0 for an `exported` result; 1 for an unreadable input, a `failed` result or an
+ * unexpected error; 2 for invalid usage; 3 when the adapter is not installed; 4 when it is
+ * installed but fails to load or does not speak `CONVERT_CONTRACT`.
+ *
+ * The command line is checked in two passes. Before any adapter is loaded: the command, the
+ * format, the file (right after the format), the `--json` flag (no value) and the option syntax
+ * (long options only). Then, once loaded, the adapter's own options: with the adapter missing,
+ * exit code 3 wins over an option only the adapter knows.
+ *
+ * With `--json` (a flag before any `--`; `parseArgs` refuses an option value starting with a
+ * dash unless written `--name=value`, so `--json` is never a value), stdout carries one JSON
+ * object whatever the outcome: the `ExportResult`, or the failure envelope
+ * `{ "status": "failed", "diagnostics": [{ "code", "severity": "error", "message" }], "losses": [] }`
+ * with code `usage` (exit 2), `adapter-missing` (3, with `package`), `adapter-broken` (4, with
+ * `package`) or `internal-error` (1). Without it, the exported value goes to stdout and
+ * diagnostics, losses and errors to stderr; stderr has the same messages in both modes.
  */
 import { dirname, relative, resolve, sep } from 'node:path';
 import { parseArgs, type ParseArgsOptionsConfig } from 'node:util';
@@ -21,6 +33,7 @@ import {
   type ExportResult,
   type Loss,
 } from '@wordpress-to-gram/core';
+import { readProjectPaths } from './config.js';
 import { fileHost } from './host.js';
 
 /** The adapter package of each format. A new adapter gets its line here. */
@@ -57,37 +70,51 @@ class AdapterError extends Error {
 const message = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
 export async function main(argv: string[], io: MainIo): Promise<number> {
-  const json = argv.includes('--json');
+  const end = argv.indexOf('--');
+  const json = (end === -1 ? argv : argv.slice(0, end)).includes('--json');
+  const fail = (code: string, message: string, extra: Record<string, string> = {}) => {
+    if (json) io.stdout(`${JSON.stringify({ status: 'failed', diagnostics: [{ code, severity: 'error', message, ...extra }], losses: [] }, null, 2)}\n`);
+  };
   try {
-    const [command, format, ...args] = argv;
-    if (command !== 'export') throw new UsageError(command === undefined ? 'missing command' : `unknown command "${command}"`);
-    if (format === undefined || format.startsWith('-')) throw new UsageError('missing <format>');
-    const pkg = Object.hasOwn(EXPORT_ADAPTERS, format) ? EXPORT_ADAPTERS[format] : undefined;
-    if (pkg === undefined) throw new UsageError(`unknown format "${format}"`);
+    const { pkg, format, file, rest } = parseGeneric(argv);
     const adapter = await loadAdapter(pkg, format, io.load ?? ((specifier) => import(specifier)));
-    const { file, values } = parseCommand(args, adapter);
+    const values = parseAdapterOptions(rest, adapter);
     const result = await exportFile(file, adapter, values);
     if (json) io.stdout(`${JSON.stringify(result, null, 2)}\n`);
-    else {
-      if (result.status === 'exported') io.stdout(`${JSON.stringify(result.value, null, 2)}\n`);
-      report(result.diagnostics, result.losses, io);
-    }
+    else if (result.status === 'exported') io.stdout(`${JSON.stringify(result.value, null, 2)}\n`);
+    report(result.diagnostics, result.losses, io);
     return result.status === 'exported' ? 0 : 1;
   } catch (err) {
     if (err instanceof UsageError || err instanceof AdapterUsageError) {
+      fail('usage', err.message);
       io.stderr(`gram-convert: ${err.message}\n${USAGE}\n`);
       return 2;
     }
     if (err instanceof AdapterError) {
-      if (json) {
-        const diagnostic = { code: err.code, severity: 'error', message: err.message, package: err.pkg };
-        io.stdout(`${JSON.stringify({ status: 'failed', diagnostics: [diagnostic], losses: [] }, null, 2)}\n`);
-      } else io.stderr(`gram-convert: ${err.message}\n`);
+      fail(err.code, err.message, { package: err.pkg });
+      io.stderr(`gram-convert: ${err.message}\n`);
       return err.code === 'adapter-missing' ? 3 : 4;
     }
+    fail('internal-error', message(err));
     io.stderr(`gram-convert: ${message(err)}\n`);
     return 1;
   }
+}
+
+/** The first pass: what needs no adapter. Throws a `UsageError`. */
+function parseGeneric(argv: string[]): { pkg: string; format: string; file: string; rest: string[] } {
+  const [command, format, file, ...rest] = argv;
+  if (command !== 'export') throw new UsageError(command === undefined ? 'missing command' : `unknown command "${command}"`);
+  if (format === undefined || format.startsWith('-')) throw new UsageError('missing <format>');
+  const pkg = Object.hasOwn(EXPORT_ADAPTERS, format) ? EXPORT_ADAPTERS[format] : undefined;
+  if (pkg === undefined) throw new UsageError(`unknown format "${format}"`);
+  if (file === undefined || file.startsWith('-')) throw new UsageError('missing <file.gram>, which comes right after the format');
+  for (const arg of rest) {
+    if (arg === '--') break;
+    if (arg.startsWith('--json=')) throw new UsageError('--json takes no value');
+    if (arg.startsWith('-') && !arg.startsWith('--')) throw new UsageError(`unknown option "${arg}": options are long (--name)`);
+  }
+  return { pkg, format, file, rest };
 }
 
 /**
@@ -135,7 +162,8 @@ function isExportAdapter(value: unknown, format: string): value is ExportAdapter
   );
 }
 
-function parseCommand(args: string[], adapter: ExportAdapter) {
+/** The second pass: the adapter's own options, after the file; no other positional. */
+function parseAdapterOptions(args: string[], adapter: ExportAdapter): Record<string, unknown> {
   const options: ParseArgsOptionsConfig = { json: { type: 'boolean' } };
   for (const [name, option] of Object.entries(adapter.options)) {
     if (name === 'json') continue;
@@ -152,26 +180,28 @@ function parseCommand(args: string[], adapter: ExportAdapter) {
     }
     throw err;
   }
-  const [file, ...extra] = parsed.positionals;
-  if (file === undefined || extra.length > 0) {
-    throw new UsageError(`expected exactly one <file.gram> argument, got ${parsed.positionals.length}`);
+  if (parsed.positionals.length > 0) {
+    throw new UsageError(`expected exactly one <file.gram> argument, got ${parsed.positionals.length + 1}`);
   }
-  return { file, values: parsed.values };
+  return parsed.values;
 }
 
 /**
  * Composes `file` under its project root (the nearest folder holding a `.gram` entry, else the
- * file's own folder), then exports it. Diagnostics carry paths relative to that root.
+ * file's own folder), with the `paths:` aliases of its `.gram/config.yaml`, then exports it.
+ * Diagnostics carry paths relative to that root.
  */
 async function exportFile(file: string, adapter: ExportAdapter, values: Record<string, unknown>): Promise<ExportResult<unknown>> {
   const entry = resolve(file);
   const root = searchProjectRoot(dirname(entry)) ?? dirname(entry);
-  const composed = await composeRecipe(entry, fileHost(root));
   const relativize = (diagnostic: Diagnostic): Diagnostic => {
     const location = diagnostic.location;
     if (location?.kind !== 'gram' || location.uri === undefined) return diagnostic;
     return { ...diagnostic, location: { ...location, uri: relative(root, location.uri).split(sep).join('/') } };
   };
+  const config = await readProjectPaths(root);
+  if ('diagnostics' in config) return { status: 'failed', diagnostics: config.diagnostics.map(relativize), losses: [] };
+  const composed = await composeRecipe(entry, fileHost(root, config.paths));
   if (composed.status === 'failed') return { status: 'failed', diagnostics: composed.diagnostics.map(relativize), losses: [] };
   const exported = adapter.export(composed.recipe, adapterValues(values));
   return { ...exported, diagnostics: [...composed.diagnostics.map(relativize), ...exported.diagnostics] };

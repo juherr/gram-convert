@@ -8,12 +8,12 @@ const recipe = [
   '---',
   '@use "./_pate.gram" as &pate',
   '',
-  '= Garniture',
+  '## Garniture',
   '',
-  'Étaler @&pate{} et ajouter @pommes{3}.',
+  'Étaler &pate{} et ajouter @pommes{3}.',
   '',
 ].join('\n');
-const pate = ['---', 'title: Pâte', '---', 'Mélanger @farine{200 g} et @beurre{100 g}.', ''].join('\n');
+const pate = ['---', 'title: Pâte', '---', '## Pâte ->&pate', '', 'Mélanger @farine{200 g} et @beurre{100 g}.', ''].join('\n');
 
 describe('composeRecipe', () => {
   it('composes a recipe with its @use modules, as the Gram CLI does', async () => {
@@ -59,5 +59,25 @@ describe('composeRecipe', () => {
     expect(result.status).toBe('composed');
     expect(result.diagnostics.length).toBeGreaterThan(0);
     expect(result.diagnostics.every((d) => ['error', 'warning', 'info'].includes(d.severity))).toBe(true);
+  });
+});
+
+describe('composeRecipe fatality policy', () => {
+  it('fails on an error-level diagnostic of the compilation (Gram gives this one no position)', async () => {
+    const result = await composeRecipe('/r/a.gram', createMemoryHost({ '/r/a.gram': 'Étaler &pate{} et ajouter @pommes{3}.\n' }));
+
+    expect(result).toMatchObject({
+      status: 'failed',
+      diagnostics: [{ code: 'UNDEFINED_REFERENCE', severity: 'error', message: expect.stringContaining('&pate') }],
+    });
+    expect(result).not.toHaveProperty('recipe');
+  });
+
+  it('keeps a recipe with warnings only composed', async () => {
+    const result = await composeRecipe('/r/a.gram', createMemoryHost({ '/r/a.gram': 'Cuire ~{5 blah}.\n' }));
+
+    expect(result.status).toBe('composed');
+    expect(result.diagnostics.map((d) => d.severity)).not.toContain('error');
+    expect(result.diagnostics.length).toBeGreaterThan(0);
   });
 });

@@ -11,9 +11,15 @@ import type { Diagnostic, SourceLocation } from './result.js';
 export type { ComposedCompilationResult, ModuleHost } from '@gram-lang/modules';
 
 /**
- * A recipe composed with its `@use` imports, or why it could not be: the module graph could not
- * be loaded whole (a missing or unparsable file, a cycle). `diagnostics` hold every warning of
- * the graph, the composition and the compilation, in that order, with Gram's own severity.
+ * A recipe composed with its `@use` imports, or why it could not be. `diagnostics` hold every
+ * warning of the graph, the composition and the compilation, in that order, with Gram's own
+ * severity (`warningSeverityOf`).
+ *
+ * The fatality policy: `failed` when the module graph could not be loaded whole (a missing or
+ * unparsable file, a cycle: any diagnostic of the graph), or when the composition or the
+ * compilation reports a diagnostic of severity `error` (an undefined reference, an invalid
+ * quantity…), since what Gram compiled is then not what the author meant. Diagnostics of
+ * severity `warning` or `info` leave the recipe `composed`, with them.
  */
 export type ComposeResult =
   | { status: 'composed'; recipe: ComposedCompilationResult; diagnostics: Diagnostic[] }
@@ -39,11 +45,9 @@ export async function composeRecipe(entry: string, host: ModuleHost): Promise<Co
   const located = (warning: Warning): Diagnostic => diagnosticOf(warning, sources);
   if (graph.diagnostics.length > 0) return { status: 'failed', diagnostics: graph.diagnostics.map(located) };
   const { composed, compiled } = compileComposedGraph(graph);
-  return {
-    status: 'composed',
-    recipe: compiled,
-    diagnostics: dedupe([...composed.warnings, ...compiled.warnings]).map(located),
-  };
+  const diagnostics = dedupe([...composed.warnings, ...compiled.warnings]).map(located);
+  if (diagnostics.some((diagnostic) => diagnostic.severity === 'error')) return { status: 'failed', diagnostics };
+  return { status: 'composed', recipe: compiled, diagnostics };
 }
 
 /** `compileComposedGraph` copies the composition's warnings into the compiled ones. */

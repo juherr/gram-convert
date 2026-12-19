@@ -83,15 +83,21 @@ npm run gram-convert -- export schema-org <file.gram> [--json] [--locale <lang>]
                         [--computed-durations]
 ```
 
-Only what the recipe states is published, plus what the options supply; a frontmatter value it
-read but could not publish is reported as a loss on stderr. `--json` prints the whole result
-(`status`, `value`, `diagnostics`, `losses`). `@use` paths resolve under the project root (the
-nearest folder holding a `.gram` entry, else the file's folder); `paths:` aliases of
-`.gram/config.yaml` are not read. Adapters are separate packages, loaded when installed next to
+Only what the recipe states is published, plus what the options supply; anything of the recipe
+that does not reach the JSON-LD (a frontmatter value it cannot read or has no property for, a
+comment, a timer name, a preparation, section titles of a flat step list…) is reported as a loss
+on stderr. Dates need a zone (`Z` or `±hh:mm`) unless they are a bare date. `--json` prints the
+whole result (`status`, `value`, `diagnostics`, `losses`) on stdout, and on any failure (usage,
+missing or broken adapter, unexpected error) an envelope of the same shape with `status:
+"failed"` and one diagnostic. `@use` paths resolve under the project root (the nearest folder
+holding a `.gram` entry, else the file's folder), with the `paths:` aliases of its
+`.gram/config.yaml`. Adapters are separate packages, loaded when installed next to
 `gram-convert`: `@wordpress-to-gram/export-schema-org` for `schema-org`.
 
-Exit codes: `0` exported; `1` unreadable input or failed export (an unresolved `@use`); `2`
-invalid usage, an invalid option value included; `3` adapter not installed; `4` adapter broken
+Exit codes: `0` exported; `1` unreadable input or failed export (an unresolved `@use`, an
+invalid `.gram/config.yaml`, a Gram diagnostic of severity `error` such as an undefined
+reference); `2` invalid usage, an invalid option value included, checked before the adapter
+loads for the generic arguments; `3` adapter not installed; `4` adapter broken
 (fails to load or speaks another contract version).
 
 ### Config file

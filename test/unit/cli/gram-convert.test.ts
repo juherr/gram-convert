@@ -165,4 +165,124 @@ describe('gram-convert export schema-org', () => {
     expect(code).toBe(0);
     expect(asked).toEqual([PKG]);
   });
+
+  it('fails with exit code 1 and no value on a recipe Gram compiles with an error', async () => {
+    const plain = await run(['export', 'schema-org', `${dir}/undefined-reference.gram`]);
+    const json = await run(['export', 'schema-org', `${dir}/undefined-reference.gram`, '--json']);
+
+    expect(plain.code).toBe(1);
+    expect(plain.stdout).toBe('');
+    expect(plain.stderr).toMatch(/^gram-convert: error UNDEFINED_REFERENCE: /);
+    expect(json.code).toBe(1);
+    expect(JSON.parse(json.stdout)).toEqual({
+      status: 'failed',
+      diagnostics: [expect.objectContaining({ code: 'UNDEFINED_REFERENCE', severity: 'error' })],
+      losses: [],
+    });
+  });
+});
+
+describe('gram-convert usage, before the adapter is loaded', () => {
+  const missing = (asked: string[]) => (specifier: string) => {
+    asked.push(specifier);
+    return Promise.reject(notFound(PKG));
+  };
+
+  it.each([
+    ['no file', ['export', 'schema-org']],
+    ['an option where the file goes', ['export', 'schema-org', '--url', 'https://example.com/']],
+    ['a short option', ['export', 'schema-org', tarte, '-x']],
+    ['a value given to --json', ['export', 'schema-org', tarte, '--json=1']],
+  ])('refuses %s with exit code 2 even when the adapter is missing, without loading it', async (_, argv) => {
+    const asked: string[] = [];
+    const { code, stderr } = await run(argv, missing(asked));
+
+    expect(code).toBe(2);
+    expect(asked).toEqual([]);
+    expect(stderr).toMatch(/Usage: gram-convert/);
+  });
+
+  it('lets a missing adapter win over an option only the adapter knows (exit code 3)', async () => {
+    const asked: string[] = [];
+    const { code } = await run(['export', 'schema-org', tarte, '--unknown'], missing(asked));
+
+    expect(code).toBe(3);
+    expect(asked).toEqual([PKG]);
+  });
+});
+
+describe('gram-convert --json, whatever the outcome', () => {
+  const envelope = (code: string) => ({
+    status: 'failed',
+    diagnostics: [{ code, severity: 'error', message: expect.any(String) }],
+    losses: [],
+  });
+
+  it.each([
+    ['an invalid date', ['export', 'schema-org', tarte, '--json', '--date-published', 'hier']],
+    ['a missing file argument', ['export', 'schema-org', '--json']],
+    ['an option without its value', ['export', 'schema-org', tarte, '--json', '--url']],
+    ['an unknown option', ['export', 'schema-org', tarte, '--json', '--nope']],
+    ['an unknown format', ['export', 'pdf', tarte, '--json']],
+  ])('prints the usage envelope for %s, exit code 2', async (_, argv) => {
+    const { code, stdout, stderr } = await run(argv);
+
+    expect(code).toBe(2);
+    expect(JSON.parse(stdout)).toEqual(envelope('usage'));
+    expect(stderr).toMatch(/Usage: gram-convert/);
+  });
+
+  it('prints the internal-error envelope when the adapter throws unexpectedly, exit code 1', async () => {
+    const throwing = { ...gramConvertAdapter, export: () => { throw new TypeError('boom'); } };
+    const { code, stdout } = await run(['export', 'schema-org', tarte, '--json'], () => Promise.resolve({ gramConvertAdapter: throwing }));
+
+    expect(code).toBe(1);
+    expect(JSON.parse(stdout)).toEqual({ ...envelope('internal-error'), diagnostics: [{ code: 'internal-error', severity: 'error', message: 'boom' }] });
+  });
+
+  it('reads --json as a flag only: an option value or an argument after -- is not one', async () => {
+    const value = await run(['export', 'schema-org', tarte, '--description=--json']);
+    const after = await run(['export', 'schema-org', tarte, '--', '--json']);
+
+    expect(value.code).toBe(0);
+    expect(JSON.parse(value.stdout)).toMatchObject({ '@type': 'Recipe', description: '--json' });
+    expect(after.code).toBe(2);
+    expect(after.stdout).toBe('');
+  });
+});
+
+
+describe('gram-convert project configuration', () => {
+  const projects = 'test/fixtures/gram-convert-projects';
+
+  it('resolves @use aliases from the paths: of .gram/config.yaml, from a subfolder too', async () => {
+    const tarte = await run(['export', 'schema-org', `${projects}/aliases/tarte.gram`]);
+    const tartelette = await run(['export', 'schema-org', `${projects}/aliases/sub/tartelette.gram`]);
+
+    expect(tarte.code, tarte.stderr).toBe(0);
+    expect(JSON.parse(tarte.stdout).recipeIngredient).toEqual(['250 g farine', '125 g beurre', '4 pommes']);
+    expect(tartelette.code, tartelette.stderr).toBe(0);
+    expect(JSON.parse(tartelette.stdout).recipeIngredient).toEqual(['250 g farine', '125 g beurre']);
+  });
+
+  it('refuses an alias that is not declared, Object.prototype names included (exit code 1)', async () => {
+    const { code, stderr } = await run(['export', 'schema-org', `${projects}/aliases/prototype.gram`]);
+
+    expect(code).toBe(1);
+    expect(stderr).toMatch(/MODULE_SPECIFIER_INVALID: .*"@toString\/" is not declared/);
+  });
+
+  it.each([
+    ['not valid YAML', 'bad-yaml', { kind: 'gram', uri: '.gram/config.yaml', line: 3, column: 1 }],
+    ['a paths: entry that is not a path', 'bad-paths', { kind: 'gram', uri: '.gram/config.yaml' }],
+  ])('fails with exit code 1 on a configuration %s, located in it', async (_, project, location) => {
+    const { code, stdout } = await run(['export', 'schema-org', `${projects}/${project}/pain.gram`, '--json']);
+
+    expect(code).toBe(1);
+    expect(JSON.parse(stdout)).toEqual({
+      status: 'failed',
+      diagnostics: [{ code: 'config-invalid', severity: 'error', message: expect.stringMatching(/^\.gram\/config\.yaml: /), location }],
+      losses: [],
+    });
+  });
 });

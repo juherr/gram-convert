@@ -14,7 +14,7 @@ import type { ComposedCompilationResult } from '@gram-lang/modules';
 import { formatUsageQuantity, joinStepTokens } from '@gram-lang/renderer';
 import type { ExportResult, Loss } from '@wordpress-to-gram/core';
 import { isIsoDate } from './date.js';
-import { DURATION_KEYS, recipeMetadata, type MetadataIssue } from './meta.js';
+import { READ_KEYS, recipeMetadata, type RecipeMetadata } from './meta.js';
 
 /**
  * Publication data that Gram does not hold, supplied by the caller. Nothing here is inferred: an
@@ -31,7 +31,7 @@ export interface SchemaOrgOptions {
   /** The author name(s), published as `Person`s. Default to the frontmatter `author` key; `''` or `[]` leaves them out. */
   author?: string | readonly string[];
   /**
-   * ISO 8601 date (`2026-12-06`) or date-time (`2026-12-06T08:30:00+01:00`), or a `Date`,
+   * ISO 8601 date (`2026-12-06`) or date-time with its zone (`2026-12-06T08:30:00+01:00`), or a `Date`,
    * published as `toISOString()`; anything else throws a `SchemaOrgOptionError`. Left
    * undefined, the frontmatter `published` key is used when it is ISO 8601 (a loss otherwise);
    * `''` leaves the property out, frontmatter included.
@@ -120,17 +120,26 @@ export type SchemaOrgInput = ComposedCompilationResult | CompilationResult;
  * (`(optional)`); quantities and markers are formatted in the recipe's `language`, else
  * `locale`, else English, while `inLanguage` stays the recipe's own `language`. Durations come
  * from `prep_time`, `cook_time` and `total_time`; Gram's computed total only with
- * `computedDurations`. Frontmatter values read but not published are losses. A Gram helper that
- * throws on the model gives `failed`; an invalid option throws a `SchemaOrgOptionError`.
+ * `computedDurations`. A Gram helper that throws on the model gives `failed`; an invalid option
+ * throws a `SchemaOrgOptionError`.
+ *
+ * Losses: what the author wrote that the structured data does not carry, and only that. A value
+ * an option replaces is the caller's choice, not a loss; a value published as written (a
+ * `portions` range is still the first `recipeYield`) is not one either. Reported: frontmatter
+ * values left out (an unreadable or unpaired duration, a date that is not ISO 8601, the items
+ * after the first of a text key holding a list, a key with no Schema.org property here), and the
+ * step content Schema.org text has no place for (comments, mention preparations, timer names,
+ * temperature and checkpoint notes, cookware counts, the section titles of a flat step list,
+ * section retro planning).
  */
 export function exportSchemaOrgRecipe(recipe: SchemaOrgInput, options: SchemaOrgOptions = {}): ExportResult<SchemaOrgRecipe> {
   const meta = recipeMetadata(recipe);
   const datePublished = isoDate('datePublished', options.datePublished ?? meta.published);
   const dateModified = isoDate('dateModified', options.dateModified ?? meta.updated);
-  const losses = metadataLosses(meta.issues, options);
+  const losses = frontmatterLosses(recipe.meta, meta, options);
   let value: SchemaOrgRecipe;
   try {
-    value = mapRecipe(recipe, options, { datePublished, dateModified });
+    value = mapRecipe(recipe, options, { datePublished, dateModified }, losses);
   } catch (error) {
     if (error instanceof SchemaOrgOptionError) throw error;
     const message = error instanceof Error ? error.message : String(error);
@@ -147,6 +156,7 @@ function mapRecipe(
   recipe: SchemaOrgInput,
   options: SchemaOrgOptions,
   dates: { datePublished: string | undefined; dateModified: string | undefined },
+  losses: Loss[],
 ): SchemaOrgRecipe {
   const meta = recipeMetadata(recipe);
   const lang = meta.language ?? (options.locale || undefined) ?? 'en';
@@ -182,21 +192,38 @@ function mapRecipe(
   if (total !== undefined) value.totalTime = total;
   const ingredients = recipeIngredients(recipe, lang);
   if (ingredients) value.recipeIngredient = ingredients;
-  const instructions = recipeInstructions(recipe, lang, options.stepUrl);
+  const instructions = recipeInstructions(recipe, lang, options.stepUrl, losses);
   if (instructions) value.recipeInstructions = instructions;
   return value;
 }
 
-/** The frontmatter values the structured data would have carried and does not. */
-function metadataLosses(issues: readonly MetadataIssue[], options: SchemaOrgOptions): Loss[] {
-  const durationKeys: readonly string[] = Object.values(DURATION_KEYS);
-  const read = (key: string): boolean =>
-    durationKeys.includes(key) ||
-    (key === 'published' && options.datePublished === undefined) ||
-    (key === 'updated' && options.dateModified === undefined);
-  return issues
-    .filter((issue) => read(issue.key))
-    .map((issue) => ({ what: `frontmatter ${issue.key}: ${JSON.stringify(issue.value)}`, reason: issue.reason }));
+/** The keys an option replaces when it is given: their frontmatter value is then not a loss. */
+function replaced(key: string, options: SchemaOrgOptions): boolean {
+  if (key === 'description') return options.description !== undefined;
+  if (key === 'author') return options.author !== undefined;
+  if (key === 'published') return options.datePublished !== undefined;
+  if (key === 'updated') return options.dateModified !== undefined;
+  if (key === 'image') return options.image !== undefined;
+  return false;
+}
+
+/**
+ * The frontmatter values the structured data does not carry: issues of `recipeMetadata` (but a
+ * `portions` that is not a number, which `recipeYield` publishes as written), then every
+ * non-blank key it does not read, in the frontmatter's order.
+ */
+function frontmatterLosses(frontmatter: Readonly<Record<string, string | string[]>>, meta: RecipeMetadata, options: SchemaOrgOptions): Loss[] {
+  const what = (key: string, value: string | readonly string[]) => `frontmatter ${key}: ${JSON.stringify(value)}`;
+  const losses: Loss[] = meta.issues
+    .filter((issue) => issue.reason !== 'notANumber' && !replaced(issue.key, options))
+    .map((issue) => ({ what: what(issue.key, issue.value), reason: issue.reason }));
+  for (const [key, value] of Object.entries(frontmatter)) {
+    const blank = (typeof value === 'string' ? [value] : value).every((item) => item.trim() === '');
+    if (blank || READ_KEYS.includes(key) || replaced(key, options)) continue;
+    // `image` is published through the `image` option only: the caller resolves its path.
+    losses.push({ what: what(key, value), reason: key === 'image' ? 'needsOption' : 'unmapped' });
+  }
+  return losses;
 }
 
 /** A publication date as ISO 8601: a `Date` as `toISOString()`, a string as written once checked by `isIsoDate`. */
@@ -209,7 +236,7 @@ function isoDate(option: string, value: string | Date | undefined): string | und
   if (!isIsoDate(value)) {
     throw new SchemaOrgOptionError(
       'invalid-date',
-      `${option} "${value}" is not an ISO 8601 date (2026-12-06) or date-time (2026-12-06T08:30:00+01:00).`,
+      `${option} "${value}" is not an ISO 8601 date (2026-12-06) or date-time with its zone (2026-12-06T08:30:00+01:00, 2026-12-06T07:30:00Z).`,
     );
   }
   return value;
@@ -264,30 +291,50 @@ function recipeInstructions(
   recipe: SchemaOrgInput,
   lang: string,
   stepUrl: ((ordinal: number) => string) | undefined,
+  losses: Loss[],
 ): SchemaOrgHowToStep[] | SchemaOrgHowToSection[] | undefined {
   // An alternative reads as the steps show it: its options joined with the UI language's `or`.
   const or = getDictionary(lang).renderer.or;
   let ordinal = 0;
-  const sections = recipe.sections.map((section) => ({
-    name: section.title ?? undefined,
-    steps: section.steps
-      .filter((step): step is ProcessedStep => step.type === 'step')
-      .map((step) => {
-        // Every step counts, empty ones included, so the numbering is the page's.
-        ordinal += 1;
-        const howTo: SchemaOrgHowToStep = { '@type': 'HowToStep', text: stepText(recipe, section, step, or) };
-        if (stepUrl) howTo.url = checkedStepUrl(stepUrl, ordinal);
-        return howTo;
-      })
-      .filter((step) => step.text !== ''),
-  }));
+  const sections = recipe.sections.map((section) => {
+    const where = section.title ? `section ${JSON.stringify(section.title)}` : 'recipe';
+    if (section.retro_planning?.raw) losses.push({ what: `${where}: retro planning ${JSON.stringify(section.retro_planning.raw)}`, reason: 'noProperty' });
+    const steps: SchemaOrgHowToStep[] = [];
+    for (const item of section.steps) {
+      if (item.type === 'comment') {
+        losses.push({ what: `${where}: comment ${JSON.stringify(item.value.trim())}`, reason: 'comment' });
+        continue;
+      }
+      // Every step counts, empty ones included, so the numbering is the page's.
+      ordinal += 1;
+      const context: StepContext = { recipe, section, or, lang, losses, where: `step ${ordinal}` };
+      const howTo: SchemaOrgHowToStep = { '@type': 'HowToStep', text: stepText(item, context) };
+      if (stepUrl) howTo.url = checkedStepUrl(stepUrl, ordinal);
+      if (howTo.text !== '') steps.push(howTo);
+    }
+    return { name: section.title ?? undefined, steps };
+  });
   const named = sections.filter((section) => section.steps.length > 0);
   const titled = named.flatMap((section) =>
     section.name ? [{ '@type': 'HowToSection' as const, name: section.name, itemListElement: section.steps }] : [],
   );
   if (named.length > 1 && titled.length === named.length) return titled;
+  for (const section of named) {
+    if (section.name) losses.push({ what: `section ${JSON.stringify(section.name)}: title`, reason: 'flatSteps' });
+  }
   const steps = named.flatMap((section) => section.steps);
   return steps.length > 0 ? steps : undefined;
+}
+
+/** What reading the tokens of one step needs, and where its losses go. */
+interface StepContext {
+  recipe: SchemaOrgInput;
+  section: ProcessedSection;
+  or: string;
+  lang: string;
+  losses: Loss[];
+  /** `step <ordinal>`, for the losses. */
+  where: string;
 }
 
 function checkedStepUrl(stepUrl: (ordinal: number) => string, ordinal: number): string {
@@ -299,31 +346,37 @@ function checkedStepUrl(stepUrl: (ordinal: number) => string, ordinal: number): 
   return url;
 }
 
-function stepText(recipe: SchemaOrgInput, section: ProcessedSection, step: ProcessedStep, or: string): string {
+function stepText(step: ProcessedStep, context: StepContext): string {
   // An intermediate preparation declared on the step (`->&fond{}`) names its result, not an instruction.
   const content = step.content.filter((token) => typeof token === 'string' || token.type !== 'declaration');
   const body = joinStepTokens(
     content,
-    (token) => tokenText(recipe, section, token, or),
+    (token) => tokenText(token, context),
     (token) => typeof token !== 'string' && token.type !== 'comment',
   );
   return [step.action, body].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
 }
 
-function tokenText(recipe: SchemaOrgInput, section: ProcessedSection, token: StepToken, or: string): string {
+function tokenText(token: StepToken, context: StepContext): string {
+  const { recipe, section, or, losses, where } = context;
   if (typeof token === 'string') return token;
+  const lose = (what: string, reason: string) => losses.push({ what: `${where}: ${what}`, reason });
   switch (token.type) {
     case 'comment':
+      lose(`comment ${JSON.stringify(token.value.trim())}`, 'comment');
       return '';
     // `@butter|@margarine`, and cookware (`#pan|#pot`), which Gram compiles the same way.
     case 'alternative':
-      return token.options.map((option) => tokenText(recipe, section, option, or)).join(` ${or} `);
+      return token.options.map((option) => tokenText(option, context)).join(` ${or} `);
     case 'timer':
     case 'temperature': {
+      if (token.type === 'timer' && token.name) lose(`timer name ${JSON.stringify(token.name)}`, 'noProperty');
+      if (token.type === 'temperature' && token.note) lose(`temperature note ${JSON.stringify(token.note)}`, 'noProperty');
       const quantity = typeof token.quantity === 'object' ? token.quantity.text : undefined;
       return quantity ? `${quantity} ${token.unit ?? ''}`.trim() : 'raw' in token ? (token.raw ?? '') : '';
     }
     case 'checkpoint':
+      if (token.note) lose(`checkpoint note ${JSON.stringify(token.note)}`, 'noProperty');
       return token.state;
     case 'reference':
       return token.name;
@@ -333,6 +386,12 @@ function tokenText(recipe: SchemaOrgInput, section: ProcessedSection, token: Ste
       // A mention shows its alias first (astro-gram #114), then its registry name: an id says
       // nothing of the registry (`@pan{1}` beside `#pan`), so `tokenKind` picks it.
       const cookware = tokenKind(token, section) === 'cookware';
+      const label = token.alias || token.name || token.id;
+      if (!cookware && token.preparation) lose(`preparation ${JSON.stringify(token.preparation)} of ${label}`, 'noProperty');
+      if (cookware) {
+        const count = formatUsageQuantity(token, { lang: context.lang });
+        if (count !== '' && count !== '1') lose(`count ${JSON.stringify(count)} of ${label}`, 'noProperty');
+      }
       const first = cookware ? recipe.registry.cookware : recipe.registry.ingredients;
       const second = cookware ? recipe.registry.ingredients : recipe.registry.cookware;
       return token.alias || (ownEntry(first, token.id)?.name ?? ownEntry(second, token.id)?.name ?? token.name ?? token.id);

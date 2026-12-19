@@ -478,17 +478,27 @@ at astro-gram 567f1d7 and read through Gram 1.7's types; it stays until Gram shi
 (gram#7, ADR-0001 *Upstream retirement criteria*). It reads a `ComposedCompilationResult` (or a
 plain compiled recipe) and never a file: composition is the caller's, through `core`'s
 `composeRecipe(entry, host)` with the caller's `ModuleHost`. Only what the author wrote is
-published; frontmatter values read but not published (an unreadable duration, a `prep_time`
-without `cook_time`, a date that is not ISO 8601) are losses, an invalid option throws a
+published, and every part of the recipe that does not reach the JSON-LD is a loss: frontmatter
+issues (an unreadable duration, a `prep_time` without `cook_time`, a date without a zone, a list
+where one value is expected), unread frontmatter keys (`unmapped`, or `needsOption` for `image`),
+comments, retro planning, timer names, temperature and checkpoint notes, ingredient
+preparations, cookware counts and the section titles of a flat step list; a value an option
+replaces is not a loss. Dates are ISO 8601 dates or date-times with `Z` or an offset between
+-12:00 and +14:00 (stricter than astro-gram, which accepts a local date-time). An invalid option throws a
 `SchemaOrgOptionError`, and `failed` is kept for a model a Gram helper cannot read. Image
 resolution, page and step URLs, `<script>` serialization and rich-result checks are the caller's.
 `test/unit/export/parity.test.ts` compares it with astro-gram's own output for every fixture under
 `test/fixtures/schema-org/` and four option sets; each difference is listed there with its reason.
 
 `gram-convert export <format> <file.gram>` composes the recipe under its project root (the
-nearest folder with a `.gram` entry, else the file's folder; no `paths:` aliases), then loads the
-adapter of `<format>` from a static table with `import()`. An adapter exports
+nearest folder with a `.gram` entry, else the file's folder, with the `paths:` aliases of its
+`.gram/config.yaml`). `composeRecipe` fails on any graph diagnostic and on any composition or
+compilation diagnostic of severity `error`. The generic arguments (command, format, file, `--json`)
+are checked before the adapter of `<format>` is loaded from a static table with `import()`, so a
+usage error is exit 2 even without the adapter; its own options are then parsed strictly. An adapter exports
 `gramConvertAdapter`, at `core`'s `CONVERT_CONTRACT`, with its own command-line options. Exit
 codes: 0 exported, 1 unreadable input or `failed`, 2 invalid usage (an invalid option value
 included), 3 adapter not installed, 4 adapter broken (it fails to load, misses a dependency, or
-speaks another contract). `--json` prints the `ExportResult`.
+speaks another contract). `--json` prints the `ExportResult`, and on any other failure an envelope of the same shape
+(`status: "failed"`, one diagnostic coded `usage`, `adapter-missing`, `adapter-broken` or
+`internal-error`, no loss).

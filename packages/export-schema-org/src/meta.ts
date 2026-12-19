@@ -53,9 +53,10 @@ export const PUBLISHED_KEY = 'published';
 export const UPDATED_KEY = 'updated';
 
 /**
- * `notANumber`: a `portions` value that is not a positive number. `notIsoDate`: a `published`
- * or `updated` value that is not an ISO 8601 date or date-time. `list`: several values where
- * one is expected (a date, a duration). For a duration, a `parseDuration` failure of
+ * `notANumber`: a `portions` value that is not a positive number (it is still the first
+ * `yield`, as written). `notIsoDate`: a `published` or `updated` value that is not an ISO 8601
+ * date or a date-time with its zone (`isIsoDate`). `list`: several values where one is expected (a text key, which keeps its
+ * first, a date, a duration). For a duration, a `parseDuration` failure of
  * `@gram-lang/i18n`, or `range` (a range has no single value), `zero`, `unpaired` (`prep_time`
  * or `cook_time` without the other: Google requires both together, so neither is published).
  */
@@ -69,12 +70,31 @@ export interface MetadataIssue {
 
 const DURATIONS: readonly DurationName[] = ['prepTime', 'cookTime', 'totalTime'];
 
+/** The keys read as one text value (Gram `text` keys): a list keeps its first item. */
+const TEXT_KEYS = ['title', 'description', 'language', 'category', 'cuisine', 'portions', 'makes'] as const;
+
+/** Every frontmatter key `recipeMetadata` reads. */
+export const READ_KEYS: readonly string[] = [
+  ...TEXT_KEYS,
+  'author',
+  'tags',
+  'source',
+  PUBLISHED_KEY,
+  UPDATED_KEY,
+  ...Object.values(DURATION_KEYS),
+];
+
 /** Reads the frontmatter of a compiled recipe with the types Gram gives its keys. */
 export function recipeMetadata(recipe: Pick<CompilationResult, 'meta'>): RecipeMetadata {
   const meta: Readonly<Record<string, string | string[] | undefined>> = recipe.meta;
   const issues: MetadataIssue[] = [];
   const metadata: RecipeMetadata = { durations: {}, issues };
 
+  // A text key holding a list keeps its first value; the others are reported.
+  for (const key of TEXT_KEYS) {
+    const value = meta[key];
+    if (Array.isArray(value) && list(value.slice(1)) !== undefined) issues.push({ key, value, reason: 'list' });
+  }
   set(metadata, 'title', text(meta['title']));
   set(metadata, 'description', text(meta['description']));
   set(metadata, 'language', text(meta['language']));

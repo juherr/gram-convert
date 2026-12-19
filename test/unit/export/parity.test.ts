@@ -19,16 +19,16 @@ const modes: Record<string, SchemaOrgOptions> = {
 };
 
 /**
- * The differences from astro-gram, each reviewed: the entry, then what astro-gram gives and what
- * the exporter gives instead, in the default mode.
+ * The differences from astro-gram, each reviewed: `normalize` turns astro-gram's value into the
+ * exporter's for exactly that difference, and must change it in every mode, so the entry is still
+ * compared whole and the difference cannot vanish unnoticed.
  */
-const REVIEWED_DIFFERENCES: Record<string, { why: string; astroGram: unknown; exporter: unknown }> = {
+const REVIEWED_DIFFERENCES: Record<string, { why: string; normalize: (astroGram: string) => string }> = {
   // astro-gram reads a mention's name in the ingredient registry first, so `#Pan` beside
   // `@pan{1}` (same id) reads `pan`, while its own GramSteps, by `tokenKind`, shows `Pan`.
   'differences/cookware-id.gram': {
     why: 'a piece of cookware sharing an id with an ingredient is named from the cookware registry',
-    astroGram: [{ '@type': 'HowToStep', text: 'Bake pan slices in the pan.' }],
-    exporter: [{ '@type': 'HowToStep', text: 'Bake pan slices in the Pan.' }],
+    normalize: (json) => json.replace('"Bake pan slices in the pan."', '"Bake pan slices in the Pan."'),
   },
 };
 
@@ -37,22 +37,21 @@ describe('parity with astro-gram 567f1d7', () => {
     expect(Object.keys(reference).length).toBeGreaterThanOrEqual(30);
   });
 
-  it.each(Object.keys(reference).filter((entry) => !(entry in REVIEWED_DIFFERENCES)))('%s', async (entry) => {
+  it.each(Object.keys(reference))('%s', async (entry) => {
     const [project = '', ...rest] = entry.split('/');
     const recipe = await loadRecipe(join(fixtures, project), rest.join('/'));
+    const difference = REVIEWED_DIFFERENCES[entry];
     for (const [mode, options] of Object.entries(modes)) {
       const result = exportSchemaOrgRecipe(recipe, options);
+      const astroGram = JSON.stringify(reference[entry]?.[mode]);
+      const expected = difference ? difference.normalize(astroGram) : astroGram;
+      if (difference) expect(expected, `${entry} (${mode}): ${difference.why}`).not.toBe(astroGram);
       expect(result.status, mode).toBe('exported');
-      expect(result.status === 'exported' ? result.value : undefined, `${entry} (${mode})`).toEqual(reference[entry]?.[mode]);
+      expect(result.status === 'exported' ? result.value : undefined, `${entry} (${mode})`).toEqual(JSON.parse(expected));
     }
   });
 
-  it.each(Object.entries(REVIEWED_DIFFERENCES))('differs as reviewed on %s', async (entry, { astroGram, exporter }) => {
-    const [project = '', ...rest] = entry.split('/');
-    const result = exportSchemaOrgRecipe(await loadRecipe(join(fixtures, project), rest.join('/')));
-    const astroGramDefault = reference[entry]?.['default'];
-
-    expect(typeof astroGramDefault === 'object' && astroGramDefault !== null && 'recipeInstructions' in astroGramDefault ? astroGramDefault.recipeInstructions : undefined).toEqual(astroGram);
-    expect(result.status === 'exported' ? result.value.recipeInstructions : undefined).toEqual(exporter);
+  it('lists only differences of entries the reference holds', () => {
+    expect(Object.keys(REVIEWED_DIFFERENCES).filter((entry) => !(entry in reference))).toEqual([]);
   });
 });

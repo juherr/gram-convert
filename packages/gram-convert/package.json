@@ -22,6 +22,7 @@
   },
   "dependencies": {
     "@gram-lang/modules": "1.7.0",
-    "@wordpress-to-gram/core": "0.0.0"
+    "@wordpress-to-gram/core": "0.0.0",
+    "yaml": "2.9.1"
   }
 }

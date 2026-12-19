@@ -593,8 +593,8 @@ describe('exportSchemaOrgRecipe dates', () => {
 
   it.each([
     ['a calendar date', '2026-12-06'],
-    ['a date-time', '2026-12-06T08:30'],
-    ['a date-time with seconds and a fraction', '2026-12-06T08:30:15.250'],
+    ['a UTC date-time without seconds', '2026-12-06T08:30Z'],
+    ['a date-time with seconds and a fraction', '2026-12-06T08:30:15.250Z'],
     ['a UTC date-time', '2026-12-06T08:30:00Z'],
     ['a date-time with an offset', '2026-12-06T08:30:00+01:00'],
     ['a leap day', '2024-02-29'],
@@ -672,6 +672,9 @@ describe('exportSchemaOrgRecipe dates', () => {
     ['minute 60', '2026-12-06T08:60'],
     ['an offset without a colon', '2026-12-06T08:30+0100'],
     ['an offset beyond 23 hours', '2026-12-06T08:30+24:00'],
+    ['a date-time without a zone', '2026-12-06T08:30'],
+    ['an offset beyond +14:00', '2026-12-06T08:30+14:30'],
+    ['offset minutes of 60', '2026-12-06T08:30+01:60'],
     ['a time without a date', 'T08:30'],
     ['surrounding spaces', ' 2026-12-06'],
   ])('refuses %s', async (_, date) => {
@@ -702,24 +705,83 @@ describe('exportSchemaOrgRecipe dates', () => {
 });
 
 describe('exportSchemaOrgRecipe losses', () => {
-  it('reports the authored durations and dates left out of the structured data', async () => {
-    const recipe = await load(recipesDir, 'salade-minute.gram');
-    const losses = (meta: Record<string, string>, options: SchemaOrgOptions = {}) =>
-      exportSchemaOrgRecipe({ ...recipe, meta }, options).losses;
+  const salade = () => load(recipesDir, 'salade-minute.gram');
+  const losses = async (meta: Record<string, string | string[]>, options: SchemaOrgOptions = {}) =>
+    exportSchemaOrgRecipe({ ...(await salade()), meta }, options).losses;
 
-    expect(exportSchemaOrgRecipe(recipe).losses).toEqual([]);
-    expect(losses({ prep_time: '20 min', total_time: '1h75', portions: 'x', published: 'hier' })).toEqual([
+  it('reports nothing for a recipe whose frontmatter and steps are all published', async () => {
+    const recipe = await salade();
+    const { image: _, ...meta } = recipe.meta;
+
+    expect(exportSchemaOrgRecipe({ ...recipe, meta }).losses).toEqual([]);
+  });
+
+  it('reports the authored durations and dates left out, in the order they are read', async () => {
+    expect(await losses({ prep_time: '20 min', total_time: '1h75', published: 'hier' })).toEqual([
       { what: 'frontmatter published: "hier"', reason: 'notIsoDate' },
       { what: 'frontmatter total_time: "1h75"', reason: 'overflow60' },
       { what: 'frontmatter prep_time: "20 min"', reason: 'unpaired' },
     ]);
+    expect(await losses({ cook_time: '20 min' })).toEqual([{ what: 'frontmatter cook_time: "20 min"', reason: 'unpaired' }]);
+    expect(await losses({ updated: ['2026-12-06', '2026-12-07'] })).toEqual([
+      { what: 'frontmatter updated: ["2026-12-06","2026-12-07"]', reason: 'list' },
+    ]);
   });
 
-  it('does not report a frontmatter date the options replace', async () => {
-    const recipe = await load(recipesDir, 'salade-minute.gram');
-    const meta = { published: 'hier', updated: 'demain' };
+  it('reports no loss for a portions value published as written', async () => {
+    const recipe = { ...(await salade()), meta: { portions: '2-3' } };
+    const result = exportSchemaOrgRecipe(recipe);
 
-    expect(exportSchemaOrgRecipe({ ...recipe, meta }, { datePublished: '', dateModified: '2026-12-07' }).losses).toEqual([]);
+    expect(result.losses).toEqual([]);
+    expect(result.status === 'exported' ? result.value.recipeYield : undefined).toEqual(['2-3']);
+    expect(await losses({ portions: 'beaucoup' })).toEqual([]);
+  });
+
+  it('reports no loss for a frontmatter value an option replaces', async () => {
+    const meta = { published: 'hier', updated: 'demain', description: 'Résumé', author: ['Ana', 'Ben'], image: './s.jpg' };
+    const options = { datePublished: '', dateModified: '2026-12-07', description: 'Autre', author: 'Cy', image: 'https://example.com/s.jpg' };
+
+    expect(await losses(meta, options)).toEqual([]);
+    expect(await losses(meta)).toEqual([
+      { what: 'frontmatter published: "hier"', reason: 'notIsoDate' },
+      { what: 'frontmatter updated: "demain"', reason: 'notIsoDate' },
+      { what: 'frontmatter image: "./s.jpg"', reason: 'needsOption' },
+    ]);
+  });
+
+  it('reports the items after the first of a text key holding a list, and keys it does not map', async () => {
+    expect(await losses({ cuisine: ['française', 'bretonne'], title: ['Salade'], difficulty: 'easy', blank: ' ', image_alt: 'Un bol' })).toEqual([
+      { what: 'frontmatter cuisine: ["française","bretonne"]', reason: 'list' },
+      { what: 'frontmatter difficulty: "easy"', reason: 'unmapped' },
+      { what: 'frontmatter image_alt: "Un bol"', reason: 'unmapped' },
+    ]);
+  });
+
+  it('reports the step content Schema.org text has no place for', async () => {
+    const annotated = exportSchemaOrgRecipe(await load(join(fixturesDir, 'components'), 'annotated.gram')).losses;
+    const details = exportSchemaOrgRecipe(await load(join(fixturesDir, 'components'), 'details.gram')).losses;
+    const sink = exportSchemaOrgRecipe(await load(join(fixturesDir, 'components'), 'kitchen-sink.gram')).losses;
+
+    expect(annotated).toEqual([
+      { what: 'step 1: count "2" of tins', reason: 'noProperty' },
+      { what: 'step 1: temperature note "fan"', reason: 'noProperty' },
+      { what: 'step 1: checkpoint note "a skewer comes out clean"', reason: 'noProperty' },
+      { what: 'step 2: comment "on a rack"', reason: 'comment' },
+    ]);
+    expect(details).toEqual([{ what: 'step 2: timer name "eggs"', reason: 'noProperty' }]);
+    expect(sink).toEqual([
+      { what: 'section "Dough": comment "A standalone comment before the first step."', reason: 'comment' },
+      { what: 'step 1: preparation "sifted" of flour', reason: 'noProperty' },
+      { what: 'step 1: preparation "lukewarm" of water', reason: 'noProperty' },
+      { what: 'step 1: comment "an inline note"', reason: 'comment' },
+      { what: 'step 3: preparation "sifted" of flour', reason: 'noProperty' },
+    ]);
+  });
+
+  it('reports the title of a section whose steps are published as a flat list', async () => {
+    const result = exportSchemaOrgRecipe(await load(join(fixturesDir, 'declarations'), 'declarations.gram'));
+
+    expect(result.losses).toEqual([{ what: 'section "Fond": title', reason: 'flatSteps' }]);
   });
 });
 
