@@ -177,6 +177,25 @@ describe('readJsonLd: what instruction nodes hold besides their text', () => {
     ]);
   });
 
+  it('reports the properties of an author or an image node beyond the one it reads', () => {
+    const r = read(
+      recipe({
+        author: { '@type': 'Person', '@id': '#ana', name: 'Ana', url: 'https://example.com/ana', sameAs: ['https://social.example/ana'] },
+        image: { '@type': 'ImageObject', url: 'https://example.com/a.jpg', caption: 'La tarte', width: 800 },
+        recipeInstructions: ['Cuire.'],
+      }),
+    );
+
+    expect(r.authors).toEqual([{ text: 'Ana', pointer: '/author/name' }]);
+    expect(r.images).toEqual([{ text: 'https://example.com/a.jpg', pointer: '/image/url' }]);
+    expect(r.losses).toEqual([
+      { what: 'author url', reason: 'unmapped', location: { kind: 'pointer', pointer: '/author/url' } },
+      { what: 'author sameAs', reason: 'unmapped', location: { kind: 'pointer', pointer: '/author/sameAs' } },
+      { what: 'image caption', reason: 'unmapped', location: { kind: 'pointer', pointer: '/image/caption' } },
+      { what: 'image width', reason: 'unmapped', location: { kind: 'pointer', pointer: '/image/width' } },
+    ]);
+  });
+
   it('reports the properties of a section and of a tip it does not read', () => {
     const r = read(
       recipe({
