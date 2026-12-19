@@ -485,8 +485,8 @@ every intended behaviour difference for review.
 3. **Workspaces and build.** `packages/*` with their own dependencies, `tsc -b` emit in dependency order before pack,
    the `source` condition for `tsx`, one Dependabot entry per package. `wp2gram` runs as before.
 4. **External install test**, as specified above, on `wordpress` first.
-5. **First exporter (#83).** After the license decision below, port the mapper and its parity
-   tests; compare semantic JSON with astro-gram at c107e38 and review every difference; add
+5. **First exporter (#83).** Port the mapper and its parity tests (license decision of
+   2026-12-19 below); compare semantic JSON with astro-gram at c107e38 and review every difference; add
    `gram-convert export schema-org` and its install scenario. astro-gram keeps its own path
    until parity and its integration tests pass (#178).
 6. **Structured import (#15).** `import-jsonld` with its structured fidelity check, used
@@ -526,6 +526,13 @@ every intended behaviour difference for review.
   output exception, and `git log` lists one author (Julien Herr) for them and for
   `test/unit/json-ld.test.ts`; `test/fixtures/**` is CC0-1.0 (`REUSE.toml`). This repository's
   license is undecided, so the terms of the ported code are the maintainer's choice.
+
+## Decision Recorded During Implementation (2026-12-19)
+
+- **License of the ported exporter**: the maintainer chose to port the astro-gram mapper now
+  and to decide its license at publication, with the rest of the repository. Until then the
+  ported code stays in this private repository with no license file, like every package; the
+  redistribution check above is the input of that decision.
 - **Order**: boundaries in place, #20, workspace isolation, #83, #15, #18.
 
 ## More Information

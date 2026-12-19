@@ -111,6 +111,11 @@ test, then the Schema.org exporter (#83), structured JSON-LD import (#15) and a 
 pack (#18) for the bilingual proof. WordPress commands, configuration, reports and resume stay
 compatible.
 
+Done: stages 1 to 4 (boundaries, typed compiled model, workspaces and build, install test).
+Stage 5 (#83): `export-schema-org`, ported from astro-gram 567f1d7 (license decided at
+publication, maintainer's choice of 2026-12-19), with `gram-convert export schema-org`. Next:
+#15, then #18 and the proof.
+
 ### Later
 
 - Recipe-plugin structured data and Schema.org JSON-LD as extraction sources (#15).

@@ -28,6 +28,7 @@ WP2GRAM_WXR=/path/to/export.xml npx vitest run --project acceptance  # opt-in, r
 WP2GRAM_WXR=… WP2GRAM_PILOTS=slug-a,slug-b npx vitest run --project acceptance  # + pilot recipes
 npm run wp2gram -- inventory <export.xml> [--config <file>]
 npm run wp2gram -- migrate <export.xml> --out <dir> [--config <file>] [--media <dir>] [--download] [--dry-run] [--regenerate <id|slug>]...
+npm run gram-convert -- export schema-org <file.gram> [--json] [--url <url>] [--step-url <template with {n}>] ...
 ```
 
 There is no linter or formatter configured. The CLI runs from source through `tsx` (no build
@@ -41,9 +42,12 @@ priority, Gram generation, official validation, a faithfulness check, then the c
 reports. The code is one npm workspace per package of ADR-0001 (`docs/adr/`), under `packages/`
 (private, `@wordpress-to-gram/<name>`, exact version `0.0.0` between them), whose dependency
 direction `npm run verify` enforces (`.dependency-cruiser.cjs`, `test/unit/boundaries.test.ts`):
-`core` ← `import-core` ← `import-text` ← `import-html` ← `wordpress`; a package reaches another
+`core` ← `import-core` ← `import-text` ← `import-html` ← `wordpress`, and `core` ←
+`export-schema-org`, `core` ← `gram-convert` (which loads its adapters by name at run time and
+imports none; no import package or `wordpress` reaches an exporter); a package reaches another
 only through its name (its `src/index.ts`) and declares in its own `package.json` every package
-it imports; nothing outside `wordpress` imports WXR, the site conventions or `node:fs`, and
+it imports; nothing outside `wordpress` imports WXR or the site conventions, nothing outside the two
+CLIs (`packages/wordpress/src/cli/`, `packages/gram-convert/src/`) imports `node:fs`, and
 nothing in `import-*` parses HTML except `import-html`. `exports` point to `dist/` (built by
 `npm run build`, `tsc -b` in dependency order, never committed) and, under the `source`
 condition, to `src/`: `tsx --conditions=source`, Vitest and `npm run typecheck` read the
@@ -58,8 +62,11 @@ single tarball nor from a registry (checked at publication). The other projects 
 (explicit `packages/<name>` entries; `test/support/workspaces.ts`): a new package goes there, in
 `build`, gets `references` matching its dependencies, and an install scenario.
 
-- `packages/core/src/`: `toolchain` (wrapper over the official parse, compile and format) and `compiled`
-  (every read of Gram 1.7.0's compiled model, typed, with no type assertion);
+- `packages/core/src/`: `result` (`Diagnostic`, `Loss`, `ExportResult`), `toolchain` (wrapper over the
+  official parse, compile and format), `compose` (`composeRecipe(entry, host)`: the module graph,
+  then `compileComposedGraph`, with the caller's `ModuleHost`), `adapter` (the `gram-convert`
+  adapter contract, `CONVERT_CONTRACT`) and `compiled` (every read of Gram 1.7.0's compiled model,
+  typed, with no type assertion);
 - `packages/import-core/src/` (source-neutral): `metadata` (`SourceMetadata`, the image and link
   resolvers), `frontmatter`, `language/` (`types`: the `LanguagePack` port and its
   `LanguageVocabulary`; `index`: `languagePack(code)`; `fr/`, the French pack; no French word
@@ -81,7 +88,16 @@ single tarball nor from a registry (checked at publication). The other projects 
   (`classify`, `markdown`, `provenance`, `links`, `manifest`, `plan`: the pure `planCorpus`;
   `report`), `paths` (safe slugs) and `cli/` (`main`: the `wp2gram` entry point and exit codes;
   `inventory`; `migrate`: the orchestration; the `fs` and `fetch` adapters). Only
-  `packages/wordpress/src/cli/` imports `node:fs`.
+  `packages/wordpress/src/cli/` imports `node:fs` there.
+- `packages/export-schema-org/src/` (ported from astro-gram 567f1d7, temporary until gram#7):
+  `schema-org` (`exportSchemaOrgRecipe`: a composed recipe to a Schema.org `Recipe`, losses for
+  frontmatter values it cannot publish, `SchemaOrgOptionError` for an invalid option), `meta`
+  (`recipeMetadata`), `date` (`isIsoDate`) and `adapter` (`gramConvertAdapter`). Its parity with
+  astro-gram is `test/unit/export/parity.test.ts`, on `test/fixtures/schema-org/` (CC0, copied
+  from astro-gram) and the reference output `astro-gram-567f1d7.json`; a new difference goes in
+  its `REVIEWED_DIFFERENCES` with its reason.
+- `packages/gram-convert/src/`: `main` (`gram-convert export <format> <file.gram>`, the adapter
+  table, exit codes 0 to 4), `host` (`fileHost`, the filesystem `ModuleHost`) and `cli` (the bin).
 
 **Raw versus publishable**: `parseWxr` returns the raw, unfiltered export (logins, e-mails, IP
 addresses, comment bodies, every postmeta key), which stays in memory. Anything written to an

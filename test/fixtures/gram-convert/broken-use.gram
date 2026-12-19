@@ -1,0 +1,6 @@
+---
+title: Orpheline
+---
+@use "./_parts/absente.gram" as &absente
+
+Ajouter &absente{}.
