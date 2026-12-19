@@ -156,6 +156,12 @@ keeps its remote URL.
   and `no-ingredient-group` into a `DraftFailure`, a blocking item error: classification
   reads a post as a recipe only when the same segmentation finds a group, so a recipe never
   carries it, and an article or a page is never reported for it.
+- What the ingredient line parser could not read with certainty (its `IngredientIssue`s:
+  `possible-list`, `no-quantity`, `alternative`…) goes to the generator's notes, and, through
+  the draft's `ingredientIssues`, to the `ImportResult` of `importText` and `importHtml`: one
+  `info` diagnostic per issue, coded `ingredient-<issue>` and located on the input line the list
+  line comes from (`sourceLine` maps a line the segmentation derived, a bullet stripped or a
+  glued heading split, back to it). They change neither status, nor the review.
 - Text after the last step is split off the last group's body into an **outro** when it reads
   as editorial: a note, a variant, a serving suggestion, an aside. Lines are read from the end,
   and each one is:

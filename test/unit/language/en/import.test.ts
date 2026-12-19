@@ -17,9 +17,12 @@ describe('an English post through importHtml', () => {
   const result = importHtml(fixture('tart.html'), { language: en });
   if (result.status !== 'converted') throw new Error('not converted');
 
-  it('is converted, valid and faithful', () => {
+  it('is converted, valid and faithful, with only the parser issues to review', () => {
     expect([result.validity, result.fidelity]).toEqual(['valid', 'faithful']);
-    expect(result.diagnostics).toEqual([]);
+    expect(result.diagnostics.map((d) => [d.code, d.severity])).toEqual([
+      ['ingredient-no-quantity', 'info'],
+      ['ingredient-alternative', 'info'],
+    ]);
     expect(result.gram.startsWith('---\nlanguage: en\nportions: 6\n---\n')).toBe(true);
   });
 
@@ -84,7 +87,11 @@ describe('English counter-examples through importHtml', () => {
 
   it('is converted, valid and faithful, linking nothing to a different ingredient', () => {
     expect([result.validity, result.fidelity]).toEqual(['valid', 'faithful']);
-    expect(result.diagnostics).toEqual([]);
+    // The enumeration is reported for review, never split nor dropped silently.
+    expect(result.diagnostics.map((d) => [d.code, d.severity, d.message])).toEqual([
+      ['ingredient-possible-list', 'info', 'ingredient line needs review (possible-list): 2 tbsp parsley, basil and chives'],
+      ['ingredient-no-quantity', 'info', 'ingredient line needs review (no-quantity): juice of 2 lemons'],
+    ]);
   });
 
   it('declares the ingredients no step names for certain at the start, never on a near word', () => {
