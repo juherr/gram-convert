@@ -10,6 +10,17 @@ export default defineConfig({
   test: {
     projects: [
       { extends: true, test: { name: 'unit', include: ['test/unit/**/*.test.ts'] } },
+      // The built and packed packages: each file rebuilds dist/ in place, so one file at a time.
+      {
+        extends: true,
+        test: {
+          name: 'package',
+          include: ['test/package/**/*.test.ts'],
+          fileParallelism: false,
+          testTimeout: 180_000,
+          hookTimeout: 300_000,
+        },
+      },
       // Opt-in: runs against a real WXR export named by WP2GRAM_WXR and skips when it is unset.
       {
         extends: true,

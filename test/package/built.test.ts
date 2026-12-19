@@ -8,8 +8,9 @@ import { fileURLToPath } from 'node:url';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { main } from '../../../packages/wordpress/src/cli/main.js';
-import { repoRoot, workspacePackages } from '../../support/workspaces.js';
+import { main } from '../../packages/wordpress/src/cli/main.js';
+import { cleanBuild } from '../support/build.js';
+import { repoRoot, workspacePackages } from '../support/workspaces.js';
 
 /**
  * The built packages, run as a user would: a clean `npm run build` (`tsc -b`), then
@@ -19,7 +20,7 @@ import { repoRoot, workspacePackages } from '../../support/workspaces.js';
 
 const PACKAGES = workspacePackages();
 const builtCli = join(repoRoot, 'packages', 'wordpress', 'dist', 'cli', 'main.js');
-const wxrPath = fileURLToPath(new URL('../../fixtures/wxr/corpus.xml', import.meta.url));
+const wxrPath = fileURLToPath(new URL('../fixtures/wxr/corpus.xml', import.meta.url));
 
 interface Manifest {
   name: string;
@@ -75,16 +76,8 @@ describe('the built wp2gram, run by Node without the source condition', () => {
   let tmp: string;
 
   beforeAll(async () => {
-    // A clean build: no dist/ nor build info left from an earlier run can satisfy an import.
-    for (const p of PACKAGES) {
-      await rm(join(repoRoot, 'packages', p, 'dist'), { recursive: true, force: true });
-      await rm(join(repoRoot, 'packages', p, 'tsconfig.tsbuildinfo'), { force: true });
-    }
-    const build = spawnSync(join(repoRoot, 'node_modules', '.bin', 'tsc'), ['-b', ...PACKAGES.map((p) => `packages/${p}`)], {
-      cwd: repoRoot,
-      encoding: 'utf8',
-    });
-    expect(build.stdout + build.stderr).toBe('');
+    const build = await cleanBuild();
+    expect(build.output).toBe('');
     expect(build.status).toBe(0);
     tmp = await mkdtemp(join(tmpdir(), 'wp2gram-built-'));
   }, 180_000);
