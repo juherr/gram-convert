@@ -7,6 +7,7 @@ import type { ImageResolver } from '../../../packages/import-text/src/generate.j
 import type { PostMeta } from '../../../packages/wordpress/src/post-meta.js';
 import { runToolchain } from '../../../packages/core/src/toolchain.js';
 import { fr } from '../../../packages/import-core/src/language/fr/index.js';
+import { documentFrontmatter } from '../../../packages/import-core/src/frontmatter.js';
 import { siteConventions } from '../../../packages/wordpress/src/site/conventions.js';
 
 const featuredUrl = 'https://example.test/wp-content/uploads/2017/02/yuzu-confit-413.jpg';
@@ -206,5 +207,26 @@ describe('wordpressFrontmatter keeps the historical category rule', () => {
   it('writes no category when every category is ignored', () => {
     const fm = wordpressFrontmatter(meta({ categories: [{ slug: 'uncategorized', name: 'Sans rubrique' }] }), conventions, remote);
     expect(fm).not.toContain('category:');
+  });
+});
+
+describe('documentFrontmatter extras of a structured source', () => {
+  const extras = { description: "Fines et souples, d'un soir", cuisine: 'Française', author: ['Ana', 'Ben'], prep_time: '10 min', cook_time: '30 min', total_time: '1 h 40 min' };
+
+  it('writes them quoted after the yield, before the source', () => {
+    const fm = documentFrontmatter({ title: 'Crêpes', sourceUrl: 'https://example.test/crepes' }, 'fr', remote, { portions: '12' }, extras);
+
+    expect(keysOf(fm)).toEqual(['title', 'language', 'portions', 'description', 'cuisine', 'author', 'prep_time', 'cook_time', 'total_time', 'source']);
+    expect(valuesOf(fm)).toMatchObject(extras);
+  });
+
+  it('is accepted by the official toolchain without a warning; only the durations and cuisine are not Gram keys', () => {
+    const fm = documentFrontmatter({ title: 'Crêpes' }, 'fr', remote, {}, extras);
+    const result = runToolchain(`${fm}\nCuire.\n`);
+    const known = new Set(canonicalFrontmatterKeys().map((d) => d.key));
+
+    expect([result.parseError, result.warnings, result.formatted]).toEqual([null, [], true]);
+    // The keys Schema.org export reads, as astro-gram does.
+    expect(keysOf(fm).filter((k) => !known.has(k))).toEqual(['cuisine', 'prep_time', 'cook_time', 'total_time']);
   });
 });

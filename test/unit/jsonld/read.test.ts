@@ -1,0 +1,181 @@
+import { describe, expect, it } from 'vitest';
+import { readJsonLd, type JsonLdRecipe } from '@wordpress-to-gram/import-jsonld';
+
+/** The recipe read; a failed read fails the test. */
+function read(input: unknown): JsonLdRecipe {
+  const result = readJsonLd(input);
+  if (result.status !== 'read') throw new Error(JSON.stringify(result.diagnostics));
+  return result.recipe;
+}
+
+const recipe = (extra: Record<string, unknown> = {}) => ({ '@context': 'https://schema.org', '@type': 'Recipe', name: 'Tarte', ...extra });
+
+describe('readJsonLd: finding the recipe', () => {
+  it('reads a JSON text or a parsed value, at the root, in an array or in a @graph', () => {
+    expect(read(JSON.stringify(recipe())).pointer).toBe('');
+    expect(read([{ '@type': 'WebPage' }, recipe()]).pointer).toBe('/1');
+    expect(read({ '@graph': [{ '@type': 'Organization' }, recipe()] }).pointer).toBe('/@graph/1');
+    expect(read({ '@type': ['Recipe', 'NewsArticle'], name: 'T' }).name?.text).toBe('T');
+    expect(read({ '@type': 'https://schema.org/Recipe', name: 'T' }).name?.text).toBe('T');
+  });
+
+  it('fails on text that is not JSON, and names the types found when there is no recipe', () => {
+    expect(readJsonLd('{ nope')).toMatchObject({ status: 'failed', diagnostics: [{ code: 'jsonld-unreadable', severity: 'error' }] });
+    const none = readJsonLd({ '@graph': [{ '@type': 'WebPage' }, { '@type': ['Person', 'Thing'] }] });
+    expect(none).toMatchObject({ status: 'failed', diagnostics: [{ code: 'no-recipe', severity: 'error' }] });
+    expect(none.diagnostics[0]?.message).toContain('WebPage, Person, Thing');
+  });
+
+  it('takes the first recipe and warns about the others', () => {
+    const result = readJsonLd([recipe({ name: 'A' }), recipe({ name: 'B' })]);
+
+    expect(result.status === 'read' && result.recipe.name?.text).toBe('A');
+    expect(result.diagnostics).toEqual([expect.objectContaining({ code: 'several-recipes', severity: 'warning', location: { kind: 'pointer', pointer: '/1' } })]);
+  });
+});
+
+describe('readJsonLd: instructions', () => {
+  it('reads sections with their names, top-level steps around them in untitled sections, and JSON Pointers', () => {
+    const r = read(
+      recipe({
+        recipeInstructions: [
+          { '@type': 'HowToStep', text: 'Préchauffer le four.' },
+          { '@type': 'HowToSection', name: 'Pâte', itemListElement: [{ '@type': 'HowToStep', text: 'Mélanger.' }, 'Étaler.'] },
+          { '@type': 'HowToStep', text: 'Cuire.' },
+        ],
+      }),
+    );
+
+    expect(r.sections).toEqual([
+      { name: null, pointer: null, steps: [{ text: 'Préchauffer le four.', pointer: '/recipeInstructions/0/text' }] },
+      {
+        name: 'Pâte',
+        pointer: '/recipeInstructions/1',
+        steps: [
+          { text: 'Mélanger.', pointer: '/recipeInstructions/1/itemListElement/0/text' },
+          { text: 'Étaler.', pointer: '/recipeInstructions/1/itemListElement/1' },
+        ],
+      },
+      { name: null, pointer: null, steps: [{ text: 'Cuire.', pointer: '/recipeInstructions/2/text' }] },
+    ]);
+    expect(r.losses).toEqual([]);
+  });
+
+  it('reads one text as one step per line, and a single object as a list of one', () => {
+    expect(read(recipe({ recipeInstructions: 'Mélanger.\n\nCuire.' })).sections[0]?.steps.map((s) => s.text)).toEqual(['Mélanger.', 'Cuire.']);
+    expect(read(recipe({ recipeInstructions: { '@type': 'HowToStep', text: 'Cuire.' } })).sections[0]?.steps).toEqual([
+      { text: 'Cuire.', pointer: '/recipeInstructions/text' },
+    ]);
+  });
+
+  it('reads the directions and tips a step holds, and tips anywhere', () => {
+    const r = read(
+      recipe({
+        recipeInstructions: [
+          {
+            '@type': 'HowToStep',
+            itemListElement: [
+              { '@type': 'HowToDirection', text: 'Battre les œufs.' },
+              { '@type': 'HowToTip', text: 'Ils doivent mousser.' },
+            ],
+          },
+          { '@type': 'HowToTip', text: 'Se garde deux jours.' },
+        ],
+      }),
+    );
+
+    expect(r.sections[0]?.steps).toEqual([{ text: 'Battre les œufs.', pointer: '/recipeInstructions/0/itemListElement/0/text' }]);
+    expect(r.tips).toEqual([
+      { text: 'Ils doivent mousser.', pointer: '/recipeInstructions/0/itemListElement/1/text' },
+      { text: 'Se garde deux jours.', pointer: '/recipeInstructions/1/text' },
+    ]);
+  });
+
+  it('keeps a step name that only abbreviates its text, and reports one that says more', () => {
+    const r = read(
+      recipe({
+        recipeInstructions: [
+          { '@type': 'HowToStep', name: 'Préchauffer le four', text: 'Préchauffer le four à 180 °C.' },
+          { '@type': 'HowToStep', name: 'La pâte', text: 'Mélanger la farine.' },
+          { '@type': 'HowToStep', name: 'Cuire' },
+        ],
+      }),
+    );
+
+    expect(r.sections[0]?.steps.map((s) => s.text)).toEqual(['Préchauffer le four à 180 °C.', 'Mélanger la farine.', 'Cuire']);
+    expect(r.losses).toEqual([{ what: 'step name "La pâte"', reason: 'stepName', location: { kind: 'pointer', pointer: '/recipeInstructions/1/name' } }]);
+  });
+
+  it('reports what an instruction holds that the reader cannot carry', () => {
+    const r = read(
+      recipe({
+        recipeInstructions: [
+          { '@type': 'HowToStep', text: 'Cuire.', image: 'https://example.com/s.jpg', url: 'https://example.com/#s1', position: 1 },
+          { '@type': 'HowToSection', name: 'A', itemListElement: [{ '@type': 'HowToSection', name: 'B', itemListElement: ['Dorer.'] }] },
+          42,
+          { '@type': 'HowToStep' },
+        ],
+      }),
+    );
+
+    expect(r.sections.flatMap((s) => s.steps.map((step) => step.text))).toEqual(['Cuire.', 'Dorer.']);
+    expect(r.losses).toEqual([
+      { what: 'step image', reason: 'unmapped', location: { kind: 'pointer', pointer: '/recipeInstructions/0/image' } },
+      { what: 'section name "B"', reason: 'nestedSection', location: { kind: 'pointer', pointer: '/recipeInstructions/1/itemListElement/0/name' } },
+      { what: 'instruction 42', reason: 'unreadable', location: { kind: 'pointer', pointer: '/recipeInstructions/2' } },
+      { what: 'instruction {"@type":"HowToStep"}', reason: 'unreadable', location: { kind: 'pointer', pointer: '/recipeInstructions/3' } },
+    ]);
+  });
+});
+
+describe('readJsonLd: recipe properties', () => {
+  it('reads the ingredients, yields, durations and text properties with their pointers', () => {
+    const r = read(
+      recipe({
+        recipeIngredient: ['200 g de farine', 3],
+        recipeYield: ['6', '6 parts'],
+        prepTime: 'PT20M',
+        cookTime: 'PT1H',
+        recipeCategory: 'Dessert',
+        recipeCuisine: ['Française', 'Bretonne'],
+        keywords: 'tarte, pommes',
+        author: [{ '@type': 'Person', name: 'Ana' }, 'Ben'],
+        image: [{ '@type': 'ImageObject', url: 'https://example.com/a.jpg' }, 'https://example.com/b.jpg'],
+        datePublished: '2026-12-06',
+        inLanguage: 'fr',
+      }),
+    );
+
+    expect(r.ingredients).toEqual([{ text: '200 g de farine', pointer: '/recipeIngredient/0' }]);
+    expect(r.yields).toEqual([
+      { text: '6', pointer: '/recipeYield/0' },
+      { text: '6 parts', pointer: '/recipeYield/1' },
+    ]);
+    expect(r.durations).toEqual({ prepTime: { text: 'PT20M', pointer: '/prepTime' }, cookTime: { text: 'PT1H', pointer: '/cookTime' } });
+    expect(r.category).toEqual([{ text: 'Dessert', pointer: '/recipeCategory' }]);
+    expect(r.cuisine.map((c) => c.text)).toEqual(['Française', 'Bretonne']);
+    expect(r.keywords.map((c) => c.text)).toEqual(['tarte, pommes']);
+    expect(r.authors).toEqual([
+      { text: 'Ana', pointer: '/author/0/name' },
+      { text: 'Ben', pointer: '/author/1' },
+    ]);
+    expect(r.images).toEqual([
+      { text: 'https://example.com/a.jpg', pointer: '/image/0/url' },
+      { text: 'https://example.com/b.jpg', pointer: '/image/1' },
+    ]);
+    expect(r.datePublished).toEqual({ text: '2026-12-06', pointer: '/datePublished' });
+    expect(r.inLanguage?.text).toBe('fr');
+    expect(r.losses).toEqual([{ what: 'ingredient 3', reason: 'unreadable', location: { kind: 'pointer', pointer: '/recipeIngredient/1' } }]);
+  });
+
+  it('reads a numeric yield as written, and reports the properties it does not map', () => {
+    const r = read(recipe({ recipeYield: 4, nutrition: { calories: '200 kcal' }, aggregateRating: { ratingValue: 5 }, 'a/b': 1 }));
+
+    expect(r.yields).toEqual([{ text: '4', pointer: '/recipeYield' }]);
+    expect(r.losses).toEqual([
+      { what: 'property nutrition', reason: 'unmapped', location: { kind: 'pointer', pointer: '/nutrition' } },
+      { what: 'property aggregateRating', reason: 'unmapped', location: { kind: 'pointer', pointer: '/aggregateRating' } },
+      { what: 'property a/b', reason: 'unmapped', location: { kind: 'pointer', pointer: '/a~1b' } },
+    ]);
+  });
+});

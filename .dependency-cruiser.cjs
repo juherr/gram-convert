@@ -34,6 +34,13 @@ module.exports = {
       to: { path: '^packages/wordpress/' },
     },
     {
+      name: 'structured-adapter-knows-no-text',
+      comment: 'A structured source maps what it states: no Line[] engine, no HTML adapter, no WordPress.',
+      severity: 'error',
+      from: { path: '^packages/import-jsonld/' },
+      to: { path: '^packages/(import-text|import-html|wordpress)/' },
+    },
+    {
       name: 'exporter-knows-no-source',
       comment: 'An exporter reads the compiled model: no import package, no WordPress, no dispatcher.',
       severity: 'error',
@@ -65,7 +72,7 @@ module.exports = {
       name: 'no-source-parser-in-the-engine',
       comment: 'HTML and XML parsers belong to their adapters.',
       severity: 'error',
-      from: { path: '^packages/(core|import-core|import-text|export-[^/]+|gram-convert)/' },
+      from: { path: '^packages/(core|import-core|import-text|import-jsonld|export-[^/]+|gram-convert)/' },
       to: { dependencyTypes: ['npm', 'npm-dev', 'npm-optional', 'npm-peer', 'npm-no-pkg', 'npm-unknown'], path: '(^|/)node_modules/(parse5|entities|fast-xml-parser)/' },
     },
     {

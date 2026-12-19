@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { createMemoryHost } from '@gram-lang/modules';
 import { resolveProjectPath } from '@gram-lang/modules/node';
 import { composeRecipe, type ComposedCompilationResult, type ModuleHost } from '@wordpress-to-gram/core';
 
@@ -15,5 +16,12 @@ export function fixtureHost(root: string): ModuleHost {
 export async function loadRecipe(dir: string, file: string): Promise<ComposedCompilationResult> {
   const result = await composeRecipe(join(dir, file), fixtureHost(dir));
   if (result.status !== 'composed') throw new Error(`${file}: ${JSON.stringify(result.diagnostics)}`);
+  return result.recipe;
+}
+
+/** The composed recipe of one Gram source with no `@use`; a recipe that does not compose fails the test. */
+export async function composeSource(source: string): Promise<ComposedCompilationResult> {
+  const result = await composeRecipe('/recipe.gram', createMemoryHost({ '/recipe.gram': source }));
+  if (result.status !== 'composed') throw new Error(JSON.stringify(result.diagnostics));
   return result.recipe;
 }

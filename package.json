@@ -12,12 +12,13 @@
     "packages/import-core",
     "packages/import-text",
     "packages/import-html",
+    "packages/import-jsonld",
     "packages/export-schema-org",
     "packages/wordpress",
     "packages/gram-convert"
   ],
   "scripts": {
-    "build": "tsc -b packages/core packages/import-core packages/import-text packages/import-html packages/export-schema-org packages/wordpress packages/gram-convert",
+    "build": "tsc -b packages/core packages/import-core packages/import-text packages/import-html packages/import-jsonld packages/export-schema-org packages/wordpress packages/gram-convert",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "verify": "npm run typecheck && npm run build && npm test",

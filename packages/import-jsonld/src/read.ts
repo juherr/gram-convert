@@ -1,0 +1,268 @@
+/**
+ * The JSON-LD reader: finds the Schema.org `Recipe` of a JSON-LD document and keeps what it
+ * states, each value with the JSON Pointer it was read at. It interprets nothing (no ingredient
+ * parsing, no duration reading): that is the mapper's. What it cannot carry is a loss, located.
+ *
+ * Temporary until Gram ships a library reader keeping `HowToSection` names (gram#468; ADR-0001
+ * "Upstream retirement criteria"); the Gram CLI's own reader is internal to its `import` command.
+ */
+import type { Diagnostic, Loss } from '@wordpress-to-gram/core';
+
+/** A text value of the source and where it was read. */
+export interface JsonLdText {
+  text: string;
+  /** JSON Pointer (RFC 6901) into the document the reader was given. */
+  pointer: string;
+}
+
+/** A `HowToSection`, or a run of steps outside any section (`name` and `pointer` null). */
+export interface JsonLdSection {
+  name: string | null;
+  pointer: string | null;
+  steps: JsonLdText[];
+}
+
+export type DurationProperty = 'prepTime' | 'cookTime' | 'totalTime';
+
+export interface JsonLdRecipe {
+  /** Pointer of the `Recipe` node (`''` for the root). */
+  pointer: string;
+  name?: JsonLdText;
+  description?: JsonLdText;
+  ingredients: JsonLdText[];
+  sections: JsonLdSection[];
+  /** `HowToTip` texts, wherever the instructions hold them. */
+  tips: JsonLdText[];
+  /** `recipeYield`, each value as written (a number as its decimal text). */
+  yields: JsonLdText[];
+  durations: Partial<Record<DurationProperty, JsonLdText>>;
+  category: JsonLdText[];
+  cuisine: JsonLdText[];
+  keywords: JsonLdText[];
+  authors: JsonLdText[];
+  /** Image URLs, from a URL or an `ImageObject`'s `url`. */
+  images: JsonLdText[];
+  datePublished?: JsonLdText;
+  dateModified?: JsonLdText;
+  inLanguage?: JsonLdText;
+  url?: JsonLdText;
+  /** What the recipe states that the reader cannot carry. */
+  losses: Loss[];
+}
+
+export type ReadResult =
+  | { status: 'read'; recipe: JsonLdRecipe; diagnostics: Diagnostic[] }
+  | { status: 'failed'; diagnostics: Diagnostic[] };
+
+type Node = Record<string, unknown>;
+
+const SCHEMA = /^(?:https?:\/\/schema\.org\/|schema:)/;
+const isNode = (value: unknown): value is Node => typeof value === 'object' && value !== null && !Array.isArray(value);
+const typesOf = (node: Node): string[] =>
+  (Array.isArray(node['@type']) ? node['@type'] : [node['@type']]).flatMap((t) => (typeof t === 'string' ? [t.replace(SCHEMA, '')] : []));
+const isA = (value: unknown, type: string): value is Node => isNode(value) && typesOf(value).includes(type);
+const escape = (key: string) => key.replace(/~/g, '~0').replace(/\//g, '~1');
+const at = (pointer: string, key: string | number) => `${pointer}/${escape(String(key))}`;
+const located = (pointer: string) => ({ kind: 'pointer' as const, pointer });
+const show = (value: unknown) => JSON.stringify(value) ?? String(value);
+const asList = (value: unknown, pointer: string): [unknown, string][] =>
+  Array.isArray(value) ? value.map((item, i) => [item, at(pointer, i)]) : [[value, pointer]];
+
+/** Every node the document holds at its top: itself, the items of an array, its `@graph`. */
+function* candidates(value: unknown, pointer: string): Generator<[unknown, string]> {
+  yield [value, pointer];
+  if (Array.isArray(value)) for (const [i, item] of value.entries()) yield* candidates(item, at(pointer, i));
+  else if (isNode(value) && Array.isArray(value['@graph'])) yield* candidates(value['@graph'], at(pointer, '@graph'));
+}
+
+/** The properties the reader maps; every other one is a loss, `@`-keywords aside. */
+const MAPPED = new Set([
+  'name',
+  'description',
+  'recipeIngredient',
+  'recipeInstructions',
+  'recipeYield',
+  'prepTime',
+  'cookTime',
+  'totalTime',
+  'recipeCategory',
+  'recipeCuisine',
+  'keywords',
+  'author',
+  'image',
+  'datePublished',
+  'dateModified',
+  'inLanguage',
+  'url',
+]);
+
+/** Finds the first `Recipe` of a JSON-LD document (a JSON text or a parsed value) and reads it. */
+export function readJsonLd(input: unknown): ReadResult {
+  let document = input;
+  if (typeof input === 'string') {
+    try {
+      document = JSON.parse(input);
+    } catch (e) {
+      const message = e instanceof Error ? e.message : String(e);
+      return { status: 'failed', diagnostics: [{ code: 'jsonld-unreadable', severity: 'error', message: `not JSON: ${message}` }] };
+    }
+  }
+  const found: [Node, string][] = [];
+  for (const [value, pointer] of candidates(document, '')) if (isA(value, 'Recipe')) found.push([value, pointer]);
+  const [first, ...others] = found;
+  if (!first) {
+    const types = [...new Set([...candidates(document, '')].flatMap(([value]) => (isNode(value) ? typesOf(value) : [])))];
+    const message = types.length ? `no Schema.org Recipe; the document describes ${types.join(', ')}` : 'no Schema.org Recipe and no typed node';
+    return { status: 'failed', diagnostics: [{ code: 'no-recipe', severity: 'error', message }] };
+  }
+  const diagnostics = others.map(([, pointer]): Diagnostic => ({
+    code: 'several-recipes',
+    severity: 'warning',
+    message: 'another Recipe of the document is not read',
+    location: located(pointer),
+  }));
+  return { status: 'read', recipe: readRecipe(first[0], first[1]), diagnostics };
+}
+
+function readRecipe(node: Node, pointer: string): JsonLdRecipe {
+  const losses: Loss[] = [];
+  const lose = (what: string, reason: string, where: string) => losses.push({ what, reason, location: located(where) });
+  /** The text values of a property: strings, and numbers as their decimal text when allowed. */
+  const texts = (key: string, what: string, numbers = false): JsonLdText[] => {
+    if (!(key in node)) return [];
+    return asList(node[key], at(pointer, key)).flatMap(([value, where]): JsonLdText[] => {
+      if (typeof value === 'string') return value.trim() === '' ? [] : [{ text: value, pointer: where }];
+      if (numbers && typeof value === 'number' && Number.isFinite(value)) return [{ text: String(value), pointer: where }];
+      lose(`${what} ${show(value)}`, 'unreadable', where);
+      return [];
+    });
+  };
+  /** One text value; the values after the first are losses. */
+  const single = (key: string, what: string): JsonLdText | undefined => {
+    const [first, ...rest] = texts(key, what);
+    for (const r of rest) lose(`${what} ${show(r.text)}`, 'list', r.pointer);
+    return first;
+  };
+  /** Text values, or the named property of the nodes given instead (`Person.name`, `ImageObject.url`). */
+  const named = (key: string, what: string, property: string): JsonLdText[] => {
+    if (!(key in node)) return [];
+    return asList(node[key], at(pointer, key)).flatMap(([value, where]): JsonLdText[] => {
+      if (typeof value === 'string' && value.trim() !== '') return [{ text: value, pointer: where }];
+      if (isNode(value) && typeof value[property] === 'string' && value[property].trim() !== '') {
+        return [{ text: value[property], pointer: at(where, property) }];
+      }
+      lose(`${what} ${show(value)}`, 'unreadable', where);
+      return [];
+    });
+  };
+
+  const ingredients = texts('recipeIngredient', 'ingredient');
+  const { sections, tips } = readInstructions(node, pointer, lose);
+  const recipe: JsonLdRecipe = {
+    pointer,
+    ingredients,
+    sections,
+    tips,
+    yields: texts('recipeYield', 'yield', true),
+    durations: {},
+    category: texts('recipeCategory', 'category'),
+    cuisine: texts('recipeCuisine', 'cuisine'),
+    keywords: texts('keywords', 'keywords'),
+    authors: named('author', 'author', 'name'),
+    images: named('image', 'image', 'url'),
+    losses,
+  };
+  for (const key of ['prepTime', 'cookTime', 'totalTime'] as const) {
+    const value = single(key, key);
+    if (value) recipe.durations[key] = value;
+  }
+  for (const key of ['name', 'description', 'datePublished', 'dateModified', 'inLanguage', 'url'] as const) {
+    const value = single(key, key);
+    if (value) recipe[key] = value;
+  }
+  for (const key of Object.keys(node)) {
+    if (!key.startsWith('@') && !MAPPED.has(key)) lose(`property ${key}`, 'unmapped', at(pointer, key));
+  }
+  return recipe;
+}
+
+/** Keys of a step the reader reads or that only place it in a page. */
+const STEP_KEYS = new Set(['text', 'name', 'itemListElement', 'url', 'position']);
+
+/** The sections of `recipeInstructions`, and the tips they hold, in document order. */
+function readInstructions(
+  node: Node,
+  pointer: string,
+  lose: (what: string, reason: string, where: string) => void,
+): { sections: JsonLdSection[]; tips: JsonLdText[] } {
+  const sections: JsonLdSection[] = [];
+  const tips: JsonLdText[] = [];
+  if (!('recipeInstructions' in node)) return { sections, tips };
+  const top = (): JsonLdSection => {
+    const last = sections.at(-1);
+    if (last && last.name === null) return last;
+    const section: JsonLdSection = { name: null, pointer: null, steps: [] };
+    sections.push(section);
+    return section;
+  };
+  const readStep = (step: Node, where: string, into: () => JsonLdSection) => {
+    for (const key of Object.keys(step)) {
+      if (!key.startsWith('@') && !STEP_KEYS.has(key)) lose(`step ${key}`, 'unmapped', at(where, key));
+    }
+    const text = typeof step['text'] === 'string' && step['text'].trim() !== '' ? step['text'] : undefined;
+    const name = typeof step['name'] === 'string' && step['name'].trim() !== '' ? step['name'] : undefined;
+    if (text !== undefined) {
+      into().steps.push({ text, pointer: at(where, 'text') });
+      if (name !== undefined && !abbreviates(name, text)) lose(`step name ${show(name)}`, 'stepName', at(where, 'name'));
+      return;
+    }
+    if (Array.isArray(step['itemListElement'])) {
+      read(step['itemListElement'], at(where, 'itemListElement'), into, true);
+      return;
+    }
+    if (name !== undefined) {
+      into().steps.push({ text: name, pointer: at(where, 'name') });
+      return;
+    }
+    lose(`instruction ${show(step)}`, 'unreadable', where);
+  };
+  const read = (value: unknown, where: string, into: () => JsonLdSection, nested: boolean) => {
+    for (const [item, itemAt] of asList(value, where)) {
+      if (typeof item === 'string') {
+        // One text holding the whole method: one step per line, as a cook reads it.
+        const lines = item.split(/\r?\n/).filter((l) => l.trim() !== '');
+        for (const line of lines) into().steps.push({ text: line, pointer: itemAt });
+      } else if (isA(item, 'HowToTip')) {
+        if (typeof item['text'] === 'string' && item['text'].trim() !== '') tips.push({ text: item['text'], pointer: at(itemAt, 'text') });
+        else lose(`instruction ${show(item)}`, 'unreadable', itemAt);
+      } else if (isA(item, 'HowToSection')) {
+        const name = typeof item['name'] === 'string' && item['name'].trim() !== '' ? item['name'] : null;
+        if (nested) {
+          // Gram sections do not nest: the steps stay in the enclosing section, the name is lost.
+          if (name !== null) lose(`section name ${show(name)}`, 'nestedSection', at(itemAt, 'name'));
+          read(item['itemListElement'], at(itemAt, 'itemListElement'), into, true);
+          continue;
+        }
+        const section: JsonLdSection = { name, pointer: itemAt, steps: [] };
+        sections.push(section);
+        read(item['itemListElement'], at(itemAt, 'itemListElement'), () => section, true);
+      } else if (isA(item, 'HowToStep') || isA(item, 'HowToDirection')) {
+        readStep(item, itemAt, into);
+      } else {
+        lose(`instruction ${show(item)}`, 'unreadable', itemAt);
+      }
+    }
+  };
+  read(node['recipeInstructions'], at(pointer, 'recipeInstructions'), top, false);
+  return { sections, tips };
+}
+
+/** Comparable words of a text: letters and digits, lower-cased. */
+const words = (text: string) => text.toLowerCase().normalize('NFC').match(/[\p{L}\p{N}]+/gu) ?? [];
+
+/** Whether a step name only repeats the start of its text (plugins name a step by truncating it). */
+function abbreviates(name: string, text: string): boolean {
+  const n = words(name);
+  const t = words(text);
+  return n.length > 0 && n.every((w, i) => t[i] === w || (i === n.length - 1 && (t[i] ?? '').startsWith(w)));
+}

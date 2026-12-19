@@ -1,5 +1,5 @@
 import type { ComposedCompilationResult } from '@gram-lang/modules';
-import type { ExportResult } from './result.js';
+import type { Diagnostic, ExportResult, Loss } from './result.js';
 
 /**
  * The contract between `gram-convert` and the adapters it loads (ADR-0001 "Two CLIs"). An adapter
@@ -33,4 +33,30 @@ export interface ExportAdapter {
   options: Readonly<Record<string, AdapterOption>>;
   /** Exports a composed recipe; throws an `AdapterUsageError` for an invalid option value. */
   export(recipe: ComposedCompilationResult, values: AdapterValues): ExportResult<unknown>;
+}
+
+/**
+ * What an import adapter gives `gram-convert`: the shape every import entry point returns
+ * (`ImportResult` of `import-core`), seen from the dispatcher, which needs only these fields.
+ */
+export type ImportOutcome =
+  | { status: 'failed'; diagnostics: Diagnostic[]; losses: Loss[] }
+  | {
+      status: 'converted';
+      gram: string;
+      article?: string;
+      validity: 'valid' | 'invalid';
+      fidelity: 'faithful' | 'unfaithful' | 'unchecked';
+      diagnostics: Diagnostic[];
+      losses: Loss[];
+    };
+
+export interface ImportAdapter {
+  contract: typeof CONVERT_CONTRACT;
+  direction: 'import';
+  /** The format name of the command line (`gram-convert import <format>`). */
+  format: string;
+  options: Readonly<Record<string, AdapterOption>>;
+  /** Imports a source given as its text; throws an `AdapterUsageError` for an invalid option value. */
+  import(input: string, values: AdapterValues): ImportOutcome;
 }

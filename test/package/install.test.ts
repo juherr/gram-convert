@@ -13,6 +13,7 @@ import { exportSchemaOrgRecipe } from '../../packages/export-schema-org/src/sche
 import { main as gramConvert } from '../../packages/gram-convert/src/main.js';
 import { languagePack } from '../../packages/import-core/src/language/index.js';
 import { importHtml } from '../../packages/import-html/src/import.js';
+import { importJsonLd } from '../../packages/import-jsonld/src/import.js';
 import { htmlToLines } from '../../packages/import-html/src/lines.js';
 import { importText } from '../../packages/import-text/src/import.js';
 import { main } from '../../packages/wordpress/src/cli/main.js';
@@ -41,6 +42,8 @@ const htmlFixtures = readdirSync(htmlDir).filter((f) => f.endsWith('.html')).sor
 const schemaOrgDir = fileURLToPath(new URL('../fixtures/schema-org/', import.meta.url));
 const schemaOrgEntries = Object.keys(JSON.parse(readFileSync(join(schemaOrgDir, 'astro-gram-567f1d7.json'), 'utf8')) as Record<string, unknown>);
 const gramConvertDir = fileURLToPath(new URL('../fixtures/gram-convert/', import.meta.url));
+const jsonLdDir = fileURLToPath(new URL('../fixtures/jsonld/', import.meta.url));
+const jsonLdFixtures = readdirSync(jsonLdDir).filter((f) => f.endsWith('.json')).sort();
 const wxrFixtures = ['corpus.xml', 'inventory-categories.xml', 'minimal.xml'].map((f) => fileURLToPath(new URL(`../fixtures/wxr/${f}`, import.meta.url)));
 
 interface Manifest {
@@ -217,6 +220,7 @@ describe('installed alone, outside the repository', () => {
   it('computes each closure from the manifests', () => {
     expect(closureOf('core')).toEqual(['core']);
     expect(closureOf('wordpress')).toEqual(['core', 'import-core', 'import-html', 'import-text', 'wordpress']);
+    expect(closureOf('import-jsonld')).toEqual(['core', 'import-core', 'import-jsonld']);
     expect(closureOf('export-schema-org')).toEqual(['core', 'export-schema-org']);
     expect(closureOf('gram-convert')).toEqual(['core', 'gram-convert']);
   });
@@ -328,6 +332,48 @@ describe('installed alone, outside the repository', () => {
     expect(wp2gram('transmute').stderr).toContain('Usage: wp2gram');
   });
 
+  it('import-jsonld imports through its entry point as on the sources, without the text engine or an HTML parser', async () => {
+    const { dir, names, node } = await install('import-jsonld');
+    expect(
+      forbidden(names, [
+        'parse5',
+        'entities',
+        'fast-xml-parser',
+        'astro',
+        '@anthropic-ai/sdk',
+        'openai',
+        '@wordpress-to-gram/import-text',
+        '@wordpress-to-gram/import-html',
+        '@wordpress-to-gram/wordpress',
+        '@wordpress-to-gram/export-schema-org',
+        '@wordpress-to-gram/gram-convert',
+      ]),
+    ).toEqual([]);
+    const script = [
+      "import { readFileSync } from 'node:fs';",
+      "import { join } from 'node:path';",
+      "import { languagePack } from '@wordpress-to-gram/import-core';",
+      "import { importJsonLd } from '@wordpress-to-gram/import-jsonld';",
+      'const [root, ...files] = process.argv.slice(1);',
+      "console.log(JSON.stringify(files.map((f) => importJsonLd(readFileSync(join(root, f), 'utf8'), { language: languagePack('fr') }))));",
+    ].join('\n');
+    const run = node(script, jsonLdDir, ...jsonLdFixtures);
+    expect(run.status, run.stderr).toBe(0);
+    const expected = jsonLdFixtures.map((f) => importJsonLd(readFileSync(join(jsonLdDir, f), 'utf8'), { language: languagePack('fr') }));
+    expect(expected.every((r) => r.status === 'converted' && r.fidelity === 'faithful')).toBe(true);
+    expect(JSON.parse(run.stdout)).toEqual(JSON.parse(JSON.stringify(expected)));
+    await typecheck(dir, [
+      "import { languagePack, type ImportResult } from '@wordpress-to-gram/import-core';",
+      "import { importJsonLd, readJsonLd, type JsonLdRecipe } from '@wordpress-to-gram/import-jsonld';",
+      "const result: ImportResult = importJsonLd({ '@type': 'Recipe', recipeInstructions: ['Cuire.'] }, { language: languagePack('fr') });",
+      "const read = readJsonLd('{}');",
+      "const recipe: JsonLdRecipe | null = read.status === 'read' ? read.recipe : null;",
+      '// @ts-expect-error the language pack is required',
+      "importJsonLd('{}', {});",
+      'export { recipe, result };',
+    ]);
+  });
+
   it('export-schema-org exports composed recipes through its entry point as on the sources, without import packages', async () => {
     const { dir, names, node } = await install('export-schema-org');
     expect(
@@ -402,6 +448,29 @@ describe('installed alone, outside the repository', () => {
       [['export', 'schema-org', join(gramConvertDir, 'broken-use.gram'), '--json'], 1],
       [['export', 'schema-org', tarte, '--date-published', 'hier'], 2],
       [['export', 'pdf', tarte], 2],
+    ] as const) {
+      const run = installed(...argv);
+      expect([run.status, run.stdout, run.stderr], argv.join(' ')).toEqual([code, ...(await sources(...argv)).slice(1)]);
+    }
+  });
+
+  it('gram-convert runs import jsonld with the adapter installed next to it, as the sources do', async () => {
+    const { dir, names } = await install('gram-convert', 'gram-convert-jsonld', ['import-jsonld']);
+    expect(forbidden(names, ['parse5', 'entities', 'fast-xml-parser', 'astro', '@wordpress-to-gram/wordpress', '@wordpress-to-gram/import-text'])).toEqual([]);
+    const bin = join(dir, 'node_modules', '.bin', process.platform === 'win32' ? 'gram-convert.cmd' : 'gram-convert');
+    const env = plainEnv(join(work, 'cache-gram-convert-jsonld'));
+    const installed = (...argv: string[]) => spawnSync(bin, argv, { cwd: dir, encoding: 'utf8', env, timeout: 120_000 });
+    const sources = async (...argv: string[]) => {
+      let stdout = '';
+      let stderr = '';
+      const status = await gramConvert(argv, { stdout: (s) => void (stdout += s), stderr: (s) => void (stderr += s) });
+      return [status, stdout, stderr];
+    };
+    for (const [argv, code] of [
+      [['import', 'jsonld', join(jsonLdDir, 'crepes.json'), '--language', 'fr'], 0],
+      [['import', 'jsonld', join(jsonLdDir, 'tarte.json'), '--language', 'fr', '--json'], 0],
+      [['import', 'jsonld', join(gramConvertDir, 'tarte.gram'), '--language', 'fr', '--json'], 1],
+      [['import', 'jsonld', join(jsonLdDir, 'crepes.json')], 2],
     ] as const) {
       const run = installed(...argv);
       expect([run.status, run.stdout, run.stderr], argv.join(' ')).toEqual([code, ...(await sources(...argv)).slice(1)]);

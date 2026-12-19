@@ -1,0 +1,39 @@
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    { "@type": "WebPage", "name": "Crêpes" },
+    {
+      "@type": "Recipe",
+      "name": "Crêpes de la Chandeleur",
+      "description": "Des crêpes fines et souples.",
+      "recipeYield": ["12", "12 crêpes"],
+      "prepTime": "PT10M",
+      "cookTime": "PT30M",
+      "totalTime": "PT1H40M",
+      "recipeCategory": "Dessert",
+      "recipeCuisine": "Française",
+      "keywords": "crêpes, chandeleur",
+      "author": { "@type": "Person", "name": "Ana" },
+      "inLanguage": "fr",
+      "recipeIngredient": ["250 g de farine", "4 œufs", "50 cl de lait", "1 pincée de sel", "30 g de beurre fondu"],
+      "recipeInstructions": [
+        {
+          "@type": "HowToSection",
+          "name": "Pâte",
+          "itemListElement": [
+            { "@type": "HowToStep", "text": "Verser la farine dans un saladier et ajouter les œufs." },
+            { "@type": "HowToStep", "text": "Ajouter le lait petit à petit en fouettant, puis le beurre." },
+            { "@type": "HowToStep", "text": "Laisser reposer 1 heure." }
+          ]
+        },
+        {
+          "@type": "HowToSection",
+          "name": "Cuisson",
+          "itemListElement": [
+            { "@type": "HowToStep", "text": "Cuire les crêpes 1 à 2 minutes de chaque côté dans une poêle chaude." }
+          ]
+        }
+      ]
+    }
+  ]
+}

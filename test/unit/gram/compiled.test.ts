@@ -94,6 +94,11 @@ describe('reading the compiled model', () => {
     'packages/export-schema-org/src/meta.ts',
     'packages/export-schema-org/src/adapter.ts',
     'packages/gram-convert/src/main.ts',
+    'packages/import-jsonld/src/read.ts',
+    'packages/import-jsonld/src/map.ts',
+    'packages/import-jsonld/src/fidelity.ts',
+    'packages/import-jsonld/src/import.ts',
+    'packages/import-jsonld/src/adapter.ts',
   ])('%s holds no type assertion', (file) => {
     expect(typeAssertions(readFileSync(file, 'utf8'))).toEqual([]);
   });
