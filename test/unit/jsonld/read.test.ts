@@ -121,9 +121,56 @@ describe('readJsonLd: instructions', () => {
     expect(r.sections.flatMap((s) => s.steps.map((step) => step.text))).toEqual(['Cuire.', 'Dorer.']);
     expect(r.losses).toEqual([
       { what: 'step image', reason: 'unmapped', location: { kind: 'pointer', pointer: '/recipeInstructions/0/image' } },
+      { what: 'step url', reason: 'unmapped', location: { kind: 'pointer', pointer: '/recipeInstructions/0/url' } },
       { what: 'section name "B"', reason: 'nestedSection', location: { kind: 'pointer', pointer: '/recipeInstructions/1/itemListElement/0/name' } },
       { what: 'instruction 42', reason: 'unreadable', location: { kind: 'pointer', pointer: '/recipeInstructions/2' } },
       { what: 'instruction {"@type":"HowToStep"}', reason: 'unreadable', location: { kind: 'pointer', pointer: '/recipeInstructions/3' } },
+    ]);
+  });
+});
+
+describe('readJsonLd: what instruction nodes hold besides their text', () => {
+  it('reports a step url, and a position the reading order does not carry', () => {
+    const r = read(
+      recipe({
+        recipeInstructions: [
+          { '@type': 'HowToStep', position: 1, text: 'Mélanger.', url: 'https://example.com/#etape-1' },
+          { '@type': 'HowToStep', position: '2', text: 'Cuire.' },
+          { '@type': 'HowToStep', position: 5, text: 'Servir.' },
+        ],
+      }),
+    );
+
+    expect(r.sections[0]?.steps.map((s) => s.text)).toEqual(['Mélanger.', 'Cuire.', 'Servir.']);
+    expect(r.losses).toEqual([
+      { what: 'step url', reason: 'unmapped', location: { kind: 'pointer', pointer: '/recipeInstructions/0/url' } },
+      { what: 'step position 5', reason: 'position', location: { kind: 'pointer', pointer: '/recipeInstructions/2/position' } },
+    ]);
+  });
+
+  it('reports the properties of a section and of a tip it does not read', () => {
+    const r = read(
+      recipe({
+        recipeInstructions: [
+          {
+            '@type': 'HowToSection',
+            name: 'Pâte',
+            text: 'Une pâte brisée.',
+            description: 'À préparer la veille.',
+            image: 'https://example.com/pate.jpg',
+            url: 'https://example.com/#pate',
+            itemListElement: ['Pétrir.', { '@type': 'HowToTip', text: 'Ne pas trop travailler.', image: 'https://example.com/t.jpg' }],
+          },
+        ],
+      }),
+    );
+
+    expect(r.losses).toEqual([
+      { what: 'section text', reason: 'unmapped', location: { kind: 'pointer', pointer: '/recipeInstructions/0/text' } },
+      { what: 'section description', reason: 'unmapped', location: { kind: 'pointer', pointer: '/recipeInstructions/0/description' } },
+      { what: 'section image', reason: 'unmapped', location: { kind: 'pointer', pointer: '/recipeInstructions/0/image' } },
+      { what: 'section url', reason: 'unmapped', location: { kind: 'pointer', pointer: '/recipeInstructions/0/url' } },
+      { what: 'tip image', reason: 'unmapped', location: { kind: 'pointer', pointer: '/recipeInstructions/0/itemListElement/1/image' } },
     ]);
   });
 });

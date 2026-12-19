@@ -43,7 +43,7 @@ describe('importJsonLd', () => {
     expect(exported.value).toMatchObject({
       name: source.name,
       description: source.description,
-      recipeYield: ['12'],
+      recipeYield: source.recipeYield,
       prepTime: 'PT10M',
       cookTime: 'PT30M',
       totalTime: 'PT1H40M',

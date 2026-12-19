@@ -186,8 +186,10 @@ function readRecipe(node: Node, pointer: string): JsonLdRecipe {
   return recipe;
 }
 
-/** Keys of a step the reader reads or that only place it in a page. */
-const STEP_KEYS = new Set(['text', 'name', 'itemListElement', 'url', 'position']);
+/** The keys the reader reads, by kind of instruction node; `position` is checked apart. */
+const STEP_KEYS = new Set(['text', 'name', 'itemListElement']);
+const SECTION_KEYS = new Set(['name', 'itemListElement']);
+const TIP_KEYS = new Set(['text']);
 
 /** The sections of `recipeInstructions`, and the tips they hold, in document order. */
 function readInstructions(
@@ -205,10 +207,21 @@ function readInstructions(
     sections.push(section);
     return section;
   };
-  const readStep = (step: Node, where: string, into: () => JsonLdSection) => {
-    for (const key of Object.keys(step)) {
-      if (!key.startsWith('@') && !STEP_KEYS.has(key)) lose(`step ${key}`, 'unmapped', at(where, key));
+  /**
+   * Every key of an instruction node the reader does not read is a loss (a step or section
+   * `url`, `image`, `description`…). `position` is carried by the reading order when it equals
+   * the node's ordinal in its list, counted from 1; otherwise it is a loss too.
+   */
+  const unread = (node: Node, where: string, what: string, keys: ReadonlySet<string>, ordinal: number) => {
+    for (const key of Object.keys(node)) {
+      if (key.startsWith('@') || keys.has(key)) continue;
+      const value = node[key];
+      if (key === 'position' && (value === ordinal || value === String(ordinal))) continue;
+      lose(key === 'position' ? `${what} position ${show(value)}` : `${what} ${key}`, key === 'position' ? 'position' : 'unmapped', at(where, key));
     }
+  };
+  const readStep = (step: Node, where: string, into: () => JsonLdSection, ordinal: number) => {
+    unread(step, where, 'step', STEP_KEYS, ordinal);
     const text = typeof step['text'] === 'string' && step['text'].trim() !== '' ? step['text'] : undefined;
     const name = typeof step['name'] === 'string' && step['name'].trim() !== '' ? step['name'] : undefined;
     if (text !== undefined) {
@@ -227,16 +240,19 @@ function readInstructions(
     lose(`instruction ${show(step)}`, 'unreadable', where);
   };
   const read = (value: unknown, where: string, into: () => JsonLdSection, nested: boolean) => {
-    for (const [item, itemAt] of asList(value, where)) {
+    for (const [index, [item, itemAt]] of asList(value, where).entries()) {
+      const ordinal = index + 1;
       if (typeof item === 'string') {
         // One text holding the whole method: one step per line, as a cook reads it.
         const lines = item.split(/\r?\n/).filter((l) => l.trim() !== '');
         for (const line of lines) into().steps.push({ text: line, pointer: itemAt });
       } else if (isA(item, 'HowToTip')) {
+        unread(item, itemAt, 'tip', TIP_KEYS, ordinal);
         if (typeof item['text'] === 'string' && item['text'].trim() !== '') tips.push({ text: item['text'], pointer: at(itemAt, 'text') });
         else lose(`instruction ${show(item)}`, 'unreadable', itemAt);
       } else if (isA(item, 'HowToSection')) {
         const name = typeof item['name'] === 'string' && item['name'].trim() !== '' ? item['name'] : null;
+        unread(item, itemAt, 'section', SECTION_KEYS, ordinal);
         if (nested) {
           // Gram sections do not nest: the steps stay in the enclosing section, the name is lost.
           if (name !== null) lose(`section name ${show(name)}`, 'nestedSection', at(itemAt, 'name'));
@@ -247,7 +263,7 @@ function readInstructions(
         sections.push(section);
         read(item['itemListElement'], at(itemAt, 'itemListElement'), () => section, true);
       } else if (isA(item, 'HowToStep') || isA(item, 'HowToDirection')) {
-        readStep(item, itemAt, into);
+        readStep(item, itemAt, into, ordinal);
       } else {
         lose(`instruction ${show(item)}`, 'unreadable', itemAt);
       }

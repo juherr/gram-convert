@@ -1,16 +1,19 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { languagePack } from '@wordpress-to-gram/import-core';
+import { languagePack, type ImageResolver, type SourceMetadata } from '@wordpress-to-gram/import-core';
 import { checkJsonLdFidelity, mapJsonLdRecipe, readJsonLd, type JsonLdRecipe } from '@wordpress-to-gram/import-jsonld';
 
 const fr = languagePack('fr');
 
-function setup(input: unknown) {
+function setup(input: unknown, { metadata, resolveImage }: { metadata?: SourceMetadata; resolveImage?: ImageResolver } = {}) {
   const read = readJsonLd(input);
   if (read.status !== 'read') throw new Error(JSON.stringify(read.diagnostics));
-  const draft = mapJsonLdRecipe(read.recipe, { language: fr });
+  const draft = mapJsonLdRecipe(read.recipe, { language: fr, ...(metadata ? { metadata } : {}), ...(resolveImage ? { resolveImage } : {}) });
   const check = (edit: (gram: string) => string = (g) => g, article = draft.article, recipe: JsonLdRecipe = read.recipe) =>
-    checkJsonLdFidelity({ recipe, gram: edit(draft.gram), article, review: draft.review, losses: draft.losses }, { pack: fr }).map((e) => e.code);
+    checkJsonLdFidelity(
+      { recipe, gram: edit(draft.gram), article, review: draft.review, losses: draft.losses },
+      { pack: fr, ...(resolveImage ? { resolveImage } : {}) },
+    ).map((e) => e.code);
   return { draft, check };
 }
 const crepes = () => setup(readFileSync('test/fixtures/jsonld/crepes.json', 'utf8'));
@@ -48,13 +51,68 @@ describe('checkJsonLdFidelity', () => {
     expect(check(swap('## Cuisson', '## Poêle'))).toEqual(['section-lost', 'section-added']);
   });
 
+  it('checks the section headings as an ordered sequence, repeated names included', () => {
+    const section = (name: string, ...steps: string[]) => ({ '@type': 'HowToSection', name, itemListElement: steps.map((text) => ({ '@type': 'HowToStep', text })) });
+    const { draft, check } = setup({
+      '@type': 'Recipe',
+      recipeInstructions: [section('Garniture', 'Couper les pommes.'), section('Pâte', 'Étaler la pâte.'), section('Garniture', 'Disposer les pommes.')],
+    });
+
+    expect(draft.gram).toContain('## Garniture\n\nCouper les pommes.\n\n## Pâte\n\nÉtaler la pâte.\n\n## Garniture\n\nDisposer les pommes.\n');
+    expect(check()).toEqual([]);
+    // The second "Garniture" heading removed: its name is still among the titles, not in its place.
+    expect(check(swap('\n## Garniture\n\nDisposer', '\nDisposer'))).toEqual(['section-lost', 'step-moved']);
+    // A heading repeated where the source has none.
+    expect(check(swap('\nÉtaler la pâte.\n', '\nÉtaler la pâte.\n\n## Pâte\n'))).toEqual(['section-added']);
+    // Two sections in the other order, each with its steps.
+    const reordered = (g: string) =>
+      g.replace('## Garniture\n\nCouper les pommes.\n\n## Pâte\n\nÉtaler la pâte.\n', '## Pâte\n\nÉtaler la pâte.\n\n## Garniture\n\nCouper les pommes.\n');
+    expect(check(reordered)).toEqual(['section-lost', 'section-added', 'text-added', 'step-moved', 'step-missing']);
+  });
+
   it('reports a yield, a duration or a property the frontmatter lost', () => {
     const { check } = crepes();
 
-    expect(check(swap('portions: 12\n', ''))).toEqual(['yield-missing', 'yield-missing']);
+    expect(check(swap('portions: 12\n', ''))).toEqual(['yield-missing']);
+    expect(check(swap("makes: '12 crêpes'\n", ''))).toEqual(['yield-missing']);
+    expect(check(swap("makes: '12 crêpes'\n", "makes: '10 crêpes'\n"))).toEqual(['yield-missing']);
     expect(check(swap("prep_time: '10 min'\n", "prep_time: '15 min'\n"))).toEqual(['duration-missing']);
     expect(check(swap("description: 'Des crêpes fines et souples.'\n", ''))).toEqual(['property-missing']);
     expect(check(swap("tags: ['crêpes', 'chandeleur']\n", "tags: ['crêpes']\n"))).toEqual(['property-missing']);
+  });
+
+  it('compares the image and the dates with the values the source states', () => {
+    const source = {
+      '@type': 'Recipe',
+      image: 'https://example.com/tarte.jpg',
+      datePublished: '2024-03-01T09:30:00+01:00',
+      dateModified: '2024-03-05',
+      recipeInstructions: ['Cuire.'],
+    };
+    const { draft, check } = setup(source, { resolveImage: (url) => (url.endsWith('/tarte.jpg') ? 'images/tarte.jpg' : null) });
+
+    expect(draft.gram).toContain("image: 'images/tarte.jpg'\n");
+    expect(draft.gram).toContain("date: 2024-03-01\npublished: '2024-03-01T08:30:00Z'\nlastUpdated: 2024-03-05\nupdated: '2024-03-05'\n");
+    expect(check()).toEqual([]);
+    // A present but different value is not carried.
+    expect(check(swap("image: 'images/tarte.jpg'", "image: 'images/autre.jpg'"))).toEqual(['property-missing']);
+    expect(check(swap("image: 'images/tarte.jpg'", "image: 'https://example.com/tarte.jpg'"))).toEqual(['property-missing']);
+    expect(check(swap('date: 2024-03-01', 'date: 2024-03-02'))).toEqual(['property-missing']);
+    expect(check(swap("published: '2024-03-01T08:30:00Z'", "published: '2024-03-01T09:30:00Z'"))).toEqual(['property-missing']);
+    expect(check(swap('lastUpdated: 2024-03-05', 'lastUpdated: 2024-03-06'))).toEqual(['property-missing']);
+    expect(check(swap("updated: '2024-03-05'", "updated: '2024-03-06'"))).toEqual(['property-missing']);
+    // Without the resolver, the check expects the URL itself.
+    const plain = setup(source);
+    expect(plain.draft.gram).toContain("image: 'https://example.com/tarte.jpg'\n");
+    expect(plain.check()).toEqual([]);
+  });
+
+  it('exempts an image or a date only when a loss reports it', () => {
+    const source = { '@type': 'Recipe', image: 'https://example.com/tarte.jpg', datePublished: '1er mars 2024', recipeInstructions: ['Cuire.'] };
+    const { draft, check } = setup(source, { metadata: { image: { url: 'https://example.com/autre.jpg' } } });
+
+    expect(draft.losses.map((l) => l.reason)).toEqual(['notIsoDate', 'overridden']);
+    expect(check()).toEqual([]);
   });
 
   it('keeps the toolchain verdict apart', () => {
@@ -69,6 +127,17 @@ describe('checkJsonLdFidelity', () => {
 
     expect(check()).toEqual([]);
     expect(check(undefined, draft.article.replace('Voir https://example.com/pate.', ''))).toEqual(['step-missing']);
+  });
+
+  it('accepts a section whose every step moved only when the article holds its name', () => {
+    const section = (name: string, ...steps: string[]) => ({ '@type': 'HowToSection', name, itemListElement: steps });
+    const { draft, check } = setup({
+      '@type': 'Recipe',
+      recipeInstructions: [section('Pâte', 'Mélanger.'), section('Sauce (option)', 'Voir https://example.com/sauce.'), section('Cuisson', 'Cuire.')],
+    });
+
+    expect(check()).toEqual([]);
+    expect(check(undefined, draft.article.replace('## Sauce \\(option\\)\n\n', ''))).toEqual(['section-lost']);
   });
 
   it('accepts what a reported loss locates', () => {

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { languagePack, type SourceMetadata } from '@wordpress-to-gram/import-core';
-import { mapJsonLdRecipe, readJsonLd, type JsonLdDraft } from '@wordpress-to-gram/import-jsonld';
+import { mapJsonLdRecipe, MOVED_SECTION_REASON, MOVED_STEP_REASON, readJsonLd, type JsonLdDraft } from '@wordpress-to-gram/import-jsonld';
 
 const fr = languagePack('fr');
 
@@ -24,6 +24,7 @@ category: 'Dessert'
 tags: ['crêpes', 'chandeleur']
 language: fr
 portions: 12
+makes: '12 crêpes'
 description: 'Des crêpes fines et souples.'
 cuisine: 'Française'
 author: ['Ana']
@@ -93,7 +94,8 @@ Cuire les crêpes ~_{1-2 minutes} de chaque côté dans une poêle chaude.
     expect(map(recipe({ recipeYield: '1 tarte de 24 cm', recipeInstructions: ['Cuire.'] })).yields).toEqual({ makes: '1 tarte de 24 cm' });
     const draft = map(recipe({ recipeYield: ['6', '6 parts', '1 tarte'], prepTime: 'PT0M', cookTime: 'P1W', recipeInstructions: ['Cuire.'] }));
 
-    expect(draft.yields).toEqual({ portions: '6' });
+    // "6 parts" may say what the 6 are: it is kept as makes, not collapsed on its number.
+    expect(draft.yields).toEqual({ portions: '6', makes: '6 parts' });
     expect(draft.extras).toEqual({});
     expect(draft.losses).toEqual([
       { what: 'prepTime "PT0M"', reason: 'zero', location: pointer('/prepTime') },
@@ -121,9 +123,31 @@ Cuire les crêpes ~_{1-2 minutes} de chaque côté dans une poêle chaude.
     ]);
   });
 
-  it('reports the name of a section left without a step', () => {
-    const draft = map(recipe({ recipeInstructions: [{ '@type': 'HowToSection', name: 'Service', itemListElement: ['Voir https://example.com'] }, 'Cuire.'] }));
+  it('reports the name of a section the source gives no step', () => {
+    const draft = map(recipe({ recipeInstructions: [{ '@type': 'HowToSection', name: 'Service', itemListElement: [] }, 'Cuire.'] }));
 
     expect(draft.losses).toEqual([{ what: 'section name "Service"', reason: 'noSteps', location: pointer('/recipeInstructions/0/name') }]);
+  });
+
+  it('keeps the name of a section whose every step moves to the article, as a heading above them', () => {
+    const section = (name: string, ...steps: string[]) => ({ '@type': 'HowToSection', name, itemListElement: steps });
+    const draft = map(
+      recipe({
+        recipeInstructions: [
+          section('Pâte', 'Mélanger.'),
+          section('Sauce (option)', 'Voir https://example.com/sauce.', 'Ou https://example.com/autre.'),
+          section('Cuisson', 'Cuire.'),
+        ],
+      }),
+    );
+
+    expect(draft.gram).toContain('## Pâte\n\nMélanger.\n\n## Cuisson\n\nCuire.\n');
+    expect(body(draft.article)).toBe('## Sauce \\(option\\)\n\nVoir https://example.com/sauce.\n\nOu https://example.com/autre.');
+    expect(draft.review.movedToArticle).toEqual([
+      { source: 'Sauce (option)', reason: MOVED_SECTION_REASON },
+      { source: 'Voir https://example.com/sauce.', reason: MOVED_STEP_REASON },
+      { source: 'Ou https://example.com/autre.', reason: MOVED_STEP_REASON },
+    ]);
+    expect(draft.losses).toEqual([]);
   });
 });

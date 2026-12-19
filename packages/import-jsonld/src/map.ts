@@ -34,6 +34,7 @@ import {
   type LanguagePack,
   type SourceMetadata,
 } from '@wordpress-to-gram/import-core';
+import { sourceDate } from './date.js';
 import { gramDuration } from './duration.js';
 import type { DurationProperty, JsonLdRecipe, JsonLdText } from './read.js';
 
@@ -42,6 +43,8 @@ export const JSONLD_REVIEW_METHOD = 'structured mapping (JSON-LD)';
 
 /** Why a step left the Gram for the article. */
 export const MOVED_STEP_REASON = 'links or Gram-reserved characters cannot live in Gram text';
+/** Why a section name left the Gram for the article: every step of the section went there. */
+export const MOVED_SECTION_REASON = 'every step of the section moved to the article';
 /** Why an ingredient no step names is declared in a step of its own. */
 export const DECLARATION_REASON = 'step declaring recipeIngredient entries no instruction names';
 /** The loss a declaration line records: the source does not say which step uses them. */
@@ -73,8 +76,6 @@ const DURATION_KEY: Readonly<Record<DurationProperty, 'prep_time' | 'cook_time' 
   totalTime: 'total_time',
 };
 
-const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
-const ZONED = /^(\d{4}-\d{2}-\d{2})T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/;
 
 /** Maps a read recipe to a Gram draft. */
 export function mapJsonLdRecipe(recipe: JsonLdRecipe, { language: pack, metadata: given = {}, resolveImage = () => null }: MapOptions): JsonLdDraft {
@@ -101,7 +102,7 @@ export function mapJsonLdRecipe(recipe: JsonLdRecipe, { language: pack, metadata
     ['updated', recipe.dateModified, 'dateModified'],
   ] as const) {
     if (!value) continue;
-    const date = sourceDate(value.text.trim());
+    const date = sourceDate(value.text);
     if (date === null) lose(`${what} ${JSON.stringify(value.text)}`, 'notIsoDate', value);
     else fill(key, date, value, what);
   }
@@ -150,6 +151,13 @@ export function mapJsonLdRecipe(recipe: JsonLdRecipe, { language: pack, metadata
   type Step = { text: string; source: JsonLdText };
   const sections: { name: string | null; steps: Step[] }[] = recipe.sections.map((section) => ({ name: section.name, steps: [] }));
   recipe.sections.forEach((section, s) => {
+    // A named section whose every step goes to the article takes its name there, as a heading
+    // above them, so the boundary is not lost.
+    const name = section.name?.replace(/\s+/g, ' ').trim() ?? '';
+    if (name !== '' && section.steps.length && section.steps.every((step) => unsafeInGram(step.text.replace(/\s+/g, ' ').trim()))) {
+      article.push(`## ${markdownLiteral(name)}`);
+      review.movedToArticle.push({ source: name, reason: MOVED_SECTION_REASON });
+    }
     for (const step of section.steps) {
       const text = step.text.replace(/\s+/g, ' ').trim();
       if (unsafeInGram(text)) {
@@ -171,7 +179,7 @@ export function mapJsonLdRecipe(recipe: JsonLdRecipe, { language: pack, metadata
     }
   });
   for (const section of recipe.sections) {
-    if (section.name !== null && !sections[recipe.sections.indexOf(section)]?.steps.length) {
+    if (section.name !== null && !section.steps.length) {
       lose(`section name ${JSON.stringify(section.name)}`, 'noSteps', { text: section.name, pointer: `${section.pointer ?? ''}/name` });
     }
   }
@@ -291,20 +299,10 @@ export function mapJsonLdRecipe(recipe: JsonLdRecipe, { language: pack, metadata
 /** The primary subtag of a language tag, lower-cased (`fr-FR` → `fr`). */
 const primary = (tag: string) => tag.trim().toLowerCase().split('-')[0] ?? '';
 
-/** A Schema.org date as the metadata holds it, or null when it is neither a day nor a zoned date-time. */
-function sourceDate(value: string): SourceMetadata['published'] | null {
-  if (ISO_DAY.test(value)) return { day: value };
-  const zoned = ZONED.exec(value);
-  const time = zoned ? Date.parse(value) : Number.NaN;
-  if (!zoned || Number.isNaN(time)) return null;
-  // The day is the source's own; the instant is its UTC reading, to the second.
-  return { day: zoned[1] ?? '', instant: new Date(time).toISOString().replace(/\.\d{3}Z$/, 'Z') };
-}
-
 /**
- * `recipeYield` as the frontmatter can say it: a whole number is `portions`, another text the
- * first `makes`, as written. A value repeating the portions' number ("6 parts" beside "6") says
- * nothing more; any other value is a loss.
+ * `recipeYield` as the frontmatter can say it: the first whole number is `portions`, the first
+ * other text `makes`, as written ("6" and "6 tartes" give both). Nothing is collapsed on a shared
+ * number, since "6 tartes" beside "6" may say what the 6 are; any further value is a loss.
  */
 function yieldsOf(values: JsonLdText[], lose: (what: string, reason: string, value: JsonLdText) => void): { portions?: string; makes?: string } {
   const yields: { portions?: string; makes?: string } = {};
@@ -312,9 +310,7 @@ function yieldsOf(values: JsonLdText[], lose: (what: string, reason: string, val
   if (whole) yields.portions = String(Number(whole.text));
   for (const value of values) {
     if (value === whole) continue;
-    const numbers = value.text.match(/\d+(?:[.,]\d+)?/g) ?? [];
-    if (yields.portions !== undefined && numbers.length === 1 && Number(numbers[0]) === Number(yields.portions)) continue;
-    if (yields.portions === undefined && yields.makes === undefined && value.text.trim() !== '' && !/^\s*0+\s*$/.test(value.text)) {
+    if (yields.makes === undefined && value.text.trim() !== '' && !/^\s*\d+\s*$/.test(value.text)) {
       yields.makes = value.text.replace(/\s+/g, ' ').trim();
       continue;
     }

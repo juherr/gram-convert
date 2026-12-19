@@ -480,27 +480,33 @@ structured import*, #15), with no `Line[]`: what the source states is mapped, ne
   Instructions are a text (one step per line), strings, `HowToStep`s (`text`, else the
   `HowToDirection`s they hold, else `name`) and `HowToSection`s; a `HowToTip` is kept apart.
   What it cannot carry is a located loss: a property it does not map (`nutrition`,
-  `aggregateRating`…), a step `name` that says more than the start of its text, a step image,
-  the name of a nested section (Gram sections do not nest; its steps stay in the enclosing
+  `aggregateRating`…), a step `name` that says more than the start of its text, a step `url`
+  or `image`, a `position` the reading order does not carry, any other key of a step, a section
+  or a tip, the name of a nested section (Gram sections do not nest; its steps stay in the enclosing
   one), an unreadable value. Temporary until Gram ships a library reader (gram#468): the Gram
   CLI's reader is internal to `gram import`.
 - `map` (`mapJsonLdRecipe`): each section keeps its name (an untitled run of steps after a
   section opens an untitled `##` section); step texts are annotated by `import-core`
-  (temperatures, durations, then `linkIngredient` over every step in reading order); a
+  (temperatures, durations, then `linkIngredient` over every step in reading order); a step
+  Gram cannot hold goes to the article, and a named section whose every step goes there takes
+  its name there too, as a heading above them; a
   `recipeIngredient` no step names is declared in a leading step (`noGrouping` loss), one
   `import-core` cannot write in Gram markup is kept in the article (`reservedCharacter`), a "+"
   quantity no step states is a loss (`plusQuantity`). The caller's `SourceMetadata` wins over the
   source (`overridden` loss); dates are a day or a zoned date-time (`notIsoDate` otherwise);
-  `recipeYield` is `portions` when a whole number, else the first `makes`, a value repeating the
-  portions' number says nothing more and any other one is a loss; ISO 8601 durations are
+  `recipeYield`'s first whole number is `portions` and its first other text `makes`, as written
+  (nothing is collapsed on a shared number: "6" and "6 tartes" give both), any further value a
+  loss; ISO 8601 durations are
   written component by component (`gramDuration`: `PT90M` stays `90 min`; years, months, weeks
   and zero are losses). `documentFrontmatter`'s extras carry `description`, `cuisine`, `author`
   and the three duration keys Schema.org export reads.
 - `fidelity` (`checkJsonLdFidelity`): against the structured source, every `recipeIngredient`
   item paired with a usage of its id (amount and unit equal), every step text kept in order and
   in its section (after the review's rewrites, or in the article when the review moved it),
-  every section name kept, every yield, duration and mapped property carried, unless a reported
-  loss locates that value. Codes: `ingredient-missing`, `ingredient-mismatch`,
+  the section names kept as an ordered sequence (untitled sections and repeated names included;
+  a fully moved section's name in the article), every yield, duration and mapped property
+  carried with its value (the image as the resolver maps it, each date as its day and its UTC
+  instant), unless a reported loss locates that value. Codes: `ingredient-missing`, `ingredient-mismatch`,
   `ingredient-added`, `step-missing`, `step-changed`, `step-moved`, `text-added`,
   `section-lost`, `section-added`, `yield-missing`, `duration-missing`, `property-missing`; the
   toolchain's `gram-parse-error`, `gram-not-formatted` and `gram-warning` decide `validity` only.

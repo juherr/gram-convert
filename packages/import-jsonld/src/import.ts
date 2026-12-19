@@ -34,7 +34,7 @@ export function importJsonLd(input: unknown, options: ImportOptions): ImportResu
     };
   }
   const draft = mapJsonLdRecipe(recipe, { language, metadata, ...(resolveImage ? { resolveImage } : {}) });
-  const errors = checkJsonLdFidelity({ recipe, gram: draft.gram, article: draft.article, review: draft.review, losses: draft.losses }, { pack: language });
+  const errors = checkJsonLdFidelity({ recipe, gram: draft.gram, article: draft.article, review: draft.review, losses: draft.losses }, { pack: language, ...(resolveImage ? { resolveImage } : {}) });
   const toolchain = errors.filter((e) => TOOLCHAIN_CODES.has(e.code));
   const sourceUrl = draft.metadata.sourceUrl;
   const provenance: Provenance = { format: 'jsonld', ...(sourceUrl ? { sourceUrl } : {}) };

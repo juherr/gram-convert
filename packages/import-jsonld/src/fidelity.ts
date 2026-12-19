@@ -5,7 +5,7 @@
  *
  * - every `recipeIngredient` item paired with a usage of its id, amount and unit equal;
  * - every step text kept, in its section and in order (or moved to the article, as the review says);
- * - every `HowToSection` boundary kept as a Gram section with its name;
+ * - every `HowToSection` boundary kept as a Gram section with its name, in the source's order;
  * - every yield, duration and mapped property carried, or reported as a loss.
  *
  * Comparisons go through `normalizeTypography` and ignore whitespace, as the Line[] check does.
@@ -22,8 +22,10 @@ import {
   sourceAmount,
   type Amount,
   type ConversionReview,
+  type ImageResolver,
   type LanguagePack,
 } from '@wordpress-to-gram/import-core';
+import { sourceDate } from './date.js';
 import { gramDuration } from './duration.js';
 import type { JsonLdRecipe, JsonLdText } from './read.js';
 
@@ -65,8 +67,14 @@ export interface JsonLdFidelityInput {
 
 const squash = (s: string) => normalizeTypography(s).replace(/\s+/g, '').normalize('NFC');
 
+export interface JsonLdFidelityOptions {
+  pack: LanguagePack;
+  /** The resolver the mapping used: the frontmatter `image` is its answer, else the URL. */
+  resolveImage?: ImageResolver;
+}
+
 /** Checks a draft against its JSON-LD source. */
-export function checkJsonLdFidelity(input: JsonLdFidelityInput, { pack }: { pack: LanguagePack }): JsonLdFidelityError[] {
+export function checkJsonLdFidelity(input: JsonLdFidelityInput, { pack, resolveImage = () => null }: JsonLdFidelityOptions): JsonLdFidelityError[] {
   const errors: JsonLdFidelityError[] = [];
   const { recipe, review } = input;
   const reported = new Set(input.losses.flatMap((l) => (l.location?.kind === 'pointer' ? [l.location.pointer] : [])));
@@ -79,10 +87,17 @@ export function checkJsonLdFidelity(input: JsonLdFidelityInput, { pack }: { pack
   const accepted = new Set(review.acceptedWarnings.map((w) => w.code));
   for (const w of toolchain.warnings) if (!accepted.has(w.code)) errors.push({ code: 'gram-warning', detail: `${w.code}: ${w.message}` });
   const compiled = toolchain.compiled;
-  const article = squash(input.article);
+  // The article writes source text literally (Markdown escapes, HTML entities): read it back.
+  const article = squash(
+    input.article
+      .replace(/\\(.)/g, '$1')
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&amp;/g, '&'),
+  );
   checkIngredients(recipe, compiled, input.article, pack, reported, errors);
   checkSteps(recipe, compiled, review, article, errors);
-  checkFrontmatter(recipe, compiled, article, reported, errors);
+  checkFrontmatter(recipe, compiled, article, resolveImage, reported, errors);
   return errors;
 }
 
@@ -156,26 +171,38 @@ function checkSteps(recipe: JsonLdRecipe, compiled: Compiled, review: Conversion
       }
       kept.push({ text: squash(rewrite(step.text)), source: step });
     }
-    if (!kept.length) continue;
+    if (!kept.length) {
+      // Every step moved: the section's name must be in the article with them.
+      const name = section.name?.replace(/\s+/g, ' ').trim() ?? '';
+      if (name !== '' && section.steps.length && !article.includes(squash(name))) {
+        errors.push({ code: 'section-lost', detail: `section ${JSON.stringify(name)}, moved to the article but not found there`, pointer: `${section.pointer ?? ''}/name` });
+      }
+      continue;
+    }
     names.push(section.name?.replace(/\s+/g, ' ').trim() ?? '');
     for (const k of kept) expected.push({ ...k, section: names.length - 1 });
   }
   // The Gram steps, declaration lines (ingredient markup and commas only) left out, each with
-  // the ordinal of its section among those holding one.
+  // the ordinal of its section among the kept ones.
   const actual: { text: string; section: number }[] = [];
   const titles: string[] = [];
   for (const section of compiled.sections) {
     const steps = stepsOf(section).filter(
       (step) => !step.content.every((t) => (typeof t === 'string' ? /^[\s,]*$/.test(t) : ingredientToken(t, section) !== null)),
     );
-    if (!steps.length) continue;
+    // A section of declaration lines only is no boundary of the source; a titled one with no
+    // step at all is a heading the source does not have.
+    if (!steps.length && (stepsOf(section).length > 0 || !section.title)) continue;
     titles.push(section.title ?? '');
     for (const step of steps) actual.push({ text: squash(step.content.map((t) => tokenText(t, compiled)).join(' ')), section: titles.length - 1 });
   }
-  const titledSource = names.some((n) => n !== '');
-  if (titledSource || titles.some((t) => t !== '')) {
-    for (const name of names) if (name !== '' && !titles.includes(name)) errors.push({ code: 'section-lost', detail: `section ${JSON.stringify(name)}` });
-    for (const title of titles) if (title !== '' && !names.includes(title)) errors.push({ code: 'section-added', detail: `section ${JSON.stringify(title)}` });
+  // Boundaries are a sequence, untitled sections included: a heading removed, added, repeated
+  // or put in another order leaves a name or a title out of their longest common subsequence.
+  const { left, right, pairs } = aligned(names, titles);
+  if (names.some((n) => n !== '') || titles.some((t) => t !== '')) {
+    const label = (name: string) => (name === '' ? 'untitled section' : `section ${JSON.stringify(name)}`);
+    for (const i of left) errors.push({ code: 'section-lost', detail: `${label(names[i] ?? '')} (${i + 1} of ${names.length})` });
+    for (const i of right) errors.push({ code: 'section-added', detail: `${label(titles[i] ?? '')} (${i + 1} of ${titles.length})` });
   }
   let j = 0;
   for (const [i, want] of expected.entries()) {
@@ -190,8 +217,11 @@ function checkSteps(recipe: JsonLdRecipe, compiled: Compiled, review: Conversion
       continue;
     }
     for (const extra of actual.slice(j, found)) errors.push({ code: 'text-added', detail: JSON.stringify(extra.text) });
+    // A step is moved when its Gram section stands for another source section; one in a
+    // section the source does not have is already reported by section-added.
     const got = actual[found];
-    if (got && got.section !== want.section) {
+    const stands = got ? pairs.get(got.section) : undefined;
+    if (got && (stands === undefined ? !right.includes(got.section) : stands !== want.section)) {
       errors.push({ code: 'step-moved', detail: `${JSON.stringify(want.source.text)} is in section ${JSON.stringify(titles[got.section])}`, pointer: want.source.pointer });
     }
     j = found + 1;
@@ -199,7 +229,43 @@ function checkSteps(recipe: JsonLdRecipe, compiled: Compiled, review: Conversion
   for (const extra of actual.slice(j)) errors.push({ code: 'text-added', detail: JSON.stringify(extra.text) });
 }
 
-function checkFrontmatter(recipe: JsonLdRecipe, compiled: Compiled, article: string, reported: Set<string>, errors: JsonLdFidelityError[]) {
+/**
+ * A longest common subsequence of `a` and `b`: the indexes each leaves out, and, for each index
+ * of `b` in it, the index of `a` it stands for.
+ */
+function aligned(a: readonly string[], b: readonly string[]): { left: number[]; right: number[]; pairs: Map<number, number> } {
+  const length: number[][] = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0));
+  const at = (i: number, j: number) => length[i]?.[j] ?? 0;
+  for (let i = a.length - 1; i >= 0; i -= 1) {
+    const row = length[i];
+    for (let j = b.length - 1; j >= 0; j -= 1) if (row) row[j] = a[i] === b[j] ? at(i + 1, j + 1) + 1 : Math.max(at(i + 1, j), at(i, j + 1));
+  }
+  const left: number[] = [];
+  const right: number[] = [];
+  const pairs = new Map<number, number>();
+  let i = 0;
+  let j = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) {
+      pairs.set(j, i);
+      i += 1;
+      j += 1;
+    } else if (at(i + 1, j) >= at(i, j + 1)) left.push(i++);
+    else right.push(j++);
+  }
+  while (i < a.length) left.push(i++);
+  while (j < b.length) right.push(j++);
+  return { left, right, pairs };
+}
+
+function checkFrontmatter(
+  recipe: JsonLdRecipe,
+  compiled: Compiled,
+  article: string,
+  resolveImage: ImageResolver,
+  reported: Set<string>,
+  errors: JsonLdFidelityError[],
+) {
   const meta: Record<string, unknown> = compiled.meta;
   const text = (key: string): string[] => {
     const v = meta[key];
@@ -208,11 +274,10 @@ function checkFrontmatter(recipe: JsonLdRecipe, compiled: Compiled, article: str
   const carried = (code: JsonLdFidelityCode, value: JsonLdText, ok: boolean) => {
     if (!ok && !reported.has(value.pointer)) errors.push({ code, detail: JSON.stringify(value.text), pointer: value.pointer });
   };
-  const portions = text('portions')[0];
+  // A whole number is the portions, any other yield the makes: each is carried as stated.
   for (const y of recipe.yields) {
-    const numbers = y.text.match(/\d+(?:[.,]\d+)?/g) ?? [];
-    const restates = portions !== undefined && numbers.length === 1 && Number(numbers[0]) === Number(portions);
-    carried('yield-missing', y, restates || text('makes').includes(squash(y.text)));
+    const whole = /^\s*\d+\s*$/.test(y.text);
+    carried('yield-missing', y, whole ? text('portions').includes(String(Number(y.text))) : text('makes').includes(squash(y.text)));
   }
   for (const [property, key] of [
     ['prepTime', 'prep_time'],
@@ -239,9 +304,21 @@ function checkFrontmatter(recipe: JsonLdRecipe, compiled: Compiled, article: str
   for (const k of recipe.keywords) {
     carried('property-missing', k, k.text.split(',').every((t) => t.trim() === '' || text('tags').includes(squash(t.trim()))));
   }
+  // Values, not presence: the image as the resolver maps it, and each date as its day and its
+  // instant (the day alone when the source gives no time).
+  const exactly = (key: string, want: string | undefined) => want !== undefined && meta[key] === want;
   const [image] = recipe.images;
-  if (image) carried('property-missing', image, text('image').length > 0);
-  if (recipe.datePublished) carried('property-missing', recipe.datePublished, text('published').length > 0);
-  if (recipe.dateModified) carried('property-missing', recipe.dateModified, text('updated').length > 0);
+  if (image) {
+    const url = image.text.trim();
+    carried('property-missing', image, exactly('image', resolveImage(url) ?? url));
+  }
+  for (const [value, dayKey, instantKey] of [
+    [recipe.datePublished, 'date', 'published'],
+    [recipe.dateModified, 'lastUpdated', 'updated'],
+  ] as const) {
+    if (!value) continue;
+    const date = sourceDate(value.text);
+    carried('property-missing', value, date !== null && exactly(dayKey, date.day) && exactly(instantKey, date.instant ?? date.day));
+  }
   for (const tip of recipe.tips) carried('property-missing', tip, article.includes(squash(tip.text)));
 }

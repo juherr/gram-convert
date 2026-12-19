@@ -95,6 +95,7 @@ describe('reading the compiled model', () => {
     'packages/export-schema-org/src/adapter.ts',
     'packages/gram-convert/src/main.ts',
     'packages/import-jsonld/src/read.ts',
+    'packages/import-jsonld/src/date.ts',
     'packages/import-jsonld/src/map.ts',
     'packages/import-jsonld/src/fidelity.ts',
     'packages/import-jsonld/src/import.ts',
