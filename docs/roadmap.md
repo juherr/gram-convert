@@ -115,16 +115,21 @@ Done: stages 1 to 4 (boundaries, typed compiled model, workspaces and build, ins
 Stage 5 (#83): `export-schema-org`, ported from astro-gram 567f1d7 (license decided at
 publication, maintainer's choice of 2026-12-19), with `gram-convert export schema-org`, merged.
 Stage 6 (#15): `import-jsonld` (reader, structured mapper, structured fidelity check) and
-`gram-convert import jsonld`; its use by the WordPress path is the next pull request. Then #18
-and the proof.
+`gram-convert import jsonld`, merged. Its use by the WordPress path is deferred: the bodies
+and metadata of the two WXR exports inspected hold no JSON-LD nor recipe-plugin data (ADR-0001,
+2026-12-19). Next: stage 7, #18 (a second language pack) and the proof.
 
 ### Later
 
-- Recipe-plugin structured data and Schema.org JSON-LD as extraction sources (#15).
+- Recipe-plugin structured data and Schema.org JSON-LD as extraction sources of the WordPress
+  path (#15, deferred): orchestration, priority, fallback to HTML and provenance, accepted on
+  synthetic WXR fixtures (embedded JSON-LD, HTML fallback, malformed or unsupported JSON-LD,
+  source selection), then validated on a real export carrying structured data; a live-page or
+  API enrichment route if a plugin's data never reaches the WXR. `import-jsonld` already reads
+  JSON-LD on its own.
 - AI-assisted extraction, bound by the "never invent" rule (#16).
 - Placing the part of a "+" list line that no step states, today left to the reviewer (#68).
 - Reporting a later step mention that states a quantity contradicting its list line (#76).
-- A second language pack (#18).
 
 ## MVP acceptance criteria
 
