@@ -155,6 +155,9 @@ describe('readJsonLd: what instruction nodes hold besides their text', () => {
         recipeInstructions: [
           // A summary text beside directions and a tip it does not say: they are not read.
           { '@type': 'HowToStep', text: 'Mélanger.', itemListElement: [direction('Ajouter les œufs.'), { '@type': 'HowToTip', text: 'Sans grumeaux.' }] },
+          // The same text, but a child saying more (an image, nested steps): not redundant.
+          { '@type': 'HowToStep', text: 'Cuire.', itemListElement: [{ '@type': 'HowToDirection', text: 'Cuire.', image: 'https://example.com/step.jpg' }] },
+          { '@type': 'HowToStep', text: 'Cuire.', itemListElement: [{ '@type': 'HowToStep', text: 'Cuire.', itemListElement: ['Retourner à mi-cuisson.'] }] },
           // A text repeating its directions, in order: nothing is lost.
           { '@type': 'HowToStep', text: 'Battre les œufs. Ajouter le lait.', itemListElement: [direction('Battre les œufs.'), direction('Ajouter le lait.')] },
           // No text: the directions are read; a name that only starts them is carried, another is a loss.
@@ -164,11 +167,13 @@ describe('readJsonLd: what instruction nodes hold besides their text', () => {
       }),
     );
 
-    expect(r.sections[0]?.steps.map((s) => s.text)).toEqual(['Mélanger.', 'Battre les œufs. Ajouter le lait.', 'Cuire 2 minutes.', 'Servir chaud.']);
+    expect(r.sections[0]?.steps.map((s) => s.text)).toEqual(['Mélanger.', 'Cuire.', 'Cuire.', 'Battre les œufs. Ajouter le lait.', 'Cuire 2 minutes.', 'Servir chaud.']);
     expect(r.tips).toEqual([]);
     expect(r.losses).toEqual([
       expect.objectContaining({ reason: 'shadowedByText', location: { kind: 'pointer', pointer: '/recipeInstructions/0/itemListElement' } }),
-      { what: 'step name "Finition"', reason: 'stepName', location: { kind: 'pointer', pointer: '/recipeInstructions/3/name' } },
+      expect.objectContaining({ reason: 'shadowedByText', location: { kind: 'pointer', pointer: '/recipeInstructions/1/itemListElement' } }),
+      expect.objectContaining({ reason: 'shadowedByText', location: { kind: 'pointer', pointer: '/recipeInstructions/2/itemListElement' } }),
+      { what: 'step name "Finition"', reason: 'stepName', location: { kind: 'pointer', pointer: '/recipeInstructions/5/name' } },
     ]);
   });
 

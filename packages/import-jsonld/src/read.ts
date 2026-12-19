@@ -293,8 +293,26 @@ function shallowTexts(children: unknown): string[] | null {
   return texts;
 }
 
-/** Whether a step's text already says every one of its children, in order. */
+/**
+ * Whether a child says nothing but its text: a string, or a `HowToDirection`/`HowToStep` with
+ * only a `text` (and a `name` abbreviating it). Any other key (`image`, `url`, nested
+ * `itemListElement`…) or a tip is information the step's text cannot stand for.
+ */
+function plainLeaf(child: unknown): boolean {
+  if (typeof child === 'string') return true;
+  if (!isNode(child) || !(isA(child, 'HowToDirection') || isA(child, 'HowToStep'))) return false;
+  const text = child['text'];
+  if (typeof text !== 'string' || text.trim() === '') return false;
+  return Object.keys(child).every((key) => {
+    if (key.startsWith('@') || key === 'text') return true;
+    const name = child[key];
+    return key === 'name' && typeof name === 'string' && abbreviates(name, text);
+  });
+}
+
+/** Whether a step's text already says every one of its children, in order, and they say nothing more. */
 function repeats(text: string, children: unknown): boolean {
+  if (!(Array.isArray(children) ? children : [children]).every(plainLeaf)) return false;
   const said = shallowTexts(children);
   if (said === null) return false;
   const t = words(text).join(' ');
