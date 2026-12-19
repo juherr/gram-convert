@@ -18,8 +18,8 @@
     "dist"
   ],
   "dependencies": {
-    "@gram-lang/format": "1.7.0",
-    "@gram-lang/kitchen": "1.7.0",
-    "@gram-lang/parser": "1.7.0"
+    "@gram-lang/format": "1.7.1",
+    "@gram-lang/kitchen": "1.7.1",
+    "@gram-lang/parser": "1.7.1"
   }
 }

@@ -18,7 +18,7 @@
     "dist"
   ],
   "dependencies": {
-    "@gram-lang/kitchen": "1.7.0",
+    "@gram-lang/kitchen": "1.7.1",
     "@wordpress-to-gram/core": "0.0.0",
     "@wordpress-to-gram/import-core": "0.0.0"
   }
