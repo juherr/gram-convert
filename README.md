@@ -85,7 +85,8 @@ npm run gram-convert -- export schema-org <file.gram> [--json] [--locale <lang>]
 
 Only what the recipe states is published, plus what the options supply; anything of the recipe
 that does not reach the JSON-LD (a frontmatter value it cannot read or has no property for, a
-comment, a timer name, a preparation, section titles of a flat step list…) is reported as a loss
+comment, a timer name, a preparation, the amount of a preparation reference, section titles of a
+flat step list…) is reported as a loss
 on stderr. Dates need a zone (`Z` or `±hh:mm`) unless they are a bare date. `--json` prints the
 whole result (`status`, `value`, `diagnostics`, `losses`) on stdout, and on any failure (usage,
 missing or broken adapter, unexpected error) an envelope of the same shape with `status:

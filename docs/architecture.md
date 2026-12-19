@@ -478,11 +478,15 @@ at astro-gram 567f1d7 and read through Gram 1.7's types; it stays until Gram shi
 (gram#7, ADR-0001 *Upstream retirement criteria*). It reads a `ComposedCompilationResult` (or a
 plain compiled recipe) and never a file: composition is the caller's, through `core`'s
 `composeRecipe(entry, host)` with the caller's `ModuleHost`. Only what the author wrote is
-published, and every part of the recipe that does not reach the JSON-LD is a loss: frontmatter
+published, and every part of the recipe that the compiled model exposes and that does not reach
+the JSON-LD is a loss (text Gram keeps as plain text, such as braces after a declaration, is not
+told apart): frontmatter
 issues (an unreadable duration, a `prep_time` without `cook_time`, a date without a zone, a list
 where one value is expected), unread frontmatter keys (`unmapped`, or `needsOption` for `image`),
 comments, retro planning, timer names, temperature and checkpoint notes, ingredient
-preparations, cookware counts and the section titles of a flat step list; a value an option
+preparations, cookware counts, the amount of a preparation reference (`&dough{400g}` shows
+`dough`), the names declarations give (`->&dough`), the section titles of a flat step list and
+those of a section with no step; a value an option
 replaces is not a loss. Dates are ISO 8601 dates or date-times with `Z` or an offset between
 -12:00 and +14:00 (stricter than astro-gram, which accepts a local date-time). An invalid option throws a
 `SchemaOrgOptionError`, and `failed` is kept for a model a Gram helper cannot read. Image

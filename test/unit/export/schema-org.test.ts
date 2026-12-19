@@ -774,14 +774,42 @@ describe('exportSchemaOrgRecipe losses', () => {
       { what: 'step 1: preparation "sifted" of flour', reason: 'noProperty' },
       { what: 'step 1: preparation "lukewarm" of water', reason: 'noProperty' },
       { what: 'step 1: comment "an inline note"', reason: 'comment' },
+      { what: 'step 3: declaration "dough"', reason: 'declaration' },
       { what: 'step 3: preparation "sifted" of flour', reason: 'noProperty' },
     ]);
   });
 
-  it('reports the title of a section whose steps are published as a flat list', async () => {
+  it('reports the title of a section whose steps are published as a flat list, and the names declarations give', async () => {
     const result = exportSchemaOrgRecipe(await load(join(fixturesDir, 'declarations'), 'declarations.gram'));
 
-    expect(result.losses).toEqual([{ what: 'section "Fond": title', reason: 'flatSteps' }]);
+    expect(result.losses).toEqual([
+      { what: 'step 1: declaration "fond"', reason: 'declaration' },
+      { what: 'step 2: declaration "disque"', reason: 'declaration' },
+      { what: 'section "Fond": title', reason: 'flatSteps' },
+    ]);
+  });
+
+  it('reports the amount of a preparation reference, which the step text does not show', async () => {
+    const recipe = await load(join(fixturesDir, 'components'), 'reference.gram');
+    const result = exportSchemaOrgRecipe(recipe);
+    const steps = result.status === 'exported' ? (result.value.recipeInstructions as { name: string; itemListElement: { text: string }[] }[]) : [];
+
+    expect(steps.at(-1)?.itemListElement.map((step) => step.text)).toEqual(['Shape dough into a loaf.']);
+    expect(result.losses).toEqual([
+      { what: 'step 1: declaration "dough"', reason: 'declaration' },
+      { what: 'step 2: amount "400 g" of dough', reason: 'noProperty' },
+    ]);
+  });
+
+  it('reports no amount for an unquantified reference, and the title of a section with no step', async () => {
+    const result = exportSchemaOrgRecipe(await load('test/fixtures/export-losses', 'preparations.gram'));
+
+    expect(result.losses).toEqual([
+      { what: 'step 1: declaration "dough"', reason: 'declaration' },
+      { what: 'step 2: declaration "filling"', reason: 'declaration' },
+      { what: 'step 3: amount "400 g" of dough', reason: 'noProperty' },
+      { what: 'section "Serve": title', reason: 'noSteps' },
+    ]);
   });
 });
 

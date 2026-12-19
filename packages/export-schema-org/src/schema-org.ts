@@ -315,6 +315,9 @@ function recipeInstructions(
     return { name: section.title ?? undefined, steps };
   });
   const named = sections.filter((section) => section.steps.length > 0);
+  for (const section of sections) {
+    if (section.name && section.steps.length === 0) losses.push({ what: `section ${JSON.stringify(section.name)}: title`, reason: 'noSteps' });
+  }
   const titled = named.flatMap((section) =>
     section.name ? [{ '@type': 'HowToSection' as const, name: section.name, itemListElement: section.steps }] : [],
   );
@@ -347,8 +350,13 @@ function checkedStepUrl(stepUrl: (ordinal: number) => string, ordinal: number): 
 }
 
 function stepText(step: ProcessedStep, context: StepContext): string {
-  // An intermediate preparation declared on the step (`->&fond{}`) names its result, not an instruction.
-  const content = step.content.filter((token) => typeof token === 'string' || token.type !== 'declaration');
+  // An intermediate preparation declared on the step (`->&fond{}`) names its result, not an
+  // instruction: its name leaves the text, as a loss.
+  const content = step.content.filter((token) => {
+    if (typeof token === 'string' || token.type !== 'declaration') return true;
+    context.losses.push({ what: `${context.where}: declaration ${JSON.stringify(token.name)}`, reason: 'declaration' });
+    return false;
+  });
   const body = joinStepTokens(
     content,
     (token) => tokenText(token, context),
@@ -378,8 +386,13 @@ function tokenText(token: StepToken, context: StepContext): string {
     case 'checkpoint':
       if (token.note) lose(`checkpoint note ${JSON.stringify(token.note)}`, 'noProperty');
       return token.state;
-    case 'reference':
+    // `&dough{400g}`: the step shows the preparation's name only, as astro-gram does, so the
+    // amount used is a loss.
+    case 'reference': {
+      const amount = formatUsageQuantity(token, { lang: context.lang });
+      if (amount !== '') lose(`amount ${JSON.stringify(amount)} of ${token.name}`, 'noProperty');
       return token.name;
+    }
     case 'declaration':
       return ownEntry(recipe.registry.ingredients, token.id)?.name ?? token.name;
     default: {

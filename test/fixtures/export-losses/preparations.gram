@@ -1,0 +1,17 @@
+---
+title: Preparations with amounts
+language: en
+---
+## Dough
+
+Mix @flour{500g} and @water{300ml} ->&dough
+
+## Filling
+
+Stir @sugar{50g} and @butter{50g} ->&filling
+
+## Bake
+
+Shape &dough{400g} into a loaf, spread &filling{} on top and bake.
+
+## Serve
