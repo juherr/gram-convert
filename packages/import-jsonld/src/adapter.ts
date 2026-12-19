@@ -8,7 +8,7 @@ export const gramConvertAdapter: ImportAdapter = {
   direction: 'import',
   format: 'jsonld',
   options: {
-    language: { type: 'string', description: '<code>  language pack of the recipe text (required; known: fr)' },
+    language: { type: 'string', description: '<code>  language pack of the recipe text (required; known: en, fr)' },
     'source-url': { type: 'string', description: '<url>  where the recipe was read from, written as `source:`' },
   },
   import(input, values) {

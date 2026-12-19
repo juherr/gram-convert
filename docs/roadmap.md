@@ -117,7 +117,9 @@ publication, maintainer's choice of 2026-12-19), with `gram-convert export schem
 Stage 6 (#15): `import-jsonld` (reader, structured mapper, structured fidelity check) and
 `gram-convert import jsonld`, merged. Its use by the WordPress path is deferred: the bodies
 and metadata of the two WXR exports inspected hold no JSON-LD nor recipe-plugin data (ADR-0001,
-2026-12-19). Next: stage 7, #18 (a second language pack) and the proof.
+2026-12-19). Stage 7 (#18), part 1: the English pack (`en`), and the `headFirst` port function
+it called for (English puts the head noun last, so the core's prefix-only reading of shorter
+names was French). Next: part 2, the bilingual M5 proof.
 
 ### Later
 

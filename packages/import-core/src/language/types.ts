@@ -200,11 +200,17 @@ export interface LanguagePack {
   splitList(text: string): string[];
   /**
    * The alternatives a name offers ("A or B"), each as the names a step may use for it, the
-   * most complete first (an alternative written elided, "A x or y", also as "A y"); empty when
-   * it offers none. Holds exactly when the line parser reports the `alternative` issue for that
-   * name.
+   * most complete first (an alternative written elided, French "A x ou y" or English "x or y A",
+   * also completed: "A y", "x A"); empty when it offers none. Holds exactly when the line parser
+   * reports the `alternative` issue for that name.
    */
   alternatives(text: string): string[][];
+  /**
+   * Whether a name puts its head noun first, so that the shorter phrases a step may use for it
+   * are its prefixes ("chocolat noir", "zest of lemon"), or last, its suffixes ("dark
+   * chocolate").
+   */
+  headFirst(words: string[]): boolean;
   /** The other word orders a name is written in; empty when it has none. */
   turnedAround(words: string[]): string[];
   /** The other grammatical number of a word. */

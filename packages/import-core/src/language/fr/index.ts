@@ -3,6 +3,7 @@ import type { LanguagePack } from '../types.js';
 import {
   alternatives,
   contentWords,
+  headFirst,
   isInstructionLead,
   mentionsIngredients,
   parseNumber,
@@ -31,6 +32,7 @@ export const fr: LanguagePack = {
   sameUnitWord,
   splitList,
   alternatives,
+  headFirst,
   turnedAround,
   pluralVariant,
   parseNumber,

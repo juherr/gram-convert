@@ -110,7 +110,7 @@ npm run gram-convert -- import jsonld <file.json> --language <code> [--source-ur
 ```
 
 `--language` is required: it names the language pack that reads the ingredient lines and step
-texts (`fr` for now). Each `HowToSection` becomes a Gram section with its name and each step one
+texts (`en` or `fr`). Each `HowToSection` becomes a Gram section with its name and each step one
 Gram step; each `recipeIngredient` takes its quantity on the step mention that names it, or on a
 declaration step at the start of the recipe when no step names it (Schema.org has no ingredient
 groups: that placement is reported as a loss). `recipeYield` is written as `portions` (a whole
@@ -130,7 +130,7 @@ export.
 
 | Key | Default | Meaning |
 |---|---|---|
-| `language` | required | language pack code (`fr`) |
+| `language` | required | language pack code (`en`, `fr`) |
 | `ignoredCategories` | `["uncategorized"]` | category slugs left out of the generated categories |
 | `excludedSlugs` | `[]` | WordPress slugs left out of the corpus (counted in the report) |
 | `userAgent` | `"wordpress-to-gram"` | user-agent of `--download` |

@@ -71,8 +71,8 @@ single tarball nor from a registry (checked at publication). The other projects 
   typed, with no type assertion);
 - `packages/import-core/src/` (source-neutral): `metadata` (`SourceMetadata`, the image and link
   resolvers), `frontmatter`, `language/` (`types`: the `LanguagePack` port and its
-  `LanguageVocabulary`; `index`: `languagePack(code)`; `fr/`, the French pack; no French word
-  lives outside `language/fr/`), `text/` (`typography`: `normalizeTypography`, applied on both
+  `LanguageVocabulary`; `index`: `languagePack(code)`; `fr/`, the French pack; `en/`, the English
+  pack; no word of either language lives outside its pack's directory), `text/` (`typography`: `normalizeTypography`, applied on both
   sides of every source-vs-Gram comparison; `edit-distance`), `annotate` (durations,
   temperatures, ingredient mentions), `list-items` (the items of a list line, each with its own
   quantity), `contradiction` (the shared quantity-contradiction rule of generator and check),

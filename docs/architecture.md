@@ -86,14 +86,17 @@ module-level default and no engine factory.
 ## Language pack
 
 `LanguagePack` (`packages/import-core/src/language/types.ts`) holds everything that depends on the language of the
-posts. French is the first pack (`fr`, `packages/import-core/src/language/fr/`); no French word lives outside that
-directory, and core messages (notes, reasons, error details) are in English.
+posts. Two packs implement it: French (`fr`, `packages/import-core/src/language/fr/`) and English (`en`,
+`packages/import-core/src/language/en/`, #18). No word of either language lives outside its pack's directory, and core
+messages (notes, reasons, error details) are in English.
 
 - **Functions**: ingredient-line parsing (`parseIngredientLine`, `quantityBefore`,
   `statesQuantity`), section titles and yields of an ingredient heading (`sectionTitle`,
   `yieldOf`), instruction leads, number parsing, unit-word comparison, list splitting, the
-  alternatives a name offers (`alternatives`, the rule behind the `alternative` issue), word
-  reordering and plural variants, and the content words and stemming used to match aliases.
+  alternatives a name offers (`alternatives`, the rule behind the `alternative` issue), where a
+  name puts its head noun (`headFirst`: French "chocolat noir", English "dark chocolate", so the
+  shorter phrases a step may use are prefixes or suffixes), word reordering and plural variants,
+  and the content words and stemming used to match aliases.
 - **Vocabulary** (`LanguageVocabulary`): data the core composes into its own patterns, such as
   duration units, range and alternative words, passive-timer, back-reference and rate patterns,
   and the words that link an ingredient mention to its quantity, and the line predicates that
