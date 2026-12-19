@@ -43,6 +43,16 @@ export const JSONLD_REVIEW_METHOD = 'structured mapping (JSON-LD)';
 
 /** Why a step left the Gram for the article. */
 export const MOVED_STEP_REASON = 'links or Gram-reserved characters cannot live in Gram text';
+/** Why a quantity written after "+" is not in the Gram: no step states it. */
+export const PLUS_REASON = 'plusQuantity';
+
+/**
+ * The `what` of the loss of one "+" quantity of a `recipeIngredient` line: the fidelity check
+ * waives that quantity, and only it, when the reported losses hold this exact entry.
+ */
+export const plusLossWhat = (p: { amount: string | null; unit: string | null }, line: string): string =>
+  `quantity after "+" ${JSON.stringify([p.amount, p.unit].filter(Boolean).join(' '))} of ${JSON.stringify(line)}`;
+
 /** Why a section name left the Gram for the article: every step of the section went there. */
 export const MOVED_SECTION_REASON = 'every step of the section moved to the article';
 /** Why an ingredient no step names is declared in a step of its own. */
@@ -221,7 +231,7 @@ export function mapJsonLdRecipe(recipe: JsonLdRecipe, { language: pack, metadata
     const plusLinked = plus?.placed.some(Boolean) ? plus : null;
     for (const [k, p] of parsed.plus.entries()) {
       if (plusLinked?.placed[k + 1]) continue;
-      lose(`quantity after "+" ${JSON.stringify([p.amount, p.unit].filter(Boolean).join(' '))} of ${JSON.stringify(text)}`, 'plusQuantity', ing);
+      lose(plusLossWhat(p, text), PLUS_REASON, ing);
     }
     if (specs.some((spec) => !writableSpec(spec))) {
       unwritable.push(`- ${markdownLiteral(text)}`);

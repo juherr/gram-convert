@@ -23,6 +23,22 @@ describe('importJsonLd', () => {
     expect(result.status === 'converted' && result.article).toBeUndefined();
   });
 
+  it('leaves the fidelity unchecked when the Gram does not compile, and decides it when only the formatting differs', () => {
+    // A bare "|" is Gram's alternative operator: the step does not parse (found while testing).
+    expect(importJsonLd({ '@type': 'Recipe', recipeInstructions: ['Mélanger | servir.'] }, { language: fr })).toMatchObject({
+      status: 'converted',
+      validity: 'invalid',
+      fidelity: 'unchecked',
+      diagnostics: [{ code: 'gram-parse-error' }],
+    });
+    expect(importJsonLd({ '@type': 'Recipe', recipeInstructions: ['Cuire ~{'] }, { language: fr })).toMatchObject({
+      status: 'converted',
+      validity: 'invalid',
+      fidelity: 'faithful',
+      diagnostics: [{ code: 'gram-not-formatted' }],
+    });
+  });
+
   it('fails on a document without a recipe, an empty recipe, or malformed metadata', () => {
     expect(importJsonLd('[]', { language: fr })).toMatchObject({ status: 'failed', diagnostics: [{ code: 'no-recipe' }] });
     expect(importJsonLd({ '@type': 'Recipe', name: 'Rien' }, { language: fr })).toMatchObject({ status: 'failed', diagnostics: [{ code: 'empty-recipe' }] });

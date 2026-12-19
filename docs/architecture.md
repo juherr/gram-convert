@@ -482,7 +482,8 @@ structured import*, #15), with no `Line[]`: what the source states is mapped, ne
   What it cannot carry is a located loss: a property it does not map (`nutrition`,
   `aggregateRating`…), a step `name` that says more than the start of its text, a step `url`
   or `image`, a `position` the reading order does not carry, any other key of a step, a section
-  or a tip, the name of a nested section (Gram sections do not nest; its steps stay in the enclosing
+  or a tip, the children of a step whose `text` does not already say them (`shadowedByText`; the
+  text wins), the name of a nested section (Gram sections do not nest; its steps stay in the enclosing
   one), an unreadable value. Temporary until Gram ships a library reader (gram#468): the Gram
   CLI's reader is internal to `gram import`.
 - `map` (`mapJsonLdRecipe`): each section keeps its name (an untitled run of steps after a
@@ -506,10 +507,14 @@ structured import*, #15), with no `Line[]`: what the source states is mapped, ne
   the section names kept as an ordered sequence (untitled sections and repeated names included;
   a fully moved section's name in the article), every yield, duration and mapped property
   carried with its value (the image as the resolver maps it, each date as its day and its UTC
-  instant), unless a reported loss locates that value. Codes: `ingredient-missing`, `ingredient-mismatch`,
+  instant), unless a reported loss locates that value. Ingredients are checked whatever loss
+  their line carries (a placement or kept-in-the-article loss waives no amount, unit or usage);
+  only a "+" quantity reported by its own `plusQuantity` entry is waived. Moved steps and the
+  headings of fully moved sections are whole article blocks, found in source order, each once. Codes: `ingredient-missing`, `ingredient-mismatch`,
   `ingredient-added`, `step-missing`, `step-changed`, `step-moved`, `text-added`,
   `section-lost`, `section-added`, `yield-missing`, `duration-missing`, `property-missing`; the
-  toolchain's `gram-parse-error`, `gram-not-formatted` and `gram-warning` decide `validity` only.
+  toolchain's `gram-parse-error`, `gram-not-formatted` and `gram-warning` decide `validity`; a
+  parse error also leaves `fidelity` `unchecked`, since nothing could be compared.
 - `import` (`importJsonLd(input, options)`): an `ImportResult` of format `jsonld`; `failed` for
   malformed metadata, a document that is not JSON (`jsonld-unreadable`), one without a recipe
   (`no-recipe`) or a recipe with neither ingredient nor instruction (`empty-recipe`).

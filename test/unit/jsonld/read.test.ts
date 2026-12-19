@@ -148,6 +148,30 @@ describe('readJsonLd: what instruction nodes hold besides their text', () => {
     ]);
   });
 
+  it('reports the children a step text shadows, and a name its children do not start with', () => {
+    const direction = (text: string) => ({ '@type': 'HowToDirection', text });
+    const r = read(
+      recipe({
+        recipeInstructions: [
+          // A summary text beside directions and a tip it does not say: they are not read.
+          { '@type': 'HowToStep', text: 'Mélanger.', itemListElement: [direction('Ajouter les œufs.'), { '@type': 'HowToTip', text: 'Sans grumeaux.' }] },
+          // A text repeating its directions, in order: nothing is lost.
+          { '@type': 'HowToStep', text: 'Battre les œufs. Ajouter le lait.', itemListElement: [direction('Battre les œufs.'), direction('Ajouter le lait.')] },
+          // No text: the directions are read; a name that only starts them is carried, another is a loss.
+          { '@type': 'HowToStep', name: 'Cuire', itemListElement: [direction('Cuire 2 minutes.')] },
+          { '@type': 'HowToStep', name: 'Finition', itemListElement: [direction('Servir chaud.')] },
+        ],
+      }),
+    );
+
+    expect(r.sections[0]?.steps.map((s) => s.text)).toEqual(['Mélanger.', 'Battre les œufs. Ajouter le lait.', 'Cuire 2 minutes.', 'Servir chaud.']);
+    expect(r.tips).toEqual([]);
+    expect(r.losses).toEqual([
+      expect.objectContaining({ reason: 'shadowedByText', location: { kind: 'pointer', pointer: '/recipeInstructions/0/itemListElement' } }),
+      { what: 'step name "Finition"', reason: 'stepName', location: { kind: 'pointer', pointer: '/recipeInstructions/3/name' } },
+    ]);
+  });
+
   it('reports the properties of a section and of a tip it does not read', () => {
     const r = read(
       recipe({

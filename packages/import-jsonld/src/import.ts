@@ -43,7 +43,9 @@ export function importJsonLd(input: unknown, options: ImportOptions): ImportResu
     gram: draft.gram,
     ...(draft.article.trim() !== '' ? { article: draft.article } : {}),
     validity: toolchain.length ? 'invalid' : 'valid',
-    fidelity: errors.length > toolchain.length ? 'unfaithful' : 'faithful',
+    // Without a compiled recipe nothing was compared: the fidelity is unchecked, not faithful.
+    // A formatting or warning problem leaves the comparisons run, so it does not change it.
+    fidelity: errors.some((e) => e.code === 'gram-parse-error') ? 'unchecked' : errors.length > toolchain.length ? 'unfaithful' : 'faithful',
     review: draft.review,
     provenance,
     diagnostics: [

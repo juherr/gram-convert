@@ -224,13 +224,18 @@ function readInstructions(
     unread(step, where, 'step', STEP_KEYS, ordinal);
     const text = typeof step['text'] === 'string' && step['text'].trim() !== '' ? step['text'] : undefined;
     const name = typeof step['name'] === 'string' && step['name'].trim() !== '' ? step['name'] : undefined;
+    const children = 'itemListElement' in step ? step['itemListElement'] : undefined;
     if (text !== undefined) {
       into().steps.push({ text, pointer: at(where, 'text') });
       if (name !== undefined && !abbreviates(name, text)) lose(`step name ${show(name)}`, 'stepName', at(where, 'name'));
+      // The text wins; children it does not already say are not read, which is a loss.
+      if (children !== undefined && !repeats(text, children)) lose(`step itemListElement ${show(children)}`, 'shadowedByText', at(where, 'itemListElement'));
       return;
     }
-    if (Array.isArray(step['itemListElement'])) {
-      read(step['itemListElement'], at(where, 'itemListElement'), into, true);
+    if (Array.isArray(children)) {
+      const said = shallowTexts(children);
+      if (name !== undefined && !(said !== null && abbreviates(name, said.join(' ')))) lose(`step name ${show(name)}`, 'stepName', at(where, 'name'));
+      read(children, at(where, 'itemListElement'), into, true);
       return;
     }
     if (name !== undefined) {
@@ -271,6 +276,35 @@ function readInstructions(
   };
   read(node['recipeInstructions'], at(pointer, 'recipeInstructions'), top, false);
   return { sections, tips };
+}
+
+/**
+ * The texts of a step's children, one level down (a string, or a node's `text`, else its
+ * `name`); null when one holds none, such as a nested list.
+ */
+function shallowTexts(children: unknown): string[] | null {
+  const texts: string[] = [];
+  for (const child of Array.isArray(children) ? children : [children]) {
+    if (typeof child === 'string' && child.trim() !== '') texts.push(child);
+    else if (isNode(child) && typeof child['text'] === 'string' && child['text'].trim() !== '') texts.push(child['text']);
+    else if (isNode(child) && typeof child['name'] === 'string' && child['name'].trim() !== '') texts.push(child['name']);
+    else return null;
+  }
+  return texts;
+}
+
+/** Whether a step's text already says every one of its children, in order. */
+function repeats(text: string, children: unknown): boolean {
+  const said = shallowTexts(children);
+  if (said === null) return false;
+  const t = words(text).join(' ');
+  let from = 0;
+  for (const child of said) {
+    const at = ` ${t} `.indexOf(` ${words(child).join(' ')} `, from);
+    if (at < 0) return false;
+    from = at + 1;
+  }
+  return true;
 }
 
 /** Comparable words of a text: letters and digits, lower-cased. */

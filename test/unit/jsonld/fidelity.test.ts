@@ -36,6 +36,23 @@ describe('checkJsonLdFidelity', () => {
     expect(check(swap('## Cuisson\n', '## Cuisson\n\nAjouter le @sucre{20 g}.\n'))).toEqual(['ingredient-added', 'text-added']);
   });
 
+  it('checks the amount and the usage of an ingredient a placement loss reports', () => {
+    const { draft, check } = crepes();
+
+    expect(draft.losses).toEqual([expect.objectContaining({ reason: 'noGrouping' })]);
+    expect(check(swap('@sel{1 pincée}', '@sel{100 pincée}'))).toEqual(['ingredient-mismatch']);
+    expect(check(swap('@sel{1 pincée}\n\n', ''))).toEqual(['ingredient-missing']);
+  });
+
+  it('waives only the "+" quantity its own loss reports', () => {
+    const { draft, check } = setup({ '@type': 'Recipe', recipeIngredient: ['100 g de beurre + 20 g'], recipeInstructions: ['Fondre le beurre.', 'Ajouter le beurre restant.'] });
+
+    expect(draft.losses).toEqual([expect.objectContaining({ reason: 'plusQuantity' })]);
+    expect(check()).toEqual([]);
+    expect(check(swap('@beurre{100 g}', '@beurre{120 g}'))).toEqual(['ingredient-mismatch']);
+    expect(check(swap('@beurre{100 g}', 'beurre'))).toEqual(['ingredient-missing']);
+  });
+
   it('reports a step left out, changed or moved', () => {
     const { check } = crepes();
 
@@ -138,6 +155,23 @@ describe('checkJsonLdFidelity', () => {
 
     expect(check()).toEqual([]);
     expect(check(undefined, draft.article.replace('## Sauce \\(option\\)\n\n', ''))).toEqual(['section-lost']);
+  });
+
+  it('finds a moved section heading and each moved step as whole article blocks, once each', () => {
+    const section = (name: string, ...steps: string[]) => ({ '@type': 'HowToSection', name, itemListElement: steps });
+    const sauce = setup({
+      '@type': 'Recipe',
+      recipeInstructions: [section('Pâte', 'Mélanger.'), section('Sauce', 'Préparer la Sauce, voir https://example.com/sauce.'), section('Cuisson', 'Cuire.')],
+    });
+    expect(sauce.check()).toEqual([]);
+    // The heading removed, its name still said by the step: the section is lost.
+    expect(sauce.check(undefined, sauce.draft.article.replace('## Sauce\n\n', ''))).toEqual(['section-lost']);
+
+    const twice = setup({ '@type': 'Recipe', recipeInstructions: ['Voir https://example.com.', 'Cuire.', 'Voir https://example.com.'] });
+    expect(twice.draft.article.split('Voir https://example.com.').length).toBe(3);
+    expect(twice.check()).toEqual([]);
+    // One paragraph left for two identical moved steps: the second is missing.
+    expect(twice.check(undefined, twice.draft.article.replace('Voir https://example.com.\n\n', ''))).toEqual(['step-missing']);
   });
 
   it('accepts what a reported loss locates', () => {

@@ -27,6 +27,7 @@ import {
 } from '@wordpress-to-gram/import-core';
 import { sourceDate } from './date.js';
 import { gramDuration } from './duration.js';
+import { MOVED_SECTION_REASON, PLUS_REASON, plusLossWhat } from './map.js';
 import type { JsonLdRecipe, JsonLdText } from './read.js';
 
 export type JsonLdFidelityCode =
@@ -87,23 +88,25 @@ export function checkJsonLdFidelity(input: JsonLdFidelityInput, { pack, resolveI
   const accepted = new Set(review.acceptedWarnings.map((w) => w.code));
   for (const w of toolchain.warnings) if (!accepted.has(w.code)) errors.push({ code: 'gram-warning', detail: `${w.code}: ${w.message}` });
   const compiled = toolchain.compiled;
-  // The article writes source text literally (Markdown escapes, HTML entities): read it back.
-  const article = squash(
-    input.article
-      .replace(/\\(.)/g, '$1')
-      .replace(/&lt;/g, '<')
-      .replace(/&gt;/g, '>')
-      .replace(/&amp;/g, '&'),
-  );
-  checkIngredients(recipe, compiled, input.article, pack, reported, errors);
-  checkSteps(recipe, compiled, review, article, errors);
+  const article = squash(unliteral(input.article));
+  checkIngredients(recipe, compiled, input.article, pack, input.losses, errors);
+  checkSteps(recipe, compiled, review, articleBlocks(input.article), errors);
   checkFrontmatter(recipe, compiled, article, resolveImage, reported, errors);
   return errors;
 }
 
 type Usage = { id: string; amount: CompiledAmount; unit: string | null; claimed: boolean };
 
-function checkIngredients(recipe: JsonLdRecipe, compiled: Compiled, article: string, pack: LanguagePack, reported: Set<string>, errors: JsonLdFidelityError[]) {
+/**
+ * Ingredients are checked whatever loss their line carries: a placement loss (`noGrouping`) or a
+ * kept-in-the-article one (`reservedCharacter`) says where the line went, not that its amount may
+ * differ, so neither waives an amount, a unit or the usage itself. Only a "+" quantity no step
+ * states, reported by its own `plusQuantity` entry, is waived, and only that quantity.
+ */
+function checkIngredients(recipe: JsonLdRecipe, compiled: Compiled, article: string, pack: LanguagePack, losses: Loss[], errors: JsonLdFidelityError[]) {
+  const waivedPlus = new Set(
+    losses.flatMap((l) => (l.reason === PLUS_REASON && l.location?.kind === 'pointer' ? [`${l.location.pointer} ${l.what}`] : [])),
+  );
   const usages: Usage[] = [];
   for (const section of compiled.sections) {
     for (const step of stepsOf(section)) {
@@ -122,18 +125,25 @@ function checkIngredients(recipe: JsonLdRecipe, compiled: Compiled, article: str
     for (const item of items) listed.add(slugify(item.name.toLowerCase()));
     // A line kept in the article's list is carried there.
     if (article.split('\n').some((l) => squash(l.replace(/\\(.)/g, '$1')) === squash(`- ${text}`))) continue;
-    const quantities = items.length === 1 && parsed.plus.length ? [{ name: items[0]?.name ?? '', amount: parsed.amount, unit: parsed.unit }, ...parsed.plus.map((p) => ({ ...p, name: items[0]?.name ?? '' }))] : items;
+    const name = items[0]?.name ?? '';
+    const quantities =
+      items.length === 1 && parsed.plus.length
+        ? [
+            { name, amount: parsed.amount, unit: parsed.unit },
+            ...parsed.plus.filter((p) => !waivedPlus.has(`${ing.pointer} ${plusLossWhat(p, text)}`)).map((p) => ({ ...p, name })),
+          ]
+        : items;
     for (const q of quantities) {
       const id = slugify(q.name.toLowerCase());
       const wanted = sourceAmount(q.amount, pack);
       const same = (u: Usage) => sameAmount(wanted, u.amount) && (q.unit === null ? u.unit === null : pack.sameUnitWord(q.unit, u.unit));
       const usage = usages.find((u) => !u.claimed && u.id === id && same(u)) ?? usages.find((u) => !u.claimed && u.id === id);
       if (usage === undefined) {
-        if (!reported.has(ing.pointer)) errors.push({ code: 'ingredient-missing', detail: `${JSON.stringify(text)}: no usage of ${id}`, pointer: ing.pointer });
+        errors.push({ code: 'ingredient-missing', detail: `${JSON.stringify(text)}: no usage of ${id}`, pointer: ing.pointer });
         continue;
       }
       usage.claimed = true;
-      if (!same(usage) && !reported.has(ing.pointer)) {
+      if (!same(usage)) {
         errors.push({
           code: 'ingredient-mismatch',
           detail: `${JSON.stringify(text)}: ${id} is ${JSON.stringify([usage.amount, usage.unit])}, the source states ${JSON.stringify([q.amount, q.unit])}`,
@@ -153,32 +163,60 @@ function checkIngredients(recipe: JsonLdRecipe, compiled: Compiled, article: str
 const sameAmount = (a: Amount, b: CompiledAmount) =>
   b !== 'text' && (a === null ? b === null : b !== null && Math.abs(a.min - b.min) < 1e-9 && Math.abs(a.max - b.max) < 1e-9);
 
-function checkSteps(recipe: JsonLdRecipe, compiled: Compiled, review: ConversionReview, article: string, errors: JsonLdFidelityError[]) {
+/** The article writes source text literally (Markdown escapes, HTML entities): read it back. */
+const unliteral = (text: string) =>
+  text
+    .replace(/\\(.)/g, '$1')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&');
+
+/** The blocks of the article body (frontmatter left out), each read back and squashed. */
+function articleBlocks(article: string): string[] {
+  const body = article.startsWith('---\n') ? article.slice(article.indexOf('\n---\n', 3) + 5) : article;
+  return body
+    .split(/\n[ \t]*\n/)
+    .map((block) => squash(unliteral(block)))
+    .filter(Boolean);
+}
+
+/**
+ * The moved steps and the headings of fully moved sections are paragraphs and `##` headings of
+ * the article, found whole and in source order: each block counts once, so one paragraph does not
+ * stand for two identical steps, and a name said in a step is no heading.
+ */
+function checkSteps(recipe: JsonLdRecipe, compiled: Compiled, review: ConversionReview, blocks: string[], errors: JsonLdFidelityError[]) {
+  let cursor = 0;
+  const take = (block: string) => {
+    const found = blocks.indexOf(block, cursor);
+    if (found >= 0) cursor = found + 1;
+    return found >= 0;
+  };
   const rewrite = (text: string) => review.rewrites.reduce((t, r) => t.split(r.from).join(r.to), text);
-  const moved = review.movedToArticle.map((m) => squash(m.source));
+  const moved = review.movedToArticle.filter((m) => m.reason !== MOVED_SECTION_REASON).map((m) => squash(m.source));
   // The source steps the Gram should hold, each with the ordinal of its section among the kept ones.
   const expected: { text: string; section: number; source: JsonLdText }[] = [];
   const names: string[] = [];
   for (const section of recipe.sections) {
     const kept: { text: string; source: JsonLdText }[] = [];
+    const away: JsonLdText[] = [];
     for (const step of section.steps) {
       const text = squash(step.text);
       const m = moved.indexOf(text);
       if (m >= 0) {
         moved.splice(m, 1);
-        if (!article.includes(text)) errors.push({ code: 'step-missing', detail: `moved to the article but not found there: ${JSON.stringify(step.text)}`, pointer: step.pointer });
-        continue;
-      }
-      kept.push({ text: squash(rewrite(step.text)), source: step });
+        away.push(step);
+      } else kept.push({ text: squash(rewrite(step.text)), source: step });
     }
-    if (!kept.length) {
-      // Every step moved: the section's name must be in the article with them.
-      const name = section.name?.replace(/\s+/g, ' ').trim() ?? '';
-      if (name !== '' && section.steps.length && !article.includes(squash(name))) {
-        errors.push({ code: 'section-lost', detail: `section ${JSON.stringify(name)}, moved to the article but not found there`, pointer: `${section.pointer ?? ''}/name` });
-      }
-      continue;
+    // Every step moved: the section's name heads them in the article.
+    const name = section.name?.replace(/\s+/g, ' ').trim() ?? '';
+    if (!kept.length && name !== '' && away.length && !take(squash(`## ${name}`))) {
+      errors.push({ code: 'section-lost', detail: `section ${JSON.stringify(name)}, moved to the article without its heading`, pointer: `${section.pointer ?? ''}/name` });
     }
+    for (const step of away) {
+      if (!take(squash(step.text))) errors.push({ code: 'step-missing', detail: `moved to the article but not found there: ${JSON.stringify(step.text)}`, pointer: step.pointer });
+    }
+    if (!kept.length) continue;
     names.push(section.name?.replace(/\s+/g, ' ').trim() ?? '');
     for (const k of kept) expected.push({ ...k, section: names.length - 1 });
   }
