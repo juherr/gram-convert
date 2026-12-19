@@ -64,10 +64,14 @@ describe.skipIf(!exportPath)('real WXR export', () => {
       ingredientLines: inventory.publishedPosts.ingredientLines,
       postsWithoutGroup: inventory.publishedPosts.postsWithoutGroup.length,
       permalinksMatching: inventory.permalinks.publishedMatchingRootSlug,
+      permalinksOther: inventory.permalinks.publishedOther.length,
     };
     console.log('real export inventory counts', JSON.stringify(counts));
     expect(counts.publishedPosts, 'published posts').toBeGreaterThan(0);
     expect(counts.ingredientLines, 'ingredient lines').toBeGreaterThan(0);
-    expect(counts.permalinksMatching, 'matching permalinks').toBeGreaterThan(0);
+    // The expected permalink is the site's convention (`/%postname%/` by default), so how many
+    // match depends on the site: a site with another permalink structure matches none. What
+    // holds on any site is that every published post is on one side of the comparison.
+    expect(counts.permalinksMatching + counts.permalinksOther, 'published posts compared with their permalink').toBe(counts.publishedPosts);
   });
 });
