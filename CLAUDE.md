@@ -51,7 +51,10 @@ sources, so no build is needed to run or test, except the `package` project (`te
 file at a time): `built.test.ts` rebuilds every package cleanly and runs the built `wp2gram` under
 plain Node; `install.test.ts` is ADR-0001's install test (each package and its internal closure
 packed, installed alone outside the repository with an empty cache, then used through its entry
-point or bin and compared with the sources). The package list comes from the root `workspaces`
+point or bin and compared with the sources, plus an external TypeScript consumer of the published
+declarations). It guarantees an install together with the internal closure's tarballs, not of a
+single tarball nor from a registry (checked at publication). The other projects never read
+`dist/` (checked in `boundaries.test.ts`), since the package project rebuilds it while they run. The package list comes from the root `workspaces`
 (explicit `packages/<name>` entries; `test/support/workspaces.ts`): a new package goes there, in
 `build`, gets `references` matching its dependencies, and an install scenario.
 

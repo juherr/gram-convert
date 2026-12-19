@@ -51,7 +51,14 @@ from the registry at their pinned versions. It checks `npm ls --all` (nothing mi
 or invalid, no forbidden package: no HTML or XML parser under `core` and `import-text`, no WXR
 parser under `import-html`), then runs a real conversion through the public entry point
 (`runToolchain`, `importText`, `importHtml`) or the `wp2gram` bin (inventory, migrate, exit
-codes 1 and 2 on the WXR fixtures) and compares it with the same call on the sources. Their entry points re-export whole
+codes 1 and 2 on the WXR fixtures, with the same messages) and compares it with the same call on
+the sources. What it guarantees: a package works once installed together with the tarballs of the workspace
+packages it depends on, which the consumer provides, since they are not published. It does not
+guarantee that one tarball installs alone, and an install from an npm registry will be checked
+separately when the packages are published. A TypeScript consumer outside the repository
+type-checks against the published declarations (`skipLibCheck: false`, no `source` condition),
+with `@ts-expect-error` lines proving they are real types. npm retries the registry (4 retries, 60 s timeout), and an install
+failure is reported as such, apart from a functional one. Their entry points re-export whole
 modules (`export *`) for now; each package's public contract is narrowed to explicit exports
 when its adapter is stabilised. The generator and the check
 receive the source's `Line[]` and its `SourceMetadata`; they never parse HTML nor read WordPress

@@ -43,9 +43,11 @@ command (`npm run build`, then `node packages/wordpress/dist/cli/main.js`) behav
 `test/package/built.test.ts` checks after a clean build.
 
 The code is split into private npm workspace packages under `packages/` (ADR-0001). None is
-published: a package installs on its own, outside this repository, from its `npm pack` tarball
-together with the tarballs of the workspace packages it depends on, which
-`test/package/install.test.ts` checks on every run.
+published. Outside this repository, a package installs from its `npm pack` tarball **together
+with the tarballs of the workspace packages it depends on**, which the consumer must provide;
+`test/package/install.test.ts` checks it on every run. Installing a single tarball on its own is
+not guaranteed yet, and installing from an npm registry will be checked separately when the
+packages are published.
 
 ```bash
 npm run wp2gram -- inventory <export.xml> [--config <file>]

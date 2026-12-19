@@ -22,6 +22,11 @@ import { repoRoot, workspacePackages } from '../support/workspaces.js';
  * a fresh project outside the repository with an empty npm cache, then used through its public
  * entry point (or its `bin`) and compared with the same call on the sources. External
  * dependencies come from the registry at their pinned versions.
+ *
+ * What it guarantees, and what it does not: a package works installed together with the tarballs
+ * of the workspace packages it depends on, which the consumer must provide (they are not
+ * published). Installing one tarball alone is not guaranteed, and an install from an npm
+ * registry will be checked separately when the packages are published.
  */
 
 const SCOPE = '@wordpress-to-gram/';
@@ -102,6 +107,11 @@ function plainEnv(cache: string): NodeJS.ProcessEnv {
   env['npm_config_audit'] = 'false';
   env['npm_config_fund'] = 'false';
   env['npm_config_update_notifier'] = 'false';
+  // The registry is part of what this test checks; give a slow network a fair chance first.
+  env['npm_config_fetch_retries'] = '4';
+  env['npm_config_fetch_retry_mintimeout'] = '2000';
+  env['npm_config_fetch_retry_maxtimeout'] = '30000';
+  env['npm_config_fetch_timeout'] = '60000';
   return env;
 }
 
@@ -136,16 +146,17 @@ afterAll(async () => {
  * A fresh consumer project holding `p` and its internal closure, installed from their tarballs
  * with an empty cache. Returns its directory and a runner of Node scripts inside it.
  */
-async function install(p: string): Promise<{ dir: string; names: Set<string>; node: (script: string, ...args: string[]) => SpawnSyncReturns<string> }> {
-  const dir = join(work, `consumer-${p}`);
+async function install(p: string, name = p): Promise<{ dir: string; names: Set<string>; node: (script: string, ...args: string[]) => SpawnSyncReturns<string> }> {
+  const dir = join(work, `consumer-${name}`);
   await mkdir(dir);
-  await writeFile(join(dir, 'package.json'), `${JSON.stringify({ name: `consumer-${p}`, private: true, type: 'module' }, null, 2)}\n`);
+  await writeFile(join(dir, 'package.json'), `${JSON.stringify({ name: `consumer-${name}`, private: true, type: 'module' }, null, 2)}\n`);
   expect(nodeModulesAbove(dir)).toEqual([]);
-  const cache = join(work, `cache-${p}`);
+  const cache = join(work, `cache-${name}`);
   const env = plainEnv(cache);
   const closure = closureOf(p);
   const add = spawnSync(npm, ['install', ...closure.map((q) => tarballs.get(q) ?? q)], { cwd: dir, encoding: 'utf8', env });
-  expect(add.status, add.stderr).toBe(0);
+  // Told apart from a functional failure: this one is npm or the registry, not the packages.
+  expect(add.status, `npm install of ${p} failed (registry, network or npm, before any package ran):\n${add.stderr}`).toBe(0);
   const ls = spawnSync(npm, ['ls', '--all', '--json'], { cwd: dir, encoding: 'utf8', env });
   expect(ls.status, ls.stderr).toBe(0);
   const { names, problems } = walk(JSON.parse(ls.stdout) as LsNode);
@@ -211,6 +222,60 @@ describe('installed alone, outside the repository', () => {
     expect(JSON.parse(run.stdout)).toEqual(JSON.parse(JSON.stringify(expected)));
   });
 
+  it('a TypeScript consumer type-checks against the published declarations, without the source condition', async () => {
+    const { dir } = await install('import-html', 'types');
+    await writeFile(
+      join(dir, 'tsconfig.json'),
+      `${JSON.stringify(
+        {
+          compilerOptions: {
+            target: 'ES2023',
+            module: 'NodeNext',
+            moduleResolution: 'NodeNext',
+            strict: true,
+            exactOptionalPropertyTypes: true,
+            noUncheckedIndexedAccess: true,
+            verbatimModuleSyntax: true,
+            // The published declarations are checked too, not only their use.
+            skipLibCheck: false,
+            noEmit: true,
+            types: [],
+          },
+          include: ['consumer.ts'],
+        },
+        null,
+        2,
+      )}\n`,
+    );
+    await writeFile(
+      join(dir, 'consumer.ts'),
+      [
+        "import { runToolchain, type Diagnostic, type ToolchainResult } from '@wordpress-to-gram/core';",
+        "import { languagePack, type ImportResult, type SourceMetadata } from '@wordpress-to-gram/import-core';",
+        "import { importText, type Line } from '@wordpress-to-gram/import-text';",
+        "import { htmlToLines, importHtml } from '@wordpress-to-gram/import-html';",
+        '',
+        "const toolchain: ToolchainResult = runToolchain('Mix @flour{200 g}.\\n');",
+        "const lines: Line[] = htmlToLines('<p>Ingrédients :</p><ul><li>200 g de farine</li></ul>');",
+        "const metadata: SourceMetadata = { title: 'Pain' };",
+        "const fromText: ImportResult = importText(lines, { language: languagePack('fr'), metadata });",
+        "const fromHtml: ImportResult = importHtml('<p>Pain</p>', { language: languagePack('fr') });",
+        'const codes: string[] = [...fromText.diagnostics, ...fromHtml.diagnostics].map((d: Diagnostic) => d.code);',
+        "const gram: string | null = fromText.status === 'converted' ? fromText.gram : null;",
+        '// The declarations are real types, not `any`: these lines must be refused.',
+        '// @ts-expect-error the language is required',
+        "importHtml('<p>Pain</p>', {});",
+        '// @ts-expect-error a status is one of a closed set',
+        "const wrong: ImportResult['status'] = 'imported';",
+        'export { codes, gram, toolchain, wrong };',
+        '',
+      ].join('\n'),
+    );
+    const tsc = spawnSync(process.execPath, [join(repoRoot, 'node_modules', 'typescript', 'bin', 'tsc'), '-p', dir], { cwd: dir, encoding: 'utf8', env: plainEnv(join(work, 'cache-types')) });
+    expect(tsc.stdout + tsc.stderr).toBe('');
+    expect(tsc.status).toBe(0);
+  });
+
   it('wordpress runs its wp2gram bin as the sources do: inventory, migrate and exit codes', async () => {
     const { dir, names } = await install('wordpress');
     expect(forbidden(names, ['astro', '@anthropic-ai/sdk', 'openai'])).toEqual([]);
@@ -219,8 +284,9 @@ describe('installed alone, outside the repository', () => {
     const wp2gram = (...argv: string[]) => spawnSync(bin, argv, { cwd: dir, encoding: 'utf8', env, maxBuffer: 64 * 1024 * 1024 });
     const sources = async (...argv: string[]) => {
       let stdout = '';
-      const status = await main(argv, { stdout: (s) => void (stdout += s), stderr: () => undefined });
-      return { status, stdout };
+      let stderr = '';
+      const status = await main(argv, { stdout: (s) => void (stdout += s), stderr: (s) => void (stderr += s) });
+      return { status, stdout, stderr };
     };
     for (const wxr of wxrFixtures) {
       const inventory = wp2gram('inventory', wxr);
@@ -232,9 +298,12 @@ describe('installed alone, outside the repository', () => {
       expect((await sources('migrate', wxr, '--out', sourcesOut)).status).toBe(0);
       expect(await snapshot(installedOut)).toEqual(await snapshot(sourcesOut));
     }
-    expect(wp2gram('inventory', join(work, 'missing.xml')).status).toBe(1);
-    const usage = wp2gram('transmute');
-    expect(usage.status).toBe(2);
-    expect(usage.stderr).toContain('Usage: wp2gram');
+    // Errors: the same exit code and the same message as the sources.
+    for (const [argv, code] of [[['inventory', join(work, 'missing.xml')], 1], [['transmute'], 2], [[], 2]] as const) {
+      const installed = wp2gram(...argv);
+      const expected = await sources(...argv);
+      expect([installed.status, installed.stdout, installed.stderr], argv.join(' ')).toEqual([code, expected.stdout, expected.stderr]);
+    }
+    expect(wp2gram('transmute').stderr).toContain('Usage: wp2gram');
   });
 });

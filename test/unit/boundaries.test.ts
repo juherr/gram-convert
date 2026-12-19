@@ -32,6 +32,16 @@ interface CruiseResult {
  * Its default TypeScript parser reads nothing under TypeScript 7.0 and still reports success, so
  * the cruise must also have read every source file.
  */
+describe('tests outside the package project', () => {
+  // The package project deletes and rebuilds dist/ while the others run (vitest.config.ts).
+  it('never read a built dist/', () => {
+    const files = ['unit', 'acceptance'].flatMap((d) => filesUnder(join(root, 'test', d)));
+    expect(files.length).toBeGreaterThan(40);
+    const readers = files.filter((f) => /packages\/[\w-]+\/dist\b|['"`]dist['"`/]/.test(readFileSync(join(root, f), 'utf8')));
+    expect(readers).toEqual([]);
+  });
+});
+
 describe('package boundaries', () => {
   const run = spawnSync(join(root, 'node_modules', '.bin', 'depcruise'), ['--config', '.dependency-cruiser.cjs', '--output-type', 'json', ...PACKAGES.map((p) => `packages/${p}/src`)], {
     cwd: root,
