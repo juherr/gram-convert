@@ -7,7 +7,7 @@ import { slugify } from '@gram-lang/kitchen';
 
 import { markdownLiteral } from '@wordpress-to-gram/import-core';
 import { listItems } from '@wordpress-to-gram/import-core';
-import { segmentPost, sourceLine } from './segment.js';
+import { segmentPost, sourceIndex } from './segment.js';
 import type { Line } from './line.js';
 import type { IngredientIssue, IngredientLine, LanguagePack } from '@wordpress-to-gram/import-core';
 import type { ConversionReview, ReviewDiagnosticCode } from '@wordpress-to-gram/import-core';
@@ -54,9 +54,10 @@ export interface Draft {
   notes: string[];
   /**
    * Every list line the ingredient line parser could not read with certainty, with its issues,
-   * in reading order: `line` is the input line it comes from, `text` what the parser read.
+   * in reading order: `index` is the position of the input line it comes from, `text` what the
+   * parser read.
    */
-  ingredientIssues: { line: Line; text: string; issues: IngredientIssue[] }[];
+  ingredientIssues: { index: number; text: string; issues: IngredientIssue[] }[];
   diagnostics: DraftDiagnostic[];
   failures: DraftFailure[];
 }
@@ -369,7 +370,7 @@ export function generateDraft(
       }
       if (parsed.issues.length) {
         notes.push(`ingredient needs review (${parsed.issues.join(', ')}): ${ing.text}`);
-        ingredientIssues.push({ line: sourceLine(ing), text: ing.text, issues: parsed.issues });
+        ingredientIssues.push({ index: sourceIndex(ing), text: ing.text, issues: parsed.issues });
       }
       const items = listItems(parsed, pack);
       const names = items.map((item) => item.name);

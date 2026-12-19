@@ -3,6 +3,8 @@
  * unstructured entry points as located `info` diagnostics, in both languages: the line stays as
  * the draft wrote it, and neither status changes.
  */
+import { readdirSync, readFileSync } from 'node:fs';
+
 import { describe, expect, it } from 'vitest';
 
 import { en } from '../../../packages/import-core/src/language/en/index.js';
@@ -50,6 +52,35 @@ describe('ingredient line issues in ImportResult', () => {
       ['ingredient line needs review (no-quantity): salt', { kind: 'line', index: typed.findIndex((l) => l.text === '- salt') }],
     ]);
     expect(typed.findIndex((l) => l.text === '- salt')).toBeGreaterThan(0);
+  });
+
+  it('locates the list line of a glued heading on the input line that holds both', () => {
+    const glued = htmlToLines('<p>Ingredients:- salt</p>\n<p>- 200 g flour</p>\n<p>Add the flour and the salt.</p>');
+    const located = importText(glued, { language: en }).diagnostics.filter((d) => d.severity === 'info');
+    expect(located.map((d) => [d.message, d.location])).toEqual([['ingredient line needs review (no-quantity): salt', { kind: 'line', index: 0 }]]);
+    expect(glued[0]?.text).toBe('Ingredients:- salt');
+  });
+
+  it('locates lines that are not the objects htmlToLines returned, by their position', () => {
+    const typed = htmlToLines('Ingredients:\n- salt\n- 200 g flour\n\nAdd the flour and the salt.');
+    const copies = typed.map((l) => ({ ...l }));
+    const located = importText(copies, { language: en }).diagnostics.filter((d) => d.severity === 'info');
+    expect(located.map((d) => d.location)).toEqual([{ kind: 'line', index: 1 }]);
+  });
+
+  it.each([
+    ...readdirSync('test/fixtures/html').map((f) => [`test/fixtures/html/${f}`, fr] as const),
+    ...readdirSync('test/fixtures/en')
+      .filter((f) => f.endsWith('.html'))
+      .map((f) => [`test/fixtures/en/${f}`, en] as const),
+  ])('locates every issue of %s on an input line holding its text', (file, language) => {
+    const source = readFileSync(file, 'utf8');
+    const lines = htmlToLines(source);
+    for (const d of infos(importHtml(source, { language }))) {
+      if (d.location?.kind !== 'line') throw new Error(`unlocated: ${d.message}`);
+      const text = d.message.replace(/^ingredient line needs review \([^)]*\): /, '');
+      expect(lines[d.location.index]?.text, d.message).toContain(text);
+    }
   });
 
   it('reports nothing for lines read with certainty', () => {

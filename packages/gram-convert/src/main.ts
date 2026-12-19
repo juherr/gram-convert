@@ -49,6 +49,7 @@ export const EXPORT_ADAPTERS: Readonly<Record<string, string>> = {
   'schema-org': '@wordpress-to-gram/export-schema-org',
 };
 export const IMPORT_ADAPTERS: Readonly<Record<string, string>> = {
+  html: '@wordpress-to-gram/import-html',
   jsonld: '@wordpress-to-gram/import-jsonld',
 };
 const TABLES = { export: EXPORT_ADAPTERS, import: IMPORT_ADAPTERS } as const;
@@ -265,7 +266,9 @@ function report(diagnostics: readonly Diagnostic[], losses: readonly Loss[], io:
         ? ` (${location.uri}${'line' in location ? `:${location.line}:${location.column}` : ''})`
         : location?.kind === 'pointer'
           ? ` (at ${location.pointer || '/'})`
-          : '';
+          : location?.kind === 'line'
+            ? ` (text line ${location.index + 1})`
+            : '';
     io.stderr(`gram-convert: ${diagnostic.severity} ${diagnostic.code}: ${diagnostic.message}${where}\n`);
   }
   for (const loss of losses) {

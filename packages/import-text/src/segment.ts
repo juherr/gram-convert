@@ -65,16 +65,24 @@ const BULLET = /^[-–•]\s+/;
 /** A line of an HTML list, or a line opening with a typed bullet. */
 const isListItem = (l: Line) => l.listItem || BULLET.test(l.text);
 /**
- * The input line each line the segmentation derives (a bullet stripped, a glued heading split)
- * comes from, so that a caller can locate it in the lines it passed.
+ * The position, in the lines given to `segmentPost`, of each line the segmentation hands out:
+ * recorded by position when it starts, and carried to every line it derives (a bullet stripped,
+ * a glued heading split), so that a caller locates a segmented line without searching for it.
  */
-const ORIGIN = new WeakMap<Line, Line>();
+const SOURCE_INDEX = new WeakMap<Line, number>();
 const derived = (from: Line, line: Line): Line => {
-  ORIGIN.set(line, ORIGIN.get(from) ?? from);
+  SOURCE_INDEX.set(line, sourceIndex(from));
   return line;
 };
-/** The input line a segmented line comes from: itself when the segmentation kept it as given. */
-export const sourceLine = (line: Line): Line => ORIGIN.get(line) ?? line;
+/**
+ * The index, among the lines given to the last `segmentPost` call, of the line a segmented line
+ * comes from. A line object given twice is located at its first position.
+ */
+export function sourceIndex(line: Line): number {
+  const index = SOURCE_INDEX.get(line);
+  if (index === undefined) throw new Error(`line not segmented by segmentPost: ${line.text}`);
+  return index;
+}
 const stripBullet = (l: Line): Line => derived(l, { ...l, text: l.text.replace(BULLET, '') });
 const endsWithColon = (l: Line) => /:\s*$/.test(l.text);
 /**
@@ -193,6 +201,12 @@ function splitGluedHeadings(lines: Line[], pack: LanguagePack): Line[] {
 }
 
 export function segmentPost(source: Line[], pack: LanguagePack): SegmentedPost {
+  const seen = new Set<Line>();
+  source.forEach((line, index) => {
+    if (seen.has(line)) return;
+    seen.add(line);
+    SOURCE_INDEX.set(line, index);
+  });
   const lines = splitGluedHeadings(source, pack);
   const intro: Line[] = [];
   const groups: IngredientGroup[] = [];

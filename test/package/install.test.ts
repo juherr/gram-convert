@@ -43,6 +43,7 @@ const schemaOrgDir = fileURLToPath(new URL('../fixtures/schema-org/', import.met
 const schemaOrgEntries = Object.keys(JSON.parse(readFileSync(join(schemaOrgDir, 'astro-gram-567f1d7.json'), 'utf8')) as Record<string, unknown>);
 const gramConvertDir = fileURLToPath(new URL('../fixtures/gram-convert/', import.meta.url));
 const jsonLdDir = fileURLToPath(new URL('../fixtures/jsonld/', import.meta.url));
+const enDir = fileURLToPath(new URL('../fixtures/en/', import.meta.url));
 const jsonLdFixtures = readdirSync(jsonLdDir).filter((f) => f.endsWith('.json')).sort();
 const wxrFixtures = ['corpus.xml', 'inventory-categories.xml', 'minimal.xml'].map((f) => fileURLToPath(new URL(`../fixtures/wxr/${f}`, import.meta.url)));
 
@@ -221,6 +222,7 @@ describe('installed alone, outside the repository', () => {
     expect(closureOf('core')).toEqual(['core']);
     expect(closureOf('wordpress')).toEqual(['core', 'import-core', 'import-html', 'import-text', 'wordpress']);
     expect(closureOf('import-jsonld')).toEqual(['core', 'import-core', 'import-jsonld']);
+    expect(closureOf('import-html')).toEqual(['core', 'import-core', 'import-html', 'import-text']);
     expect(closureOf('export-schema-org')).toEqual(['core', 'export-schema-org']);
     expect(closureOf('gram-convert')).toEqual(['core', 'gram-convert']);
   });
@@ -475,6 +477,37 @@ describe('installed alone, outside the repository', () => {
       const run = installed(...argv);
       expect([run.status, run.stdout, run.stderr], argv.join(' ')).toEqual([code, ...(await sources(...argv)).slice(1)]);
     }
+  });
+
+  it('gram-convert runs import html with the adapter installed next to it, as the sources do', async () => {
+    const { dir, names } = await install('gram-convert', 'gram-convert-html', ['import-html']);
+    expect(forbidden(names, ['fast-xml-parser', 'astro', '@wordpress-to-gram/wordpress', '@wordpress-to-gram/import-jsonld'])).toEqual([]);
+    const bin = join(dir, 'node_modules', '.bin', process.platform === 'win32' ? 'gram-convert.cmd' : 'gram-convert');
+    const env = plainEnv(join(work, 'cache-gram-convert-html'));
+    const installed = (...argv: string[]) => spawnSync(bin, argv, { cwd: dir, encoding: 'utf8', env, timeout: 120_000 });
+    const sources = async (...argv: string[]) => {
+      let stdout = '';
+      let stderr = '';
+      const status = await gramConvert(argv, { stdout: (s) => void (stdout += s), stderr: (s) => void (stderr += s) });
+      return [status, stdout, stderr];
+    };
+    for (const [argv, code] of [
+      [['import', 'html', join(enDir, 'tart.html'), '--language', 'en'], 0],
+      [['import', 'html', join(enDir, 'counter-examples.html'), '--language', 'en', '--json'], 0],
+      [['import', 'html', join(htmlDir, 'recipe-simple.html'), '--language', 'fr', '--json'], 0],
+      [['import', 'html', join(htmlDir, 'no-ingredients.html'), '--language', 'fr', '--json'], 1],
+      [['import', 'html', join(enDir, 'tart.html')], 2],
+    ] as const) {
+      const run = installed(...argv);
+      expect([run.status, run.stdout, run.stderr], argv.join(' ')).toEqual([code, ...(await sources(...argv)).slice(1)]);
+    }
+    // The sources have every adapter; installed here, import-jsonld is not.
+    const missing = installed('import', 'jsonld', join(jsonLdDir, 'crepes.json'), '--language', 'fr');
+    expect([missing.status, missing.stdout, missing.stderr]).toEqual([
+      3,
+      '',
+      'gram-convert: the jsonld adapter is not installed: npm install @wordpress-to-gram/import-jsonld\n',
+    ]);
   });
 
   it('gram-convert alone reports the missing adapter with exit code 3', async () => {
