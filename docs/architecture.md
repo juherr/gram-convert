@@ -28,23 +28,28 @@ The intent is hexagonal:
   - filesystem (media, output corpus, originals);
   - language pack (language-specific parsing of quantities, ingredients, durations);
   - site conventions (categories, permalink, user-agent, excluded slugs, output layout);
-  - CLI (`packages/wordpress/src/cli/`): arguments, config file, and the filesystem and HTTP adapters of `migrate`.
+  - CLI (`packages/wordpress/src/cli/`): arguments, config file, and the filesystem and HTTP adapters of `migrate`;
+  - `gram-convert` (`packages/gram-convert/src/`): the generic command, its filesystem `ModuleHost`, and the
+    adapter packages it loads by name at run time.
 
-The core (everything outside `packages/wordpress/src/cli/`) never imports `node:fs`: reading the existing corpus,
-copying or fetching media and writing files are adapters passed to it.
+The core (everything outside the two CLIs, `packages/wordpress/src/cli/` and `packages/gram-convert/src/`) never
+imports `node:fs`: reading the existing corpus, copying or fetching media, writing files and reading `@use`
+modules are adapters passed to it.
 
 The source tree is one npm workspace per package of ADR-0001 (`docs/adr/`): `packages/core/src/` (toolchain and
 compiled-model reads), `packages/import-core/src/` (source-neutral authoring: `SourceMetadata`, the
 frontmatter writer, the language packs, annotation), `packages/import-text/src/` (the `Line[]` engine:
-segmentation, generation, the faithfulness check), `packages/import-html/src/` (HTML to `Line[]`) and
-`packages/wordpress/src/` (WXR, privacy, site conventions, media, corpus, CLI). Each package declares
+segmentation, generation, the faithfulness check), `packages/import-html/src/` (HTML to `Line[]`),
+`packages/wordpress/src/` (WXR, privacy, site conventions, media, corpus, CLI),
+`packages/export-schema-org/src/` (a compiled recipe to a Schema.org `Recipe`, ported from astro-gram) and
+`packages/gram-convert/src/` (the generic `gram-convert` command). Each package declares
 its own dependencies and reaches another one only through its name and public entry point
 (`src/index.ts`); its `exports` give the built `dist/` and, under the `source` condition, the
 sources, which `tsx`, Vitest and `tsc --noEmit` use, so nothing in the repository needs a build
 but `npm pack`. `test/package/built.test.ts` runs the other side: a clean `tsc -b`, then the
 built `wp2gram` under plain Node, compared with the sources (inventory, a migrated corpus byte for
 byte, exit codes 0, 1 and 2). `test/package/install.test.ts` packs every package (`npm pack -w`), then, for `core`,
-`import-text`, `import-html` and `wordpress`, installs that package and the tarballs of its
+`import-text`, `import-html`, `wordpress`, `export-schema-org` and `gram-convert`, installs that package and the tarballs of its
 internal closure (computed from the manifests) into a fresh project under the system temporary
 directory, with an empty npm cache and no `node_modules` above it; external dependencies come
 from the registry at their pinned versions. It checks `npm ls --all` (nothing missing, extraneous
@@ -55,9 +60,12 @@ codes 1 and 2 on the WXR fixtures, with the same messages) and compares it with 
 the sources. What it guarantees: a package works once installed together with the tarballs of the workspace
 packages it depends on, which the consumer provides, since they are not published. It does not
 guarantee that one tarball installs alone, and an install from an npm registry will be checked
-separately when the packages are published. For each library (`core`, `import-text`, `import-html`), a TypeScript
+separately when the packages are published. For each library (`core`, `import-text`, `import-html`, `export-schema-org`), a TypeScript
 consumer in its own installed project type-checks against the published declarations (`skipLibCheck: false`, no `source` condition),
-with `@ts-expect-error` lines proving they are real types. npm retries the registry (4 retries, 60 s timeout), an install
+with `@ts-expect-error` lines proving they are real types. `export-schema-org` is installed with `core` and
+exports every exporter fixture through its entry point (no import package, HTML or XML parser, Astro or AI SDK
+under it); `gram-convert` is installed twice: with `export-schema-org` next to it, its bin gives the
+sources' output and exit codes (0, 1, 2), and alone, it exits with 3 (`adapter-missing`). npm retries the registry (4 retries, 60 s timeout), an install
 failure is reported apart from a failure of the packages' code (its cause is the registry, the
 network, npm or a manifest), and every child process has a timeout. Their entry points re-export whole
 modules (`export *`) for now; each package's public contract is narrowed to explicit exports
@@ -461,3 +469,40 @@ for a single blog. Only its generic parts are ported, with synthetic tests; its 
 content, fixtures and URLs stay out of this repository. M2 ported its segmentation, inventory,
 annotation, generation and faithfulness check, with the French specifics moved into the `fr`
 language pack and the blog's choices into the site conventions.
+
+## Export and `gram-convert`
+
+`packages/export-schema-org/` maps a compiled recipe to a Schema.org `Recipe`
+(`exportSchemaOrgRecipe(recipe, options)`, an `ExportResult`). It is astro-gram's mapper, ported
+at astro-gram 567f1d7 and read through Gram 1.7's types; it stays until Gram ships its own
+(gram#7, ADR-0001 *Upstream retirement criteria*). It reads a `ComposedCompilationResult` (or a
+plain compiled recipe) and never a file: composition is the caller's, through `core`'s
+`composeRecipe(entry, host)` with the caller's `ModuleHost`. Only what the author wrote is
+published, and every part of the recipe that the compiled model exposes and that does not reach
+the JSON-LD is a loss (text Gram keeps as plain text, such as braces after a declaration, is not
+told apart): frontmatter
+issues (an unreadable duration, a `prep_time` without `cook_time`, a date without a zone, a list
+where one value is expected), unread frontmatter keys (`unmapped`, or `needsOption` for `image`),
+comments, retro planning, timer names, temperature and checkpoint notes, ingredient
+preparations, cookware counts, the amount of a preparation reference (`&dough{400g}` shows
+`dough`), the names declarations give (`->&dough`), the section titles of a flat step list and
+those of a section with no step; a value an option
+replaces is not a loss. Dates are ISO 8601 dates or date-times with `Z` or an offset between
+-12:00 and +14:00 (stricter than astro-gram, which accepts a local date-time). An invalid option throws a
+`SchemaOrgOptionError`, and `failed` is kept for a model a Gram helper cannot read. Image
+resolution, page and step URLs, `<script>` serialization and rich-result checks are the caller's.
+`test/unit/export/parity.test.ts` compares it with astro-gram's own output for every fixture under
+`test/fixtures/schema-org/` and four option sets; each difference is listed there with its reason.
+
+`gram-convert export <format> <file.gram>` composes the recipe under its project root (the
+nearest folder with a `.gram` entry, else the file's folder, with the `paths:` aliases of its
+`.gram/config.yaml`). `composeRecipe` fails on any graph diagnostic and on any composition or
+compilation diagnostic of severity `error`. The generic arguments (command, format, file, `--json`)
+are checked before the adapter of `<format>` is loaded from a static table with `import()`, so a
+usage error is exit 2 even without the adapter; its own options are then parsed strictly. An adapter exports
+`gramConvertAdapter`, at `core`'s `CONVERT_CONTRACT`, with its own command-line options. Exit
+codes: 0 exported, 1 unreadable input or `failed`, 2 invalid usage (an invalid option value
+included), 3 adapter not installed, 4 adapter broken (it fails to load, misses a dependency, or
+speaks another contract). `--json` prints the `ExportResult`, and on any other failure an envelope of the same shape
+(`status: "failed"`, one diagnostic coded `usage`, `adapter-missing`, `adapter-broken` or
+`internal-error`, no loss).

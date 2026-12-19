@@ -9,12 +9,15 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { runToolchain } from '../../packages/core/src/toolchain.js';
+import { exportSchemaOrgRecipe } from '../../packages/export-schema-org/src/schema-org.js';
+import { main as gramConvert } from '../../packages/gram-convert/src/main.js';
 import { languagePack } from '../../packages/import-core/src/language/index.js';
 import { importHtml } from '../../packages/import-html/src/import.js';
 import { htmlToLines } from '../../packages/import-html/src/lines.js';
 import { importText } from '../../packages/import-text/src/import.js';
 import { main } from '../../packages/wordpress/src/cli/main.js';
 import { cleanBuild } from '../support/build.js';
+import { loadRecipe } from '../support/gram-files.js';
 import { repoRoot, workspacePackages } from '../support/workspaces.js';
 
 /**
@@ -35,6 +38,9 @@ const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
 
 const htmlDir = fileURLToPath(new URL('../fixtures/html/', import.meta.url));
 const htmlFixtures = readdirSync(htmlDir).filter((f) => f.endsWith('.html')).sort();
+const schemaOrgDir = fileURLToPath(new URL('../fixtures/schema-org/', import.meta.url));
+const schemaOrgEntries = Object.keys(JSON.parse(readFileSync(join(schemaOrgDir, 'astro-gram-567f1d7.json'), 'utf8')) as Record<string, unknown>);
+const gramConvertDir = fileURLToPath(new URL('../fixtures/gram-convert/', import.meta.url));
 const wxrFixtures = ['corpus.xml', 'inventory-categories.xml', 'minimal.xml'].map((f) => fileURLToPath(new URL(`../fixtures/wxr/${f}`, import.meta.url)));
 
 interface Manifest {
@@ -147,14 +153,19 @@ afterAll(async () => {
  * A fresh consumer project holding `p` and its internal closure, installed from their tarballs
  * with an empty cache. Returns its directory and a runner of Node scripts inside it.
  */
-async function install(p: string, name = p): Promise<{ dir: string; names: Set<string>; node: (script: string, ...args: string[]) => SpawnSyncReturns<string> }> {
+async function install(
+  p: string,
+  name = p,
+  extra: string[] = [],
+): Promise<{ dir: string; names: Set<string>; node: (script: string, ...args: string[]) => SpawnSyncReturns<string> }> {
   const dir = join(work, `consumer-${name}`);
   await mkdir(dir);
   await writeFile(join(dir, 'package.json'), `${JSON.stringify({ name: `consumer-${name}`, private: true, type: 'module' }, null, 2)}\n`);
   expect(nodeModulesAbove(dir)).toEqual([]);
   const cache = join(work, `cache-${name}`);
   const env = plainEnv(cache);
-  const closure = closureOf(p);
+  // `extra`: packages installed next to `p` without being its dependencies (the adapters of gram-convert).
+  const closure = [...new Set([p, ...extra].flatMap((q) => closureOf(q)))].sort();
   const add = spawnSync(npm, ['install', ...closure.map((q) => tarballs.get(q) ?? q)], { cwd: dir, encoding: 'utf8', env, timeout: 240_000 });
   // Told apart from a failure of the packages' code, which never ran: the cause is the registry,
   // the network, npm, or a manifest (a missing or wrong dependency); stderr tells which.
@@ -205,7 +216,9 @@ const forbidden = (names: Set<string>, list: string[]) => list.filter((n) => nam
 describe('installed alone, outside the repository', () => {
   it('computes each closure from the manifests', () => {
     expect(closureOf('core')).toEqual(['core']);
-    expect(closureOf('wordpress')).toEqual([...PACKAGES].sort());
+    expect(closureOf('wordpress')).toEqual(['core', 'import-core', 'import-html', 'import-text', 'wordpress']);
+    expect(closureOf('export-schema-org')).toEqual(['core', 'export-schema-org']);
+    expect(closureOf('gram-convert')).toEqual(['core', 'gram-convert']);
   });
 
   it('core compiles through its entry point as on the sources, without any source parser', async () => {
@@ -313,5 +326,110 @@ describe('installed alone, outside the repository', () => {
       expect([installed.status, installed.stdout, installed.stderr], argv.join(' ')).toEqual([code, expected.stdout, expected.stderr]);
     }
     expect(wp2gram('transmute').stderr).toContain('Usage: wp2gram');
+  });
+
+  it('export-schema-org exports composed recipes through its entry point as on the sources, without import packages', async () => {
+    const { dir, names, node } = await install('export-schema-org');
+    expect(
+      forbidden(names, [
+        'parse5',
+        'entities',
+        'fast-xml-parser',
+        'astro',
+        '@anthropic-ai/sdk',
+        'openai',
+        '@wordpress-to-gram/import-core',
+        '@wordpress-to-gram/import-text',
+        '@wordpress-to-gram/import-html',
+        '@wordpress-to-gram/wordpress',
+        '@wordpress-to-gram/gram-convert',
+      ]),
+    ).toEqual([]);
+    // A consumer's own host: the fixtures import with relative specifiers only.
+    const script = [
+      "import { readFileSync } from 'node:fs';",
+      "import { dirname, join, resolve } from 'node:path';",
+      "import { composeRecipe } from '@wordpress-to-gram/core';",
+      "import { exportSchemaOrgRecipe } from '@wordpress-to-gram/export-schema-org';",
+      'const [root, ...entries] = process.argv.slice(1);',
+      "const host = { resolve: (specifier, from) => resolve(dirname(from), specifier), read: (uri) => readFileSync(uri, 'utf8') };",
+      'const results = [];',
+      'for (const entry of entries) {',
+      '  const composed = await composeRecipe(join(root, entry), host);',
+      "  results.push(composed.status === 'composed' ? exportSchemaOrgRecipe(composed.recipe, { locale: 'fr' }) : composed);",
+      '}',
+      'console.log(JSON.stringify(results));',
+    ].join('\n');
+    const run = node(script, schemaOrgDir, ...schemaOrgEntries);
+    expect(run.status, run.stderr).toBe(0);
+    const expected = [];
+    for (const entry of schemaOrgEntries) {
+      const [project = '', ...rest] = entry.split('/');
+      expected.push(exportSchemaOrgRecipe(await loadRecipe(join(schemaOrgDir, project), rest.join('/')), { locale: 'fr' }));
+    }
+    expect(expected.every((r) => r.status === 'exported')).toBe(true);
+    expect(JSON.parse(run.stdout)).toEqual(JSON.parse(JSON.stringify(expected)));
+    await typecheck(dir, [
+      "import { composeRecipe, type ExportResult, type ModuleHost } from '@wordpress-to-gram/core';",
+      "import { exportSchemaOrgRecipe, SchemaOrgOptionError, type SchemaOrgRecipe } from '@wordpress-to-gram/export-schema-org';",
+      "const host: ModuleHost = { resolve: (s) => s, read: () => 'Mix @flour{200 g}.\\n' };",
+      "const composed = await composeRecipe('/r.gram', host);",
+      "const result: ExportResult<SchemaOrgRecipe> | null = composed.status === 'composed' ? exportSchemaOrgRecipe(composed.recipe, { stepUrl: (n) => `https://example.com/#s-${n}` }) : null;",
+      "const ingredients: string[] | undefined = result?.status === 'exported' ? result.value.recipeIngredient : undefined;",
+      "const code: 'invalid-date' | 'invalid-step-url' = new SchemaOrgOptionError('invalid-date', 'x').code;",
+      "// @ts-expect-error durations are opted in with a boolean",
+      "if (composed.status === 'composed') exportSchemaOrgRecipe(composed.recipe, { computedDurations: 'computed' });",
+      'export { code, ingredients };',
+    ]);
+  });
+
+  it('gram-convert runs export schema-org with the adapter installed next to it, as the sources do', async () => {
+    const { dir, names } = await install('gram-convert', 'gram-convert-schema-org', ['export-schema-org']);
+    expect(forbidden(names, ['parse5', 'entities', 'fast-xml-parser', 'astro', '@wordpress-to-gram/wordpress', '@wordpress-to-gram/import-core'])).toEqual([]);
+    const bin = join(dir, 'node_modules', '.bin', process.platform === 'win32' ? 'gram-convert.cmd' : 'gram-convert');
+    const env = plainEnv(join(work, 'cache-gram-convert-schema-org'));
+    const installed = (...argv: string[]) => spawnSync(bin, argv, { cwd: dir, encoding: 'utf8', env, timeout: 120_000 });
+    const sources = async (...argv: string[]) => {
+      let stdout = '';
+      let stderr = '';
+      const status = await gramConvert(argv, { stdout: (s) => void (stdout += s), stderr: (s) => void (stderr += s) });
+      return [status, stdout, stderr];
+    };
+    const tarte = join(gramConvertDir, 'tarte.gram');
+    for (const [argv, code] of [
+      [['export', 'schema-org', tarte, '--json'], 0],
+      [['export', 'schema-org', tarte, '--url', 'https://example.com/t/', '--step-url', 'https://example.com/t/#s-{n}'], 0],
+      [['export', 'schema-org', join(gramConvertDir, 'broken-use.gram'), '--json'], 1],
+      [['export', 'schema-org', tarte, '--date-published', 'hier'], 2],
+      [['export', 'pdf', tarte], 2],
+    ] as const) {
+      const run = installed(...argv);
+      expect([run.status, run.stdout, run.stderr], argv.join(' ')).toEqual([code, ...(await sources(...argv)).slice(1)]);
+    }
+  });
+
+  it('gram-convert alone reports the missing adapter with exit code 3', async () => {
+    const { dir, names } = await install('gram-convert');
+    expect(names.has('@wordpress-to-gram/export-schema-org')).toBe(false);
+    const bin = join(dir, 'node_modules', '.bin', process.platform === 'win32' ? 'gram-convert.cmd' : 'gram-convert');
+    const run = spawnSync(bin, ['export', 'schema-org', join(gramConvertDir, 'tarte.gram'), '--json'], {
+      cwd: dir,
+      encoding: 'utf8',
+      env: plainEnv(join(work, 'cache-gram-convert')),
+      timeout: 120_000,
+    });
+    expect(run.status, run.stderr).toBe(3);
+    expect(JSON.parse(run.stdout)).toEqual({
+      status: 'failed',
+      diagnostics: [
+        {
+          code: 'adapter-missing',
+          severity: 'error',
+          message: 'the schema-org adapter is not installed: npm install @wordpress-to-gram/export-schema-org',
+          package: '@wordpress-to-gram/export-schema-org',
+        },
+      ],
+      losses: [],
+    });
   });
 });

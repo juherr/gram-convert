@@ -2,7 +2,7 @@
   "name": "@wordpress-to-gram/core",
   "version": "0.0.0",
   "private": true,
-  "description": "Diagnostics and losses, the official Gram toolchain (parse, compile, format) and typed reads of its compiled model.",
+  "description": "Diagnostics and losses, the official Gram toolchain (parse, compile, format, compose) and typed reads of its compiled model.",
   "type": "module",
   "engines": {
     "node": ">=22.23.4"
@@ -20,6 +20,7 @@
   "dependencies": {
     "@gram-lang/format": "1.7.0",
     "@gram-lang/kitchen": "1.7.0",
+    "@gram-lang/modules": "1.7.0",
     "@gram-lang/parser": "1.7.0"
   }
 }

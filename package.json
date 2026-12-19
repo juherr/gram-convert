@@ -12,14 +12,17 @@
     "packages/import-core",
     "packages/import-text",
     "packages/import-html",
-    "packages/wordpress"
+    "packages/export-schema-org",
+    "packages/wordpress",
+    "packages/gram-convert"
   ],
   "scripts": {
-    "build": "tsc -b packages/core packages/import-core packages/import-text packages/import-html packages/wordpress",
+    "build": "tsc -b packages/core packages/import-core packages/import-text packages/import-html packages/export-schema-org packages/wordpress packages/gram-convert",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "verify": "npm run typecheck && npm run build && npm test",
-    "wp2gram": "tsx --conditions=source packages/wordpress/src/cli/main.ts"
+    "wp2gram": "tsx --conditions=source packages/wordpress/src/cli/main.ts",
+    "gram-convert": "tsx --conditions=source packages/gram-convert/src/cli.ts"
   },
   "devDependencies": {
     "@gram-lang/cli": "1.7.0",

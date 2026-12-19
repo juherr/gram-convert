@@ -1,0 +1,12 @@
+---
+title: Tarte aux pommes
+language: fr
+prep_time: 20 min
+---
+@use "./_parts/pate.gram" as &pate
+
+## Montage
+
+Étaler &pate{} et ajouter @pommes{3}.
+
+Cuire ~{30 min} à ^{180 °C}.

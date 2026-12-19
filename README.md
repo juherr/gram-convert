@@ -71,6 +71,36 @@ Exit codes: `0` when the run completes, even with faithfulness errors or exclude
 in the report); `1` on an unreadable export, an invalid config or manifest, or a failed write; `2` on invalid
 usage.
 
+### gram-convert
+
+`gram-convert` (package `gram-convert`, ADR-0001) is the generic conversion command. Its first
+format exports a Gram recipe, with its `@use` modules, as a Schema.org `Recipe` (JSON-LD):
+
+```bash
+npm run gram-convert -- export schema-org <file.gram> [--json] [--locale <lang>] [--url <url>]
+                        [--step-url <template with {n}>] [--image <url>]... [--author <name>]...
+                        [--description <text>] [--date-published <iso>] [--date-modified <iso>]
+                        [--computed-durations]
+```
+
+Only what the recipe states is published, plus what the options supply; anything of the recipe
+that does not reach the JSON-LD (a frontmatter value it cannot read or has no property for, a
+comment, a timer name, a preparation, the amount of a preparation reference, section titles of a
+flat step list…) is reported as a loss
+on stderr. Dates need a zone (`Z` or `±hh:mm`) unless they are a bare date. `--json` prints the
+whole result (`status`, `value`, `diagnostics`, `losses`) on stdout, and on any failure (usage,
+missing or broken adapter, unexpected error) an envelope of the same shape with `status:
+"failed"` and one diagnostic. `@use` paths resolve under the project root (the nearest folder
+holding a `.gram` entry, else the file's folder), with the `paths:` aliases of its
+`.gram/config.yaml`. Adapters are separate packages, loaded when installed next to
+`gram-convert`: `@wordpress-to-gram/export-schema-org` for `schema-org`.
+
+Exit codes: `0` exported; `1` unreadable input or failed export (an unresolved `@use`, an
+invalid `.gram/config.yaml`, a Gram diagnostic of severity `error` such as an undefined
+reference); `2` invalid usage, an invalid option value included, checked before the adapter
+loads for the generic arguments; `3` adapter not installed; `4` adapter broken
+(fails to load or speaks another contract version).
+
 ### Config file
 
 `--config` takes a JSON file. Without it, the language is French and the site host comes from the

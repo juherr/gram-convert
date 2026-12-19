@@ -86,7 +86,15 @@ describe('typeAssertions', () => {
 
 describe('reading the compiled model', () => {
   // #20: the model is read through Gram's published types, never through a type assertion.
-  it.each(['packages/core/src/compiled.ts', 'packages/import-core/src/step-text.ts'])('%s holds no type assertion', (file) => {
+  it.each([
+    'packages/core/src/compiled.ts',
+    'packages/core/src/compose.ts',
+    'packages/import-core/src/step-text.ts',
+    'packages/export-schema-org/src/schema-org.ts',
+    'packages/export-schema-org/src/meta.ts',
+    'packages/export-schema-org/src/adapter.ts',
+    'packages/gram-convert/src/main.ts',
+  ])('%s holds no type assertion', (file) => {
     expect(typeAssertions(readFileSync(file, 'utf8'))).toEqual([]);
   });
 });

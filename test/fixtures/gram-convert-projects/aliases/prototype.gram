@@ -1,0 +1,8 @@
+---
+title: Prototype
+---
+@use "@toString/pate.gram" as &pate
+
+## Montage
+
+[Étaler] &pate{}.
