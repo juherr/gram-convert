@@ -18,6 +18,7 @@ export async function cleanBuild(): Promise<{ status: number | null; output: str
   const build = spawnSync(join(repoRoot, 'node_modules', '.bin', 'tsc'), ['-b', ...packages.map((p) => `packages/${p}`)], {
     cwd: repoRoot,
     encoding: 'utf8',
+    timeout: 180_000,
   });
   return { status: build.status, output: build.stdout + build.stderr };
 }

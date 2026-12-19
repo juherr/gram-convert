@@ -127,6 +127,7 @@ beforeAll(async () => {
   const pack = spawnSync(npm, ['pack', '--json', '--pack-destination', join(work, 'tarballs'), ...PACKAGES.flatMap((p) => ['-w', `${SCOPE}${p}`])], {
     cwd: repoRoot,
     encoding: 'utf8',
+    timeout: 120_000,
     env: plainEnv(join(work, 'cache')),
   });
   expect(pack.status, pack.stderr).toBe(0);
@@ -154,17 +155,48 @@ async function install(p: string, name = p): Promise<{ dir: string; names: Set<s
   const cache = join(work, `cache-${name}`);
   const env = plainEnv(cache);
   const closure = closureOf(p);
-  const add = spawnSync(npm, ['install', ...closure.map((q) => tarballs.get(q) ?? q)], { cwd: dir, encoding: 'utf8', env });
-  // Told apart from a functional failure: this one is npm or the registry, not the packages.
-  expect(add.status, `npm install of ${p} failed (registry, network or npm, before any package ran):\n${add.stderr}`).toBe(0);
-  const ls = spawnSync(npm, ['ls', '--all', '--json'], { cwd: dir, encoding: 'utf8', env });
+  const add = spawnSync(npm, ['install', ...closure.map((q) => tarballs.get(q) ?? q)], { cwd: dir, encoding: 'utf8', env, timeout: 240_000 });
+  // Told apart from a failure of the packages' code, which never ran: the cause is the registry,
+  // the network, npm, or a manifest (a missing or wrong dependency); stderr tells which.
+  expect(add.status, `npm install of ${p} failed before any package code ran (registry, network, npm or a manifest):\n${add.stderr}`).toBe(0);
+  const ls = spawnSync(npm, ['ls', '--all', '--json'], { cwd: dir, encoding: 'utf8', env, timeout: 60_000 });
   expect(ls.status, ls.stderr).toBe(0);
   const { names, problems } = walk(JSON.parse(ls.stdout) as LsNode);
   expect(problems).toEqual([]);
   expect([...names].filter((n) => n.startsWith(SCOPE)).sort()).toEqual(closure.map((q) => `${SCOPE}${q}`));
   const node = (script: string, ...args: string[]) =>
-    spawnSync(process.execPath, ['--input-type=module', '-e', script, '--', ...args], { cwd: dir, encoding: 'utf8', env, maxBuffer: 64 * 1024 * 1024 });
+    spawnSync(process.execPath, ['--input-type=module', '-e', script, '--', ...args], { cwd: dir, encoding: 'utf8', env, timeout: 120_000, maxBuffer: 64 * 1024 * 1024 });
   return { dir, names, node };
+}
+
+/** The compiler options of an external consumer: strict, NodeNext, the published declarations checked too. */
+const CONSUMER_TSCONFIG = {
+  compilerOptions: {
+    target: 'ES2023',
+    module: 'NodeNext',
+    moduleResolution: 'NodeNext',
+    strict: true,
+    exactOptionalPropertyTypes: true,
+    noUncheckedIndexedAccess: true,
+    verbatimModuleSyntax: true,
+    skipLibCheck: false,
+    noEmit: true,
+    types: [],
+  },
+  include: ['consumer.ts'],
+};
+
+/**
+ * Type-checks `consumer` (TypeScript lines) in the installed project `dir` against the published
+ * declarations, without the `source` condition. Each consumer holds `@ts-expect-error` lines, so
+ * declarations read as `any`, or missing, fail it too.
+ */
+async function typecheck(dir: string, consumer: string[]): Promise<void> {
+  await writeFile(join(dir, 'tsconfig.json'), `${JSON.stringify(CONSUMER_TSCONFIG, null, 2)}\n`);
+  await writeFile(join(dir, 'consumer.ts'), `${consumer.join('\n')}\n`);
+  const tsc = spawnSync(process.execPath, [join(repoRoot, 'node_modules', 'typescript', 'bin', 'tsc'), '-p', dir], { cwd: dir, encoding: 'utf8', timeout: 120_000 });
+  expect(tsc.stdout + tsc.stderr).toBe('');
+  expect(tsc.status).toBe(0);
 }
 
 /** Packages a package must never bring along (ADR-0001, *Must not depend on*). */
@@ -177,16 +209,24 @@ describe('installed alone, outside the repository', () => {
   });
 
   it('core compiles through its entry point as on the sources, without any source parser', async () => {
-    const { names, node } = await install('core');
+    const { dir, names, node } = await install('core');
     expect(forbidden(names, ['parse5', 'entities', 'fast-xml-parser', '@wordpress-to-gram/import-core', '@wordpress-to-gram/wordpress'])).toEqual([]);
     const gram = "---\ntitle: 'Toast'\n---\n[Toast] @bread{2} with @butter{10 g}.\n";
     const run = node("import { runToolchain } from '@wordpress-to-gram/core'; console.log(JSON.stringify(runToolchain(process.argv[1])));", gram);
     expect(run.status, run.stderr).toBe(0);
     expect(JSON.parse(run.stdout)).toEqual(JSON.parse(JSON.stringify(runToolchain(gram))));
+    await typecheck(dir, [
+      "import { runToolchain, type Diagnostic, type ToolchainResult } from '@wordpress-to-gram/core';",
+      "const result: ToolchainResult = runToolchain('Mix @flour{200 g}.\\n');",
+      'const errors: Diagnostic[] = [];',
+      '// @ts-expect-error the source is a string',
+      'runToolchain(42);',
+      'export { errors, result };',
+    ]);
   });
 
   it('import-text converts lines through its entry point as on the sources, without HTML or WXR parsers', async () => {
-    const { names, node } = await install('import-text');
+    const { dir, names, node } = await install('import-text');
     expect(forbidden(names, ['parse5', 'entities', 'fast-xml-parser', '@wordpress-to-gram/import-html', '@wordpress-to-gram/wordpress'])).toEqual([]);
     const inputs = htmlFixtures.map((f) => htmlToLines(readFileSync(join(htmlDir, f), 'utf8')));
     const script = [
@@ -202,10 +242,23 @@ describe('installed alone, outside the repository', () => {
     expect(run.status, run.stderr).toBe(0);
     const expected = inputs.map((lines) => importText(lines, { language: languagePack('fr') }));
     expect(JSON.parse(run.stdout)).toEqual(JSON.parse(JSON.stringify(expected)));
+    await typecheck(dir, [
+      "import { languagePack, type ImportResult, type SourceMetadata } from '@wordpress-to-gram/import-core';",
+      "import { importText, type Line } from '@wordpress-to-gram/import-text';",
+      'const lines: Line[] = [];',
+      "const metadata: SourceMetadata = { title: 'Pain' };",
+      "const result: ImportResult = importText(lines, { language: languagePack('fr'), metadata });",
+      "const gram: string | null = result.status === 'converted' ? result.gram : null;",
+      '// @ts-expect-error the language is required',
+      'importText(lines, {});',
+      '// @ts-expect-error a status is one of a closed set',
+      "const wrong: ImportResult['status'] = 'imported';",
+      'export { gram, wrong };',
+    ]);
   });
 
   it('import-html converts HTML through its entry point as on the sources, without WordPress', async () => {
-    const { names, node } = await install('import-html');
+    const { dir, names, node } = await install('import-html');
     expect(forbidden(names, ['fast-xml-parser', '@wordpress-to-gram/wordpress'])).toEqual([]);
     const script = [
       "import { readFileSync } from 'node:fs';",
@@ -220,60 +273,15 @@ describe('installed alone, outside the repository', () => {
     const expected = files.map((f) => importHtml(readFileSync(f, 'utf8'), { language: languagePack('fr') }));
     expect(expected.some((r) => r.status === 'converted')).toBe(true);
     expect(JSON.parse(run.stdout)).toEqual(JSON.parse(JSON.stringify(expected)));
-  });
-
-  it('a TypeScript consumer type-checks against the published declarations, without the source condition', async () => {
-    const { dir } = await install('import-html', 'types');
-    await writeFile(
-      join(dir, 'tsconfig.json'),
-      `${JSON.stringify(
-        {
-          compilerOptions: {
-            target: 'ES2023',
-            module: 'NodeNext',
-            moduleResolution: 'NodeNext',
-            strict: true,
-            exactOptionalPropertyTypes: true,
-            noUncheckedIndexedAccess: true,
-            verbatimModuleSyntax: true,
-            // The published declarations are checked too, not only their use.
-            skipLibCheck: false,
-            noEmit: true,
-            types: [],
-          },
-          include: ['consumer.ts'],
-        },
-        null,
-        2,
-      )}\n`,
-    );
-    await writeFile(
-      join(dir, 'consumer.ts'),
-      [
-        "import { runToolchain, type Diagnostic, type ToolchainResult } from '@wordpress-to-gram/core';",
-        "import { languagePack, type ImportResult, type SourceMetadata } from '@wordpress-to-gram/import-core';",
-        "import { importText, type Line } from '@wordpress-to-gram/import-text';",
-        "import { htmlToLines, importHtml } from '@wordpress-to-gram/import-html';",
-        '',
-        "const toolchain: ToolchainResult = runToolchain('Mix @flour{200 g}.\\n');",
-        "const lines: Line[] = htmlToLines('<p>Ingrédients :</p><ul><li>200 g de farine</li></ul>');",
-        "const metadata: SourceMetadata = { title: 'Pain' };",
-        "const fromText: ImportResult = importText(lines, { language: languagePack('fr'), metadata });",
-        "const fromHtml: ImportResult = importHtml('<p>Pain</p>', { language: languagePack('fr') });",
-        'const codes: string[] = [...fromText.diagnostics, ...fromHtml.diagnostics].map((d: Diagnostic) => d.code);',
-        "const gram: string | null = fromText.status === 'converted' ? fromText.gram : null;",
-        '// The declarations are real types, not `any`: these lines must be refused.',
-        '// @ts-expect-error the language is required',
-        "importHtml('<p>Pain</p>', {});",
-        '// @ts-expect-error a status is one of a closed set',
-        "const wrong: ImportResult['status'] = 'imported';",
-        'export { codes, gram, toolchain, wrong };',
-        '',
-      ].join('\n'),
-    );
-    const tsc = spawnSync(process.execPath, [join(repoRoot, 'node_modules', 'typescript', 'bin', 'tsc'), '-p', dir], { cwd: dir, encoding: 'utf8', env: plainEnv(join(work, 'cache-types')) });
-    expect(tsc.stdout + tsc.stderr).toBe('');
-    expect(tsc.status).toBe(0);
+    await typecheck(dir, [
+      "import { languagePack, type ImportResult } from '@wordpress-to-gram/import-core';",
+      "import { htmlToLines, importHtml } from '@wordpress-to-gram/import-html';",
+      "const result: ImportResult = importHtml('<p>Pain</p>', { language: languagePack('fr') });",
+      "const texts: string[] = htmlToLines('<p>Pain</p>').map((l) => l.text);",
+      '// @ts-expect-error the language is required',
+      "importHtml('<p>Pain</p>', {});",
+      'export { result, texts };',
+    ]);
   });
 
   it('wordpress runs its wp2gram bin as the sources do: inventory, migrate and exit codes', async () => {
@@ -281,7 +289,7 @@ describe('installed alone, outside the repository', () => {
     expect(forbidden(names, ['astro', '@anthropic-ai/sdk', 'openai'])).toEqual([]);
     const bin = join(dir, 'node_modules', '.bin', process.platform === 'win32' ? 'wp2gram.cmd' : 'wp2gram');
     const env = plainEnv(join(work, 'cache-wordpress'));
-    const wp2gram = (...argv: string[]) => spawnSync(bin, argv, { cwd: dir, encoding: 'utf8', env, maxBuffer: 64 * 1024 * 1024 });
+    const wp2gram = (...argv: string[]) => spawnSync(bin, argv, { cwd: dir, encoding: 'utf8', env, timeout: 120_000, maxBuffer: 64 * 1024 * 1024 });
     const sources = async (...argv: string[]) => {
       let stdout = '';
       let stderr = '';

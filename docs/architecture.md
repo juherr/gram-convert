@@ -55,10 +55,11 @@ codes 1 and 2 on the WXR fixtures, with the same messages) and compares it with 
 the sources. What it guarantees: a package works once installed together with the tarballs of the workspace
 packages it depends on, which the consumer provides, since they are not published. It does not
 guarantee that one tarball installs alone, and an install from an npm registry will be checked
-separately when the packages are published. A TypeScript consumer outside the repository
-type-checks against the published declarations (`skipLibCheck: false`, no `source` condition),
-with `@ts-expect-error` lines proving they are real types. npm retries the registry (4 retries, 60 s timeout), and an install
-failure is reported as such, apart from a functional one. Their entry points re-export whole
+separately when the packages are published. For each library (`core`, `import-text`, `import-html`), a TypeScript
+consumer in its own installed project type-checks against the published declarations (`skipLibCheck: false`, no `source` condition),
+with `@ts-expect-error` lines proving they are real types. npm retries the registry (4 retries, 60 s timeout), an install
+failure is reported apart from a failure of the packages' code (its cause is the registry, the
+network, npm or a manifest), and every child process has a timeout. Their entry points re-export whole
 modules (`export *`) for now; each package's public contract is narrowed to explicit exports
 when its adapter is stabilised. The generator and the check
 receive the source's `Line[]` and its `SourceMetadata`; they never parse HTML nor read WordPress

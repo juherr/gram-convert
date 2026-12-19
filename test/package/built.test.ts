@@ -37,7 +37,7 @@ const plainEnv = (): NodeJS.ProcessEnv => {
 };
 
 const runBuilt = (...argv: string[]): SpawnSyncReturns<string> =>
-  spawnSync(process.execPath, [builtCli, ...argv], { cwd: repoRoot, encoding: 'utf8', env: plainEnv(), maxBuffer: 64 * 1024 * 1024 });
+  spawnSync(process.execPath, [builtCli, ...argv], { cwd: repoRoot, encoding: 'utf8', env: plainEnv(), timeout: 120_000, maxBuffer: 64 * 1024 * 1024 });
 
 /** The command run in process on the sources, as the rest of the suite does. */
 async function runSources(...argv: string[]): Promise<{ status: number; stdout: string; stderr: string }> {
@@ -91,6 +91,7 @@ describe('the built wp2gram, run by Node without the source condition', () => {
     const resolved = spawnSync(process.execPath, ['--input-type=module', '-e', script], {
       cwd: join(repoRoot, 'packages', 'wordpress'),
       encoding: 'utf8',
+      timeout: 60_000,
       env: plainEnv(),
     });
     expect(resolved.status).toBe(0);
