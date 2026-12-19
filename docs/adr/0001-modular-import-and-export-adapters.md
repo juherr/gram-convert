@@ -536,14 +536,18 @@ every intended behaviour difference for review.
   ported code stays in this private repository with no license file, like every package; the
   redistribution check above is the input of that decision.
 - **Order**: boundaries in place, #20, workspace isolation, #83, #15, #18.
-- **WordPress JSON-LD source deferred**: measured on the two real exports at hand (341 and
-  416 posts), no post body holds `application/ld+json`, a recipe-plugin shortcode or block,
+- **WordPress JSON-LD source deferred**: measured on the bodies and metadata of the two real
+  WXR exports inspected (341 and 416 posts), no post body holds `application/ld+json`, a recipe-plugin shortcode or block,
   or Schema.org microdata, and no item or meta key belongs to a recipe plugin: their recipes
   are free HTML. The JSON-LD-first branch of the WordPress path would change no output and
   could not be validated on a real export, so the maintainer chose to defer it and go on to
-  stage 7. `import-jsonld` stays usable on its own (`gram-convert import jsonld`); the branch
-  is built when an export carries recipe structured data, with that export as its acceptance
-  case.
+  stage 7. The finding is bounded to those WXR bodies and metadata: it says nothing of JSON-LD
+  a plugin or theme injects only into rendered pages (which a live-page or API enrichment route
+  would need), nor of other exports. `import-jsonld` stays usable on its own (`gram-convert
+  import jsonld`). The WordPress orchestration (priority, fallback to HTML, provenance) stays
+  open in #15; its acceptance baseline is synthetic WXR fixtures (embedded JSON-LD, HTML
+  fallback, malformed or unsupported JSON-LD, source selection), and a real export carrying
+  structured data is an additional validation, not a prerequisite.
 
 ## More Information
 

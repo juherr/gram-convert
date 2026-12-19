@@ -7,12 +7,17 @@ First draft; it will grow with the milestones of `roadmap.md`.
 ```text
 WXR export + media
   → inventory and classification   (recipes, articles, pages, media, comments)
-  → extraction, by source priority (recipe plugin, JSON-LD, HTML, AI-assisted, human)
+  → extraction                     (today: the post HTML; target, by source priority:
+                                     recipe plugin, JSON-LD, HTML, AI-assisted, human)
   → Gram generation                (.gram sources)
   → official validation            (@gram-lang parser, kitchen, format)
   → faithfulness check             (the recipe against its source)
   → corpus and reports             (manifest, URL mapping, migration reports)
 ```
+
+The extraction priorities are the target architecture: the WordPress path implements the HTML
+source only. Recipe-plugin data and JSON-LD (#15, deferred) and AI-assisted extraction (#16) are
+planned; `import-jsonld` already reads JSON-LD outside the WordPress path (`gram-convert`).
 
 Each stage records what it could not handle, so losses and ambiguities reach the reports instead
 of disappearing.
@@ -524,9 +529,12 @@ structured import*, #15), with no `Line[]`: what the source states is mapped, ne
   (`no-recipe`) or a recipe with neither ingredient nor instruction (`empty-recipe`).
 - `adapter`: `gram-convert import jsonld`, with a required `--language`.
 
-The WordPress path does not call it yet: the real exports at hand hold no JSON-LD nor
-recipe-plugin data, so the JSON-LD-first branch (HTML as fallback, provenance) waits for an
-export that does (ADR-0001, decision of 2026-12-19).
+The WordPress path does not call it yet. The bodies and metadata of the two WXR exports
+inspected hold no JSON-LD nor recipe-plugin data (which says nothing of JSON-LD a plugin or
+theme injects only into rendered pages, nor of other exports), so the JSON-LD-first branch
+(HTML as fallback, provenance) is deferred (ADR-0001, decision of 2026-12-19). Its acceptance
+baseline is synthetic WXR fixtures; a real export carrying structured data is an additional
+validation.
 
 ## Export and `gram-convert`
 
