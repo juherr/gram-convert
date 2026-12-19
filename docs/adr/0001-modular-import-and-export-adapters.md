@@ -10,7 +10,7 @@ tags:
   - upstream
 status: accepted
 created: 2026-12-17
-updated: 2026-12-18
+updated: 2026-12-19
 author: Julien Herr
 project: wordpress-to-gram
 technologies:
@@ -296,7 +296,8 @@ There is no single input type for every source:
   as a loss, including a section boundary the source states.
 
 When WordPress finds recipe-plugin JSON-LD in a post, it calls `import-jsonld`, with the HTML
-path as fallback (#15); the provenance records which source was used.
+path as fallback (#15); the provenance records which source was used. Deferred until an export
+carries such data (decision of 2026-12-19 below).
 
 ### Contracts
 
@@ -490,7 +491,8 @@ every intended behaviour difference for review.
    `gram-convert export schema-org` and its install scenario. astro-gram keeps its own path
    until parity and its integration tests pass (#178).
 6. **Structured import (#15).** `import-jsonld` with its structured fidelity check, used
-   standalone and by `wordpress`; `gram-convert import jsonld` and its install scenario.
+   standalone; `gram-convert import jsonld` and its install scenario. Its use by `wordpress`
+   is deferred (decision of 2026-12-19 below).
 7. **Second language (#18) and the M5 proof.** An English language pack, then synthetic
    bilingual (French and English) fixtures through `import-html`, `import-jsonld` and the
    exporter: equal library and CLI results; negative and ambiguous inputs (no recipe, an
@@ -534,6 +536,14 @@ every intended behaviour difference for review.
   ported code stays in this private repository with no license file, like every package; the
   redistribution check above is the input of that decision.
 - **Order**: boundaries in place, #20, workspace isolation, #83, #15, #18.
+- **WordPress JSON-LD source deferred**: measured on the two real exports at hand (341 and
+  416 posts), no post body holds `application/ld+json`, a recipe-plugin shortcode or block,
+  or Schema.org microdata, and no item or meta key belongs to a recipe plugin: their recipes
+  are free HTML. The JSON-LD-first branch of the WordPress path would change no output and
+  could not be validated on a real export, so the maintainer chose to defer it and go on to
+  stage 7. `import-jsonld` stays usable on its own (`gram-convert import jsonld`); the branch
+  is built when an export carries recipe structured data, with that export as its acceptance
+  case.
 
 ## More Information
 

@@ -524,8 +524,9 @@ structured import*, #15), with no `Line[]`: what the source states is mapped, ne
   (`no-recipe`) or a recipe with neither ingredient nor instruction (`empty-recipe`).
 - `adapter`: `gram-convert import jsonld`, with a required `--language`.
 
-The WordPress path (JSON-LD of a post first, HTML as fallback, provenance) is the next pull
-request of stage 6.
+The WordPress path does not call it yet: the real exports at hand hold no JSON-LD nor
+recipe-plugin data, so the JSON-LD-first branch (HTML as fallback, provenance) waits for an
+export that does (ADR-0001, decision of 2026-12-19).
 
 ## Export and `gram-convert`
 
