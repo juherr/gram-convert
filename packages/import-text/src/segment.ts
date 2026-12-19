@@ -65,22 +65,22 @@ const BULLET = /^[-–•]\s+/;
 /** A line of an HTML list, or a line opening with a typed bullet. */
 const isListItem = (l: Line) => l.listItem || BULLET.test(l.text);
 /**
- * The position, in the lines given to `segmentPost`, of each line the segmentation hands out:
- * recorded by position when it starts, and carried to every line it derives (a bullet stripped,
- * a glued heading split), so that a caller locates a segmented line without searching for it.
+ * The position, in the lines given to `segmentPost`, of each line the segmentation hands out.
+ * `segmentPost` reads a fresh copy of every input line, one per occurrence, and records its
+ * position on that copy; every line it derives from one (a bullet stripped, a glued heading
+ * split) carries the same position. The copies belong to one call: a line object given twice is
+ * two occurrences with their own positions, and a later segmentation of the same lines changes
+ * none of them.
  */
 const SOURCE_INDEX = new WeakMap<Line, number>();
 const derived = (from: Line, line: Line): Line => {
   SOURCE_INDEX.set(line, sourceIndex(from));
   return line;
 };
-/**
- * The index, among the lines given to the last `segmentPost` call, of the line a segmented line
- * comes from. A line object given twice is located at its first position.
- */
+/** The position, among the lines given to `segmentPost`, of the occurrence a segmented line comes from. */
 export function sourceIndex(line: Line): number {
   const index = SOURCE_INDEX.get(line);
-  if (index === undefined) throw new Error(`line not segmented by segmentPost: ${line.text}`);
+  if (index === undefined) throw new Error(`line not handed out by segmentPost: ${line.text}`);
   return index;
 }
 const stripBullet = (l: Line): Line => derived(l, { ...l, text: l.text.replace(BULLET, '') });
@@ -201,13 +201,12 @@ function splitGluedHeadings(lines: Line[], pack: LanguagePack): Line[] {
 }
 
 export function segmentPost(source: Line[], pack: LanguagePack): SegmentedPost {
-  const seen = new Set<Line>();
-  source.forEach((line, index) => {
-    if (seen.has(line)) return;
-    seen.add(line);
-    SOURCE_INDEX.set(line, index);
+  const occurrences = source.map((line, index) => {
+    const occurrence: Line = { ...line };
+    SOURCE_INDEX.set(occurrence, index);
+    return occurrence;
   });
-  const lines = splitGluedHeadings(source, pack);
+  const lines = splitGluedHeadings(occurrences, pack);
   const intro: Line[] = [];
   const groups: IngredientGroup[] = [];
   const diagnostics: SegmentDiagnostic[] = [];

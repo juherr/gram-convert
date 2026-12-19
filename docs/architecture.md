@@ -160,9 +160,10 @@ keeps its remote URL.
   `possible-list`, `no-quantity`, `alternative`…) goes to the generator's notes, and, through
   the draft's `ingredientIssues`, to the `ImportResult` of `importText` and `importHtml`: one
   `info` diagnostic per issue, coded `ingredient-<issue>` and located on the input line the list
-  line comes from: `segmentPost` records the position of each input line when it starts and
-  carries it to every line it derives (a bullet stripped, a glued heading split), and
-  `sourceIndex` reads it, so no line is searched for. They change neither status, nor the
+  line comes from: `segmentPost` reads a copy of each input occurrence, records its position on
+  that copy and carries it to every line it derives (a bullet stripped, a glued heading split),
+  and `sourceIndex` reads it, so no line is searched for, a line object given twice is located
+  per occurrence, and a later segmentation of the same lines changes no earlier position. They change neither status, nor the
   review.
 - Text after the last step is split off the last group's body into an **outro** when it reads
   as editorial: a note, a variant, a serving suggestion, an aside. Lines are read from the end,
