@@ -19,11 +19,12 @@ const TOOLCHAIN_CODES: ReadonlySet<string> = new Set(['gram-parse-error', 'gram-
  * review does not accept). `faithful`: the check finds no difference with the source. A
  * mis-formatted recipe is invalid, never unfaithful. The WordPress report keeps its own reading.
  */
-export function statusesOf(report: Pick<FaithfulnessReport, 'errors'>): { validity: 'valid' | 'invalid'; fidelity: 'faithful' | 'unfaithful' } {
+export function statusesOf(report: Pick<FaithfulnessReport, 'errors'>): { validity: 'valid' | 'invalid'; fidelity: 'faithful' | 'unfaithful' | 'unchecked' } {
   const toolchain = report.errors.filter((e) => TOOLCHAIN_CODES.has(e.code));
   return {
     validity: toolchain.length ? 'invalid' : 'valid',
-    fidelity: report.errors.length > toolchain.length ? 'unfaithful' : 'faithful',
+    // Without a compiled recipe nothing was compared: the fidelity is unchecked, not faithful.
+    fidelity: report.errors.some((e) => e.code === 'gram-parse-error') ? 'unchecked' : report.errors.length > toolchain.length ? 'unfaithful' : 'faithful',
   };
 }
 

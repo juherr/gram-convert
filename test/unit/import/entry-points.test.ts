@@ -57,6 +57,15 @@ describe('importHtml and importText', () => {
     expect(result.provenance).toEqual({ format: 'html', sourceUrl: meta.link });
   });
 
+  it('moves a method line holding a bare "|" to the article, so the draft parses', () => {
+    const html = read('recipe-simple.html').replace('Couvrez d’eau', 'Couvrez d’eau | de bouillon');
+    const result = importHtml(html, { language: fr });
+    if (result.status !== 'converted') throw new Error('not converted');
+    expect([result.validity, result.fidelity]).toEqual(['valid', 'faithful']);
+    expect(result.gram).not.toContain('|');
+    expect(result.article).toContain('Couvrez d’eau | de bouillon');
+  });
+
   it('covers at least one failed and one converted fixture', () => {
     const statuses = new Set(fixtures.map((f) => importHtml(read(f), { language: fr }).status));
     expect(statuses).toEqual(new Set(['failed', 'converted']));
@@ -90,7 +99,7 @@ describe('statusesOf', () => {
   it.each([
     [[], 'valid', 'faithful'],
     [['gram-not-formatted'], 'invalid', 'faithful'],
-    [['gram-warning', 'gram-parse-error'], 'invalid', 'faithful'],
+    [['gram-warning', 'gram-parse-error'], 'invalid', 'unchecked'],
     [['ingredient-missing'], 'valid', 'unfaithful'],
     [['gram-warning', 'ingredient-missing'], 'invalid', 'unfaithful'],
   ])('reads %j as %s and %s', (codes, validity, fidelity) => {
