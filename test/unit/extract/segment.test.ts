@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
-import { segmentPost } from '../../../packages/import-text/src/segment.js';
+import { segmentPost, sourceIndex } from '../../../packages/import-text/src/segment.js';
 import { htmlToLines, type Line, type Mark } from '../../../packages/import-html/src/lines.js';
 import { fr } from '../../../packages/import-core/src/language/fr/index.js';
 
@@ -970,7 +970,9 @@ describe('segmentPost on text after the last step', () => {
     const post = recipe(line('Mixez les panais.'), line('Je le sers froid.'), image, line('Je le sers aussi tiède.'));
 
     expect(post.outro).toHaveLength(3);
-    expect(post.outro[1]).toBe(image);
+    // segmentPost hands out its own copy of each occurrence, located on its input position.
+    expect(post.outro[1]).toEqual(image);
+    expect(post.outro.map(sourceIndex)).toEqual([4, 5, 6]);
   });
 
   it('reads only the last group: a group before it keeps its lines', () => {

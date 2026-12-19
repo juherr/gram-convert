@@ -119,7 +119,13 @@ Stage 6 (#15): `import-jsonld` (reader, structured mapper, structured fidelity c
 and metadata of the two WXR exports inspected hold no JSON-LD nor recipe-plugin data (ADR-0001,
 2026-12-19). Stage 7 (#18), part 1: the English pack (`en`), and the `headFirst` port function
 it called for (English puts the head noun last, so the core's prefix-only reading of shorter
-names was French). Next: part 2, the bilingual M5 proof.
+names was French). Part 2, the M5 proof: `gram-convert import html` (the `import-html`
+adapter, with its install scenario), and `test/unit/proof/m5.test.ts` on a hand-written recipe
+in French and in English, as HTML and as JSON-LD (`test/fixtures/proof/`): both imports and the
+export give equal library and CLI results, both sources give the same steps, the JSON-LD
+ingredients, steps and yield come back after import then export, and no recipe, an ambiguous
+ingredient line, a missing and a broken adapter end the same way in both languages. Remaining
+for M5: the WordPress regression run on the real exports (maintainer's machine).
 
 ### Later
 

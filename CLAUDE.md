@@ -30,6 +30,7 @@ npm run wp2gram -- inventory <export.xml> [--config <file>]
 npm run wp2gram -- migrate <export.xml> --out <dir> [--config <file>] [--media <dir>] [--download] [--dry-run] [--regenerate <id|slug>]...
 npm run gram-convert -- export schema-org <file.gram> [--json] [--url <url>] [--step-url <template with {n}>] ...
 npm run gram-convert -- import jsonld <file.json> --language fr [--source-url <url>] [--json]
+npm run gram-convert -- import html <file.html> --language en [--source-url <url>] [--json]
 ```
 
 There is no linter or formatter configured. The CLI runs from source through `tsx` (no build
@@ -72,7 +73,7 @@ single tarball nor from a registry (checked at publication). The other projects 
 - `packages/import-core/src/` (source-neutral): `metadata` (`SourceMetadata`, the image and link
   resolvers), `frontmatter`, `language/` (`types`: the `LanguagePack` port and its
   `LanguageVocabulary`; `index`: `languagePack(code)`; `fr/`, the French pack; `en/`, the English
-  pack; no word of either language lives outside its pack's directory), `text/` (`typography`: `normalizeTypography`, applied on both
+  pack; `option`: the `--language` option of the import adapters; no word of either language lives outside its pack's directory), `text/` (`typography`: `normalizeTypography`, applied on both
   sides of every source-vs-Gram comparison; `edit-distance`), `annotate` (durations,
   temperatures, ingredient mentions), `list-items` (the items of a list line, each with its own
   quantity), `contradiction` (the shared quantity-contradiction rule of generator and check),
@@ -82,7 +83,8 @@ single tarball nor from a registry (checked at publication). The other projects 
   (lines to intro and ingredient groups), `leaves-gram`, `generate` (the deterministic draft:
   Gram source, article, review) and `faithfulness` (the 23-code check of a draft against its
   lines);
-- `packages/import-html/src/lines.ts`: HTML to `Line[]`;
+- `packages/import-html/src/`: `lines` (HTML to `Line[]`), `import` (`importHtml`) and `adapter`
+  (`gram-convert import html`);
 - `packages/import-jsonld/src/` (structured sources, no `Line[]`): `read` (`readJsonLd`: the first
   Schema.org `Recipe` of a JSON-LD document, values with their JSON Pointers, losses for what it
   cannot carry; temporary until gram#468), `duration` (`gramDuration`: ISO 8601 to a Gram

@@ -94,7 +94,7 @@ missing or broken adapter, unexpected error) an envelope of the same shape with 
 holding a `.gram` entry, else the file's folder), with the `paths:` aliases of its
 `.gram/config.yaml`. Adapters are separate packages, loaded when installed next to
 `gram-convert`: `@wordpress-to-gram/export-schema-org` for `schema-org`,
-`@wordpress-to-gram/import-jsonld` for `jsonld`.
+`@wordpress-to-gram/import-jsonld` for `jsonld`, `@wordpress-to-gram/import-html` for `html`.
 
 Exit codes: `0` exported; `1` unreadable input or failed export (an unresolved `@use`, an
 invalid `.gram/config.yaml`, a Gram diagnostic of severity `error` such as an undefined
@@ -122,6 +122,21 @@ only `--json` prints. Everything else the recipe states is a loss, located by it
 stderr gives the two statuses (`valid` or `invalid` for the official toolchain, `faithful` or
 `unfaithful` for the structured fidelity check) and the losses. Exit codes as for `export`; `0`
 for a converted recipe, whatever its statuses.
+
+The `html` import format reads an HTML fragment holding one recipe (a post body, an article)
+with the same deterministic engine as `wp2gram`, and prints the Gram recipe:
+
+```bash
+npm run gram-convert -- import html <file.html> --language <code> [--source-url <url>] [--json]
+```
+
+`--language` is required as for `jsonld`. The fragment becomes text lines (headings, paragraphs,
+list items), from which the engine drafts the recipe and then checks the draft against the same
+lines (`faithful` or `unfaithful`, with the faithfulness codes as diagnostics). Ingredient lines
+it could read only partly (`possible-list`, `no-quantity`…) are `info` diagnostics, located by
+their text line (`(text line 3)`, counted from 1). The introduction and what is not part of the
+recipe go to the article, which only `--json` prints. `1` when the fragment holds no recipe
+(no ingredient group); other exit codes as for `export`.
 
 ### Config file
 

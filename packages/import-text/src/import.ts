@@ -67,13 +67,13 @@ export function importText(lines: Line[], options: ImportOptions, format = 'line
       ...draft.diagnostics.map((d): Diagnostic => ({ code: d.code, severity: 'warning', message: d.detail })),
       // What the line parser could not read with certainty, one diagnostic per issue: read for
       // review, it changes neither status.
-      ...draft.ingredientIssues.flatMap(({ line, text, issues }) =>
+      ...draft.ingredientIssues.flatMap(({ index, text, issues }) =>
         issues.map(
           (issue): Diagnostic => ({
             code: `ingredient-${issue}`,
             severity: 'info',
             message: `ingredient line needs review (${issue}): ${text}`,
-            location: { kind: 'line', index: lines.indexOf(line) },
+            location: { kind: 'line', index },
           }),
         ),
       ),

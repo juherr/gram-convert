@@ -1,0 +1,17 @@
+{
+  "@context": "https://schema.org",
+  "@type": "Recipe",
+  "name": "Gâteau au yaourt",
+  "description": "Un gâteau au yaourt tout simple, pour le goûter.",
+  "inLanguage": "fr",
+  "recipeYield": "6",
+  "prepTime": "PT10M",
+  "cookTime": "PT35M",
+  "recipeIngredient": ["125 g de yaourt nature", "250 g de farine", "150 g de sucre", "3 œufs", "50 ml d’huile", "1 sachet de levure"],
+  "recipeInstructions": [
+    { "@type": "HowToStep", "text": "Préchauffez le four à 180 °C." },
+    { "@type": "HowToStep", "text": "Mélangez le yaourt, le sucre et les œufs." },
+    { "@type": "HowToStep", "text": "Ajoutez la farine, la levure et l’huile." },
+    { "@type": "HowToStep", "text": "Versez dans un moule beurré et faites cuire 35 minutes." }
+  ]
+}

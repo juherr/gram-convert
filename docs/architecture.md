@@ -160,8 +160,11 @@ keeps its remote URL.
   `possible-list`, `no-quantity`, `alternative`…) goes to the generator's notes, and, through
   the draft's `ingredientIssues`, to the `ImportResult` of `importText` and `importHtml`: one
   `info` diagnostic per issue, coded `ingredient-<issue>` and located on the input line the list
-  line comes from (`sourceLine` maps a line the segmentation derived, a bullet stripped or a
-  glued heading split, back to it). They change neither status, nor the review.
+  line comes from: `segmentPost` reads a copy of each input occurrence, records its position on
+  that copy and carries it to every line it derives (a bullet stripped, a glued heading split),
+  and `sourceIndex` reads it, so no line is searched for, a line object given twice is located
+  per occurrence, and a later segmentation of the same lines changes no earlier position. They change neither status, nor the
+  review.
 - Text after the last step is split off the last group's body into an **outro** when it reads
   as editorial: a note, a variant, a serving suggestion, an aside. Lines are read from the end,
   and each one is:
@@ -467,11 +470,11 @@ an e-mail-like string or an IP address.
 ```text
 packages/            npm workspaces (ADR-0001), private, built with `npm run build` (tsc -b)
   core/src/          result (diagnostics, losses), toolchain, compiled (reads of Gram's compiled model)
-  import-core/src/   metadata, frontmatter, language/ (types, index, fr/), text/ (typography,
+  import-core/src/   metadata, frontmatter, language/ (types, index, option, fr/, en/), text/ (typography,
                      edit-distance), annotate, list-items, contradiction, attribution, step-text,
                      review, result
   import-text/src/   line, segment, leaves-gram, generate, faithfulness, import (importText)
-  import-html/src/   lines, import (importHtml)
+  import-html/src/   lines, import (importHtml), adapter (gram-convert import html)
   wordpress/src/     wxr/, site/, post-meta, inventory, media/, corpus/, paths, cli/ (wp2gram)
 test/                unit and acceptance tests of every package, synthetic fixtures
 ```

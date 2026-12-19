@@ -3,6 +3,7 @@ import { CONVERT_CONTRACT } from '@wordpress-to-gram/core';
 import { exportSchemaOrgRecipe, gramConvertAdapter } from '@wordpress-to-gram/export-schema-org';
 import { main, type MainIo } from '@wordpress-to-gram/gram-convert';
 import { languagePack } from '@wordpress-to-gram/import-core';
+import { gramConvertAdapter as htmlAdapter, importHtml } from '@wordpress-to-gram/import-html';
 import { gramConvertAdapter as jsonLdAdapter, importJsonLd } from '@wordpress-to-gram/import-jsonld';
 import { readFileSync } from 'node:fs';
 import { loadRecipe } from '../../support/gram-files.js';
@@ -349,5 +350,84 @@ describe('gram-convert import jsonld', () => {
     expect(other.code).toBe(4);
     expect(JSON.parse(other.stdout)).toMatchObject({ diagnostics: [{ code: 'adapter-broken', package: JSONLD }] });
     expect(loaded).toEqual([JSONLD]);
+  });
+});
+
+describe('gram-convert import html', () => {
+  const tart = 'test/fixtures/en/tart.html';
+  const counter = 'test/fixtures/en/counter-examples.html';
+  const HTML = '@wordpress-to-gram/import-html';
+  const library = (file: string, language: string) => importHtml(readFileSync(file, 'utf8'), { language: languagePack(language) });
+
+  it('prints the Gram, equal to the library result, with its statuses and diagnostics on stderr', async () => {
+    const { code, stdout, stderr } = await run(['import', 'html', counter, '--language', 'en']);
+    const result = library(counter, 'en');
+
+    expect(code).toBe(0);
+    expect(stdout).toBe(result.status === 'converted' ? result.gram : null);
+    expect(stderr).toBe(
+      [
+        'gram-convert: converted, valid, faithful',
+        'gram-convert: the recipe has an article, printed with --json only',
+        'gram-convert: info ingredient-possible-list: ingredient line needs review (possible-list): 2 tbsp parsley, basil and chives (text line 3)',
+        'gram-convert: info ingredient-no-quantity: ingredient line needs review (no-quantity): juice of 2 lemons (text line 7)',
+        '',
+      ].join('\n'),
+    );
+  });
+
+  it('prints the whole result with --json, the article included, and passes --source-url', async () => {
+    const plain = await run(['import', 'html', tart, '--language', 'en', '--json']);
+    const sourced = await run(['import', 'html', tart, '--language', 'en', '--json', '--source-url', 'https://example.com/tart']);
+
+    expect(JSON.parse(plain.stdout)).toEqual(library(tart, 'en'));
+    expect(JSON.parse(plain.stdout)).toMatchObject({ article: expect.stringContaining('crème fraîche') });
+    expect(JSON.parse(sourced.stdout)).toMatchObject({ provenance: { format: 'html', sourceUrl: 'https://example.com/tart' } });
+  });
+
+  it('reads French with --language fr', async () => {
+    const recipe = 'test/fixtures/html/recipe-simple.html';
+    const { code, stdout } = await run(['import', 'html', recipe, '--language', 'fr', '--json']);
+
+    expect(code).toBe(0);
+    expect(JSON.parse(stdout)).toEqual(library(recipe, 'fr'));
+  });
+
+  it.each([
+    ['no --language', ['import', 'html', tart]],
+    ['an unknown language', ['import', 'html', tart, '--language', 'xx']],
+    ['no file', ['import', 'html']],
+  ])('refuses %s with exit code 2 and the usage', async (_, argv) => {
+    const { code, stdout, stderr } = await run([...argv, '--json']);
+
+    expect(code).toBe(2);
+    expect(JSON.parse(stdout)).toMatchObject({ status: 'failed', diagnostics: [{ code: 'usage' }] });
+    expect(stderr).toMatch(/Usage: gram-convert export/);
+  });
+
+  it('fails with exit code 1 on a file it cannot read or that holds no recipe', async () => {
+    const missing = await run(['import', 'html', `${dir}/none.html`, '--language', 'en', '--json']);
+    const none = await run(['import', 'html', 'test/fixtures/html/no-ingredients.html', '--language', 'fr', '--json']);
+
+    expect(missing.code).toBe(1);
+    expect(JSON.parse(missing.stdout)).toMatchObject({ status: 'failed', diagnostics: [{ code: 'input-unreadable' }] });
+    expect(none.code).toBe(1);
+    expect(JSON.parse(none.stdout)).toMatchObject({ status: 'failed', diagnostics: [{ code: 'no-ingredient-group' }] });
+  });
+
+  it('exits with 3 when the adapter is missing, 4 when the package holds an adapter of another format', async () => {
+    const missing = await run(['import', 'html', tart, '--language', 'en'], () => Promise.reject(notFound(HTML)));
+    const other = await run(['import', 'html', tart, '--json'], () => Promise.resolve({ gramConvertAdapter: jsonLdAdapter }));
+    const loaded: string[] = [];
+    await run(['import', 'html', tart, '--language', 'en'], (specifier) => {
+      loaded.push(specifier);
+      return Promise.resolve({ gramConvertAdapter: htmlAdapter });
+    });
+
+    expect(missing.code).toBe(3);
+    expect(missing.stderr).toBe(`gram-convert: the html adapter is not installed: npm install ${HTML}\n`);
+    expect(other.code).toBe(4);
+    expect(JSON.parse(other.stdout)).toMatchObject({ diagnostics: [{ code: 'adapter-broken', package: HTML }] });
+    expect(loaded).toEqual([HTML]);
   });
 });

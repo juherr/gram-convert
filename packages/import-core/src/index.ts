@@ -4,6 +4,7 @@ export * from './metadata.js';
 export * from './frontmatter.js';
 export * from './language/types.js';
 export * from './language/index.js';
+export * from './language/option.js';
 export * from './annotate.js';
 export * from './list-items.js';
 export * from './contradiction.js';
