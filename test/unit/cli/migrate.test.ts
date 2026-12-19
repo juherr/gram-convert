@@ -6,21 +6,21 @@ import { fileURLToPath } from 'node:url';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { httpFetcher } from '../../../src/wordpress/cli/fetch.js';
-import { readState } from '../../../src/wordpress/cli/fs.js';
-import { generateItem, migrate } from '../../../src/wordpress/cli/migrate.js';
-import type { MigrateOptions } from '../../../src/wordpress/cli/migrate.js';
-import { classifyItems } from '../../../src/wordpress/corpus/classify.js';
-import type { LinkIndex } from '../../../src/wordpress/corpus/links.js';
-import { isInError, REVIEW_ITEM_CLARIFY } from '../../../src/wordpress/corpus/report.js';
-import type { MigrationReport } from '../../../src/wordpress/corpus/report.js';
-import { DAY_OVERFLOW_REASON } from '../../../src/import/text/generate.js';
-import { postMetaOf } from '../../../src/wordpress/post-meta.js';
-import type { MediaFetcher } from '../../../src/wordpress/media/acquire.js';
-import { RECOMPUTED_SUFFIX } from '../../../src/import/core/review.js';
-import { siteConfigFrom } from '../../../src/wordpress/site/config.js';
-import { parseWxr } from '../../../src/wordpress/wxr/parse.js';
-import { REDACTED_EMAIL, toPublishable } from '../../../src/wordpress/wxr/privacy.js';
+import { httpFetcher } from '../../../packages/wordpress/src/cli/fetch.js';
+import { readState } from '../../../packages/wordpress/src/cli/fs.js';
+import { generateItem, migrate } from '../../../packages/wordpress/src/cli/migrate.js';
+import type { MigrateOptions } from '../../../packages/wordpress/src/cli/migrate.js';
+import { classifyItems } from '../../../packages/wordpress/src/corpus/classify.js';
+import type { LinkIndex } from '../../../packages/wordpress/src/corpus/links.js';
+import { isInError, REVIEW_ITEM_CLARIFY } from '../../../packages/wordpress/src/corpus/report.js';
+import type { MigrationReport } from '../../../packages/wordpress/src/corpus/report.js';
+import { DAY_OVERFLOW_REASON } from '../../../packages/import-text/src/generate.js';
+import { postMetaOf } from '../../../packages/wordpress/src/post-meta.js';
+import type { MediaFetcher } from '../../../packages/wordpress/src/media/acquire.js';
+import { RECOMPUTED_SUFFIX } from '../../../packages/import-core/src/review.js';
+import { siteConfigFrom } from '../../../packages/wordpress/src/site/config.js';
+import { parseWxr } from '../../../packages/wordpress/src/wxr/parse.js';
+import { REDACTED_EMAIL, toPublishable } from '../../../packages/wordpress/src/wxr/privacy.js';
 import { countEmailLike, countIpv4, countIpv6, countPresent, decodeHtml } from '../../support/leaks.js';
 
 const wxrPath = fileURLToPath(new URL('../../fixtures/wxr/corpus.xml', import.meta.url));

@@ -16,6 +16,7 @@ jobs:
       - uses: jdx/mise-action@v5
       - run: npm ci
       - run: npm run typecheck
+      - run: npm run build
       - run: npm test
 
   # Runs the tests on the lowest Node release that package.json `engines`

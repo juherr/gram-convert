@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
-import { htmlToLines } from '../../../src/import/html/lines.js';
+import { htmlToLines } from '../../../packages/import-html/src/lines.js';
 
 const fixture = (name: string) => readFileSync(new URL(`../../fixtures/html/${name}`, import.meta.url), 'utf8');
 

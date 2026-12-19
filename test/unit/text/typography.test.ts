@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { normalizeTypography } from '../../../src/import/core/text/typography.js';
+import { normalizeTypography } from '../../../packages/import-core/src/text/typography.js';
 
 describe('normalizeTypography', () => {
   it('turns a no-break space into a space', () => {

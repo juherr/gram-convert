@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import type { CorpusItem } from '../../../src/wordpress/corpus/classify.js';
-import { sha256 } from '../../../src/wordpress/corpus/manifest.js';
-import type { Manifest, ManifestItem } from '../../../src/wordpress/corpus/manifest.js';
-import { planCorpus, resumeOf } from '../../../src/wordpress/corpus/plan.js';
-import type { CorpusPlan, GeneratedItem } from '../../../src/wordpress/corpus/plan.js';
-import type { ItemKind } from '../../../src/wordpress/corpus/provenance.js';
-import type { AcquiredMedia } from '../../../src/wordpress/media/acquire.js';
-import type { PublishableItem } from '../../../src/wordpress/wxr/privacy.js';
+import type { CorpusItem } from '../../../packages/wordpress/src/corpus/classify.js';
+import { sha256 } from '../../../packages/wordpress/src/corpus/manifest.js';
+import type { Manifest, ManifestItem } from '../../../packages/wordpress/src/corpus/manifest.js';
+import { planCorpus, resumeOf } from '../../../packages/wordpress/src/corpus/plan.js';
+import type { CorpusPlan, GeneratedItem } from '../../../packages/wordpress/src/corpus/plan.js';
+import type { ItemKind } from '../../../packages/wordpress/src/corpus/provenance.js';
+import type { AcquiredMedia } from '../../../packages/wordpress/src/media/acquire.js';
+import type { PublishableItem } from '../../../packages/wordpress/src/wxr/privacy.js';
 
 const corpusItem = (wpId: number, kind: ItemKind, fileSlug: string): CorpusItem => ({
   item: { id: wpId, link: `https://example.test/${fileSlug}/` } as PublishableItem,

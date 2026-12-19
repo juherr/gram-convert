@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { fr } from '../../../../src/import/core/language/fr/index.js';
-import type { LanguageVocabulary } from '../../../../src/import/core/language/types.js';
+import { fr } from '../../../../packages/import-core/src/language/fr/index.js';
+import type { LanguageVocabulary } from '../../../../packages/import-core/src/language/types.js';
 
 type PatternField = {
   [K in keyof LanguageVocabulary]: LanguageVocabulary[K] extends RegExp ? K : never;

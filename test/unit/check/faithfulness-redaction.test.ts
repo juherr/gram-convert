@@ -2,18 +2,18 @@ import { readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
-import { checkFaithfulness } from '../../../src/import/text/faithfulness.js';
-import type { ImageResolver } from '../../../src/import/text/generate.js';
-import { postMetaOf } from '../../../src/wordpress/post-meta.js';
-import { runToolchain } from '../../../src/core/toolchain.js';
-import { fr } from '../../../src/import/core/language/fr/index.js';
-import { siteConventions } from '../../../src/wordpress/site/conventions.js';
-import { parseWxr } from '../../../src/wordpress/wxr/parse.js';
-import { REDACTED_EMAIL, toPublishable } from '../../../src/wordpress/wxr/privacy.js';
-import type { WxrDocument } from '../../../src/wordpress/wxr/types.js';
+import { checkFaithfulness } from '../../../packages/import-text/src/faithfulness.js';
+import type { ImageResolver } from '../../../packages/import-text/src/generate.js';
+import { postMetaOf } from '../../../packages/wordpress/src/post-meta.js';
+import { runToolchain } from '../../../packages/core/src/toolchain.js';
+import { fr } from '../../../packages/import-core/src/language/fr/index.js';
+import { siteConventions } from '../../../packages/wordpress/src/site/conventions.js';
+import { parseWxr } from '../../../packages/wordpress/src/wxr/parse.js';
+import { REDACTED_EMAIL, toPublishable } from '../../../packages/wordpress/src/wxr/privacy.js';
+import type { WxrDocument } from '../../../packages/wordpress/src/wxr/types.js';
 import { countEmailLike } from '../../support/leaks.js';
-import { htmlToLines } from '../../../src/import/html/lines.js';
-import { wordpressDraft } from '../../../src/wordpress/post-meta.js';
+import { htmlToLines } from '../../../packages/import-html/src/lines.js';
+import { wordpressDraft } from '../../../packages/wordpress/src/post-meta.js';
 
 const minimal = readFileSync(new URL('../../fixtures/wxr/minimal.xml', import.meta.url), 'utf8');
 const recipeHtml = readFileSync(new URL('../../fixtures/html/recipe-simple.html', import.meta.url), 'utf8');

@@ -8,7 +8,7 @@ import {
   uploadsPrefix,
   type MediaPlanOptions,
   type MediaSource,
-} from '../../../src/wordpress/media/plan.js';
+} from '../../../packages/wordpress/src/media/plan.js';
 
 const rootSite: MediaPlanOptions = {
   siteHosts: ['example.test', 'www.example.test'],

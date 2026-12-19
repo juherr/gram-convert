@@ -6,8 +6,16 @@
 # mise.toml, which Dependabot does not track: bump it by hand.
 version: 2
 updates:
+  # One directory per workspace package (ADR-0001), each with its own dependencies; they share
+  # the root package-lock.json.
   - package-ecosystem: npm
-    directory: /
+    directories:
+      - /
+      - /packages/core
+      - /packages/import-core
+      - /packages/import-text
+      - /packages/import-html
+      - /packages/wordpress
     schedule:
       interval: weekly
     cooldown:

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { acquireMedia, type MediaFetcher, type MediaFiles } from '../../../src/wordpress/media/acquire.js';
-import type { MediaDownload } from '../../../src/wordpress/media/plan.js';
+import { acquireMedia, type MediaFetcher, type MediaFiles } from '../../../packages/wordpress/src/media/acquire.js';
+import type { MediaDownload } from '../../../packages/wordpress/src/media/plan.js';
 
 const uploads = 'https://example.test/wp-content/uploads';
 

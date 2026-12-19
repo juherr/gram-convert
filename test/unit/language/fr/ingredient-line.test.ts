@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { parseIngredientLine, quantityBefore, statesQuantity } from '../../../../src/import/core/language/fr/ingredient-line.js';
-import type { IngredientIssue } from '../../../../src/import/core/language/types.js';
+import { parseIngredientLine, quantityBefore, statesQuantity } from '../../../../packages/import-core/src/language/fr/ingredient-line.js';
+import type { IngredientIssue } from '../../../../packages/import-core/src/language/types.js';
 
 interface Expected {
   amount: string | null;

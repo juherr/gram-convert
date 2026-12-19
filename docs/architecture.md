@@ -28,18 +28,27 @@ The intent is hexagonal:
   - filesystem (media, output corpus, originals);
   - language pack (language-specific parsing of quantities, ingredients, durations);
   - site conventions (categories, permalink, user-agent, excluded slugs, output layout);
-  - CLI (`src/wordpress/cli/`): arguments, config file, and the filesystem and HTTP adapters of `migrate`.
+  - CLI (`packages/wordpress/src/cli/`): arguments, config file, and the filesystem and HTTP adapters of `migrate`.
 
-The core (everything outside `src/wordpress/cli/`) never imports `node:fs`: reading the existing corpus,
+The core (everything outside `packages/wordpress/src/cli/`) never imports `node:fs`: reading the existing corpus,
 copying or fetching media and writing files are adapters passed to it.
 
-The source tree follows the packages of ADR-0001 (`docs/adr/`): `src/core/` (toolchain and
-compiled-model reads), `src/import/core/` (source-neutral authoring: `SourceMetadata`, the
-frontmatter writer, the language packs, annotation), `src/import/text/` (the `Line[]` engine:
-segmentation, generation, the faithfulness check), `src/import/html/` (HTML to `Line[]`) and
-`src/wordpress/` (WXR, privacy, site conventions, media, corpus, CLI). The generator and the check
+The source tree is one npm workspace per package of ADR-0001 (`docs/adr/`): `packages/core/src/` (toolchain and
+compiled-model reads), `packages/import-core/src/` (source-neutral authoring: `SourceMetadata`, the
+frontmatter writer, the language packs, annotation), `packages/import-text/src/` (the `Line[]` engine:
+segmentation, generation, the faithfulness check), `packages/import-html/src/` (HTML to `Line[]`) and
+`packages/wordpress/src/` (WXR, privacy, site conventions, media, corpus, CLI). Each package declares
+its own dependencies and reaches another one only through its name and public entry point
+(`src/index.ts`); its `exports` give the built `dist/` and, under the `source` condition, the
+sources, which `tsx`, Vitest and `tsc --noEmit` use, so nothing in the repository needs a build
+but `npm pack`. `test/unit/cli/built.test.ts` runs the other side: a clean `tsc -b`, then the
+built `wp2gram` under plain Node, compared with the sources (inventory, a migrated corpus byte for
+byte, exit codes 0, 1 and 2). The packages are used inside this workspace only: installing one
+alone is not supported until the install test of stage 4. Their entry points re-export whole
+modules (`export *`) for now; each package's public contract is narrowed to explicit exports
+when its adapter is stabilised. The generator and the check
 receive the source's `Line[]` and its `SourceMetadata`; they never parse HTML nor read WordPress
-data, which `src/wordpress/post-meta.ts` normalises (dates as days and UTC instants, the chosen
+data, which `packages/wordpress/src/post-meta.ts` normalises (dates as days and UTC instants, the chosen
 category, the featured image) while keeping WordPress ids for the provenance.
 
 Nothing specific to one blog lives in the core: it comes in through the language pack and the
@@ -48,8 +57,8 @@ module-level default and no engine factory.
 
 ## Language pack
 
-`LanguagePack` (`src/import/core/language/types.ts`) holds everything that depends on the language of the
-posts. French is the first pack (`fr`, `src/import/core/language/fr/`); no French word lives outside that
+`LanguagePack` (`packages/import-core/src/language/types.ts`) holds everything that depends on the language of the
+posts. French is the first pack (`fr`, `packages/import-core/src/language/fr/`); no French word lives outside that
 directory, and core messages (notes, reasons, error details) are in English.
 
 - **Functions**: ingredient-line parsing (`parseIngredientLine`, `quantityBefore`,
@@ -63,27 +72,27 @@ directory, and core messages (notes, reasons, error details) are in English.
   read the text after the last step (`instruction`, `firstPerson`, `editorialLead`). Fields
   name what they mean in the algorithm (`passiveTimer`, `ratePer`), not how they are written.
 
-Typography is normalised in one place, `normalizeTypography` (`src/import/core/text/typography.ts`):
+Typography is normalised in one place, `normalizeTypography` (`packages/import-core/src/text/typography.ts`):
 no-break and narrow no-break spaces become spaces, `’` becomes `'`. Pack functions apply it to
 their input, and the core applies it on both sides of every comparison between the source and
 the Gram or article text.
 
 ## Site conventions
 
-`SiteConventions` (`src/wordpress/site/conventions.ts`) holds what a blog decides for itself rather than
+`SiteConventions` (`packages/wordpress/src/site/conventions.ts`) holds what a blog decides for itself rather than
 its language: its `LanguagePack`, the category slugs left out of the generated categories
 (`uncategorized` by default) and the permalink a post should have (`/%postname%/` by default).
 `siteConventions(language, overrides)` fills in the WordPress defaults.
 
 It also holds the user-agent of downloads, the WordPress slugs left out of the corpus
 (`excludedSlugs`) and the output layout (the directory of each kind, of images and of reports).
-The CLI builds it from a JSON config file (`siteConfigFrom`, `src/wordpress/site/config.ts`), which also
+The CLI builds it from a JSON config file (`siteConfigFrom`, `packages/wordpress/src/site/config.ts`), which also
 names the site hosts whose images belong to the site (the export's host by default).
 
 Images are resolved through an `ImageResolver`, `(url) => string | null`, passed to
 `generateDraft` and `checkFaithfulness` rather than built from hosts and layout; `migrate`
 builds it from the media plan and the files actually acquired (`imageResolverFor`,
-`src/wordpress/media/resolve.ts`): an image present in the corpus resolves to `images/<file>`, any other
+`packages/wordpress/src/media/resolve.ts`): an image present in the corpus resolves to `images/<file>`, any other
 keeps its remote URL.
 
 ## Extraction and generation
@@ -186,7 +195,7 @@ keeps its remote URL.
 
 ## Faithfulness check
 
-`checkFaithfulness` (`src/import/text/faithfulness.ts`) compares a draft with its source post. A
+`checkFaithfulness` (`packages/import-text/src/faithfulness.ts`) compares a draft with its source post. A
 recipe the official toolchain accepts is not necessarily faithful: the toolchain status and the
 faithfulness errors are reported apart. Every difference the review does not declare is an
 error, under one of 23 codes, checked in this order:
@@ -231,7 +240,7 @@ The report also lists where each source line was found, the images, and how many
 rewrite applied.
 
 The check reads Gram's compiled model from `@gram-lang/kitchen` 1.7.0 through its published
-types, with no type assertion (#20): `src/core/compiled.ts` and `src/import/core/step-text.ts`
+types, with no type assertion (#20): `packages/core/src/compiled.ts` and `packages/import-core/src/step-text.ts`
 narrow tokens on their `type` and tell an ingredient from a piece of cookware with `tokenKind`
 (neither carries a `type` in 1.7). A unit test reads both files' syntax trees (swc) and refuses
 any type assertion there (`as`, `<T>`, `!`; `as const` allowed), so a Gram upgrade that changes
@@ -239,10 +248,10 @@ the model fails `npm run typecheck`.
 
 ## Corpus
 
-`migrate` (`src/wordpress/cli/migrate.ts`) plans, then applies:
+`migrate` (`packages/wordpress/src/cli/migrate.ts`) plans, then applies:
 
 1. Parse the export, take its publishable view (`toPublishable`) and classify it
-   (`classifyItems`, `src/wordpress/corpus/classify.ts`). Only published posts and pages without a password
+   (`classifyItems`, `packages/wordpress/src/corpus/classify.ts`). Only published posts and pages without a password
    reach the corpus; drafts, private, password-protected and excluded items are counted in the
    report, with no title, slug or URL. A published post that segments into at least one
    ingredient group is a recipe; any other published post is an article; a page is a page. A
@@ -252,7 +261,7 @@ the model fails `npm run typecheck`.
    whose slug `safeSlug` refuses is never normalised into a path: it is left out, counted as
    `unsafeSlugs` and reported as an `unsafe-slug` diagnostic on its WordPress id (an item already
    excluded for an earlier reason keeps that reason). Per-item diagnostics (`ReportDiagnostic`,
-   `src/wordpress/corpus/report.ts`) reach `buildReport` through `Classification.diagnostics`, and through
+   `packages/wordpress/src/corpus/report.ts`) reach `buildReport` through `Classification.diagnostics`, and through
    `ReportInput.diagnostics` for those found while generating (step 3), and through the
    open `diagnostics` of each `ReportItemInput` for what its generation found (a kept (manual)
    item, rechecked from disk, carries those its review records; see Resume below);
@@ -264,7 +273,7 @@ the model fails `npm run typecheck`.
    (`generateDraft`), a Markdown document for an article or a page (`markdownDocument`), and the
    WordPress provenance in the review file (`provenanceOf`). Documents carry astro-gram's
    frontmatter keys, each written only when the source has the value. Body links go through the
-   link index (`linkIndex`, `src/wordpress/corpus/links.ts`, pure), built before any item is generated from
+   link index (`linkIndex`, `packages/wordpress/src/corpus/links.ts`, pure), built before any item is generated from
    every corpus item's URL and main document (the entries `url-map.json` is written from) and
    from the links of the posts and pages left out. A link to a corpus item becomes that
    document's path relative to the linking `.md` (fragment kept toward a `.md`, dropped toward a
@@ -282,9 +291,9 @@ the model fails `npm run typecheck`.
    post's own link (else the channel link) and resolved the same way; one with no corpus target
    is written as its absolute URL.
 4. Run the official toolchain and the faithfulness check on each recipe.
-5. Plan the corpus (`planCorpus`, `src/wordpress/corpus/plan.ts`, pure) against the previous manifest and
-   the hashes of the files on disk, then write it (`writeCorpus`, `src/wordpress/cli/fs.ts`), followed by
-   `manifest.json`, `url-map.json` and the reports (`src/wordpress/corpus/report.ts`). The reports list
+5. Plan the corpus (`planCorpus`, `packages/wordpress/src/corpus/plan.ts`, pure) against the previous manifest and
+   the hashes of the files on disk, then write it (`writeCorpus`, `packages/wordpress/src/cli/fs.ts`), followed by
+   `manifest.json`, `url-map.json` and the reports (`packages/wordpress/src/corpus/report.ts`). The reports list
    `reviewItems`, derived from what they already carry: each faithfulness error, each cause of
    an item error (`ReportItemInput.failures`, a draft's `no-ingredient-group` included, else
    one `item-error`) and each toolchain
@@ -313,7 +322,7 @@ Layout, with the default directory names:
   reports/migration.md
 ```
 
-**Resume by content hashes.** The manifest (`src/wordpress/corpus/manifest.ts`) records, per item, its
+**Resume by content hashes.** The manifest (`packages/wordpress/src/corpus/manifest.ts`) records, per item, its
 WordPress id, kind, file slug, historical URL and the SHA-256 of each file as last generated,
 and the same for each media file. On a rerun the item is the unit of resume:
 
@@ -324,7 +333,7 @@ and the same for each media file. On a rerun the item is the unit of resume:
   written by every generation, empty included; `Draft.diagnostics` is that same list): the kept
   item reports what its review records, a non-empty `resolution` closing a diagnostic, and never
   merges the run's draft into it. A list that is missing (a review written before the field, or
-  none readable) or unreadable as a whole (`retainedDiagnostics`, `src/import/core/review.ts`; one bad
+  none readable) or unreadable as a whole (`retainedDiagnostics`, `packages/import-core/src/review.ts`; one bad
   entry suffices, so none is dropped silently) falls back on the run's draft diagnostics of the
   item, all open, their detail suffixed by `RECOMPUTED_SUFFIX`; nothing is written. Link
   diagnostics are computed on every run from the source, kept item or not.
@@ -354,7 +363,7 @@ around the content, not the text an author chose to publish.
 `parseWxr` returns the raw document (`WxrDocument`): unfiltered, it keeps author logins and
 e-mails, commenter e-mails, URLs and IP addresses, comment bodies and meta, and every postmeta
 key. It lives in memory only. Anything written to an output goes through
-`toPublishable(doc, options?)` (`src/wordpress/wxr/privacy.ts`), which returns a separate type,
+`toPublishable(doc, options?)` (`packages/wordpress/src/wxr/privacy.ts`), which returns a separate type,
 `PublishableDocument`, built field by field so that a field added to the raw types later never
 reaches it by accident.
 
@@ -419,20 +428,15 @@ an e-mail-like string or an IP address.
 ## Layout
 
 ```text
-src/
-  wxr/        parse, entities, media, types, privacy
-  html/       lines
-  language/   types (the LanguagePack port), index (pack by code), fr/ (index, ingredient-line, grammar, vocabulary)
-  text/       typography, edit-distance
-  site/       conventions (the SiteConventions port), config (the JSON config file)
-  extract/    segment, inventory
-  gram/       toolchain, step-text, annotate, generate, post-meta, frontmatter
-  check/      faithfulness, compiled (reads of Gram's compiled model)
-  review/     review
-  media/      plan, resolve (image resolver, local references), acquire (the media sources)
-  corpus/     classify, markdown, provenance, manifest, plan (pure), report
-  paths.ts    safe slugs
-  cli/        main (wp2gram), inventory, migrate, fs and fetch adapters
+packages/            npm workspaces (ADR-0001), private, built with `npm run build` (tsc -b)
+  core/src/          result (diagnostics, losses), toolchain, compiled (reads of Gram's compiled model)
+  import-core/src/   metadata, frontmatter, language/ (types, index, fr/), text/ (typography,
+                     edit-distance), annotate, list-items, contradiction, attribution, step-text,
+                     review, result
+  import-text/src/   line, segment, leaves-gram, generate, faithfulness, import (importText)
+  import-html/src/   lines, import (importHtml)
+  wordpress/src/     wxr/, site/, post-meta, inventory, media/, corpus/, paths, cli/ (wp2gram)
+test/                unit and acceptance tests of every package, synthetic fixtures
 ```
 
 ## Provenance of the code

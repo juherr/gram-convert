@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildInventory } from '../../../src/wordpress/inventory.js';
-import { fr } from '../../../src/import/core/language/fr/index.js';
-import { siteConventions } from '../../../src/wordpress/site/conventions.js';
-import { REDACTED_EMAIL } from '../../../src/wordpress/wxr/privacy.js';
-import type { WxrComment, WxrDocument, WxrItem } from '../../../src/wordpress/wxr/types.js';
+import { buildInventory } from '../../../packages/wordpress/src/inventory.js';
+import { fr } from '../../../packages/import-core/src/language/fr/index.js';
+import { siteConventions } from '../../../packages/wordpress/src/site/conventions.js';
+import { REDACTED_EMAIL } from '../../../packages/wordpress/src/wxr/privacy.js';
+import type { WxrComment, WxrDocument, WxrItem } from '../../../packages/wordpress/src/wxr/types.js';
 import { countEmailLike, countIpv4, countPresent } from '../../support/leaks.js';
 
 const login = 'cuisinier-zephyr-42';

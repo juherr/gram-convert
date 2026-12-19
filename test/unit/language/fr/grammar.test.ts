@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { fr } from '../../../../src/import/core/language/fr/index.js';
+import { fr } from '../../../../packages/import-core/src/language/fr/index.js';
 
 describe('fr pack', () => {
   it('is the French pack and carries the ingredient line functions', () => {

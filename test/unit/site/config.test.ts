@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { languagePack } from '../../../src/import/core/language/index.js';
-import { fr } from '../../../src/import/core/language/fr/index.js';
-import { siteConfigFrom } from '../../../src/wordpress/site/config.js';
-import { DEFAULT_OUTPUT_LAYOUT } from '../../../src/wordpress/site/conventions.js';
+import { languagePack } from '../../../packages/import-core/src/language/index.js';
+import { fr } from '../../../packages/import-core/src/language/fr/index.js';
+import { siteConfigFrom } from '../../../packages/wordpress/src/site/config.js';
+import { DEFAULT_OUTPUT_LAYOUT } from '../../../packages/wordpress/src/site/conventions.js';
 
 describe('languagePack', () => {
   it('returns the French pack for its code', () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { emptyReview, retainedDiagnostics } from '../../../src/import/core/review.js';
+import { emptyReview, retainedDiagnostics } from '../../../packages/import-core/src/review.js';
 
 describe('emptyReview', () => {
   it('starts a review with the slug and no recorded deviation', () => {

@@ -2,13 +2,13 @@ import { readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
-import { markdownDocument } from '../../../src/wordpress/corpus/markdown.js';
-import type { ImageResolver } from '../../../src/import/text/generate.js';
-import { postMetaOf } from '../../../src/wordpress/post-meta.js';
-import { fr } from '../../../src/import/core/language/fr/index.js';
-import { siteConventions } from '../../../src/wordpress/site/conventions.js';
-import { parseWxr } from '../../../src/wordpress/wxr/parse.js';
-import { toPublishable } from '../../../src/wordpress/wxr/privacy.js';
+import { markdownDocument } from '../../../packages/wordpress/src/corpus/markdown.js';
+import type { ImageResolver } from '../../../packages/import-text/src/generate.js';
+import { postMetaOf } from '../../../packages/wordpress/src/post-meta.js';
+import { fr } from '../../../packages/import-core/src/language/fr/index.js';
+import { siteConventions } from '../../../packages/wordpress/src/site/conventions.js';
+import { parseWxr } from '../../../packages/wordpress/src/wxr/parse.js';
+import { toPublishable } from '../../../packages/wordpress/src/wxr/privacy.js';
 
 const corpusXml = readFileSync(new URL('../../fixtures/wxr/corpus.xml', import.meta.url), 'utf8');
 const doc = toPublishable(parseWxr(corpusXml));
