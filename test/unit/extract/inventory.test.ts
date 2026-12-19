@@ -145,6 +145,34 @@ describe('buildInventory', () => {
     });
   });
 
+  it('classifies each published link once: root slug with or without trailing slash, other structures, missing or plain links', () => {
+    const links = [
+      ['racine', 'https://example.test/racine/'],
+      ['sans-barre', 'https://example.test/sans-barre'],
+      ['datee', 'https://example.test/2021/02/datee/'],
+      ['en-categorie', 'https://example.test/legumes/en-categorie/'],
+      ['autre-slug', 'https://example.test/un-autre-slug/'],
+      ['simple', 'https://example.test/?p=7'],
+      ['sans-lien', ''],
+      ['', 'https://example.test/'],
+    ] as const;
+    const mixed: WxrDocument = { ...doc, items: links.map(([slug, link], i) => item({ id: 100 + i, slug, link })) };
+    const { permalinks, publishedPosts } = buildInventory(mixed, siteConventions(fr));
+
+    expect(permalinks).toEqual({
+      publishedMatchingRootSlug: 2,
+      publishedOther: [
+        'https://example.test/2021/02/datee/',
+        'https://example.test/legumes/en-categorie/',
+        'https://example.test/un-autre-slug/',
+        'https://example.test/?p=7',
+        '',
+        'https://example.test/',
+      ],
+    });
+    expect(permalinks.publishedMatchingRootSlug + permalinks.publishedOther.length).toBe(publishedPosts.count);
+  });
+
   it('counts ingredient lines, their issues by code and the segmentation diagnostics', () => {
     const stats = inventory.publishedPosts;
     expect(stats.groupsPerPost).toEqual({ '0': 1, '1': 1 });
