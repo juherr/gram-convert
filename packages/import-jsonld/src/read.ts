@@ -3,6 +3,12 @@
  * states, each value with the JSON Pointer it was read at. It interprets nothing (no ingredient
  * parsing, no duration reading): that is the mapper's. What it cannot carry is a loss, located.
  *
+ * It reads compact Schema.org as publishers write it, not expanded JSON-LD: `@context` is not
+ * processed, so a term aliased by a context (`"nom"` for `name`) or a property written as a full
+ * IRI (`"http://schema.org/name"`) is not read as that property; it is reported as an unmapped
+ * property, never dropped. Only `@type` values accept the `schema.org` prefix. Full expansion is
+ * left for later.
+ *
  * Temporary until Gram ships a library reader keeping `HowToSection` names (gram#468; ADR-0001
  * "Upstream retirement criteria"); the Gram CLI's own reader is internal to its `import` command.
  */
@@ -143,12 +149,19 @@ function readRecipe(node: Node, pointer: string): JsonLdRecipe {
     for (const r of rest) lose(`${what} ${show(r.text)}`, 'list', r.pointer);
     return first;
   };
-  /** Text values, or the named property of the nodes given instead (`Person.name`, `ImageObject.url`). */
+  /**
+   * Text values, or the named property of the nodes given instead (`Person.name`,
+   * `ImageObject.url`); every other property of such a node (an author's `url` or `sameAs`, an
+   * image's `caption` or `width`…) is a located loss.
+   */
   const named = (key: string, what: string, property: string): JsonLdText[] => {
     if (!(key in node)) return [];
     return asList(node[key], at(pointer, key)).flatMap(([value, where]): JsonLdText[] => {
       if (typeof value === 'string' && value.trim() !== '') return [{ text: value, pointer: where }];
       if (isNode(value) && typeof value[property] === 'string' && value[property].trim() !== '') {
+        for (const other of Object.keys(value)) {
+          if (!other.startsWith('@') && other !== property) lose(`${what} ${other}`, 'unmapped', at(where, other));
+        }
         return [{ text: value[property], pointer: at(where, property) }];
       }
       lose(`${what} ${show(value)}`, 'unreadable', where);

@@ -477,12 +477,16 @@ structured import*, #15), with no `Line[]`: what the source states is mapped, ne
 
 - `read` (`readJsonLd`): the first `Recipe` of the document (at its root, in an array or a
   `@graph`; `@type` with or without the `schema.org` prefix), each value with its JSON Pointer.
+  It reads compact Schema.org, not expanded JSON-LD: `@context` is not processed, so a term a
+  context aliases or a property written as a full IRI is an unmapped property (a loss), not read
+  as the Schema.org property; full expansion is deferred.
   Instructions are a text (one step per line), strings, `HowToStep`s (`text`, else the
   `HowToDirection`s they hold, else `name`) and `HowToSection`s; a `HowToTip` is kept apart.
   What it cannot carry is a located loss: a property it does not map (`nutrition`,
   `aggregateRating`…), a step `name` that says more than the start of its text, a step `url`
   or `image`, a `position` the reading order does not carry, any other key of a step, a section
-  or a tip, the children of a step whose `text` does not already say them (`shadowedByText`; the
+  or a tip, any property of an author or image node but its `name` or `url` (`sameAs`,
+  `caption`…), the children of a step whose `text` does not already say them (`shadowedByText`; the
   text wins), the name of a nested section (Gram sections do not nest; its steps stay in the enclosing
   one), an unreadable value. Temporary until Gram ships a library reader (gram#468): the Gram
   CLI's reader is internal to `gram import`.

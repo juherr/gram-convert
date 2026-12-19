@@ -174,6 +174,28 @@ describe('checkJsonLdFidelity', () => {
     expect(twice.check(undefined, twice.draft.article.replace('Voir https://example.com.\n\n', ''))).toEqual(['step-missing']);
   });
 
+  it('reports moved steps in another order, repeated texts across sections included', () => {
+    const section = (name: string, ...steps: string[]) => ({ '@type': 'HowToSection', name, itemListElement: steps });
+    const a = 'Voir https://example.com/a.';
+    const b = 'Voir https://example.com/b.';
+    const { draft, check } = setup({
+      '@type': 'Recipe',
+      recipeInstructions: [section('Pâte', a, 'Mélanger.'), section('Sauce', b), section('Cuisson', 'Cuire.', a)],
+    });
+    const body = (article: string) => article.slice(article.indexOf('\n---\n') + 5);
+    const head = draft.article.slice(0, draft.article.indexOf('\n---\n') + 5);
+    expect(body(draft.article)).toBe(`\n${a}\n\n## Sauce\n\n${b}\n\n${a}\n`);
+    expect(check()).toEqual([]);
+    const article = (...blocks: string[]) => `${head}\n${blocks.join('\n\n')}\n`;
+
+    // The Sauce section before the first moved step: its heading and step are out of place.
+    expect(check(undefined, article('## Sauce', b, a, a))).toEqual(['section-lost', 'step-missing']);
+    // The Sauce heading after its step: the step is not under it.
+    expect(check(undefined, article(a, b, '## Sauce', a))).toEqual(['step-missing']);
+    // The repeated text of the last section moved before the Sauce section: it is not in its place.
+    expect(check(undefined, article(a, a, '## Sauce', b))).toEqual(['step-missing']);
+  });
+
   it('accepts what a reported loss locates', () => {
     const { check } = setup({ '@type': 'Recipe', recipeYield: ['6', '1 tarte'], recipeInstructions: ['Cuire.'] });
 
