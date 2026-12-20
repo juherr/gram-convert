@@ -3,6 +3,8 @@
   "version": "0.0.0",
   "private": true,
   "description": "Diagnostics and losses, the official Gram toolchain (parse, compile, format, compose) and typed reads of its compiled model.",
+  "license": "GPL-3.0-or-later",
+  "author": "Julien Herr",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/juherr/gram-convert.git",
@@ -27,9 +29,9 @@
     "dist"
   ],
   "dependencies": {
-    "@gram-lang/format": "1.7.0",
-    "@gram-lang/kitchen": "1.7.0",
-    "@gram-lang/modules": "1.7.0",
-    "@gram-lang/parser": "1.7.0"
+    "@gram-lang/format": "^1.7.1",
+    "@gram-lang/kitchen": "^1.7.1",
+    "@gram-lang/modules": "^1.7.1",
+    "@gram-lang/parser": "^1.7.1"
   }
 }

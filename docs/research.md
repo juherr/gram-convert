@@ -63,4 +63,5 @@ Not legal advice; a decision for the maintainer.
 - The corpus it produces (`.gram` files, Markdown, JSON reports) is program output derived from
   the blog's own content, and is generally not covered by the GPL. Unlike astro-gram, the
   converter copies no Gram stylesheet or markup template into its output.
-- Until decided: no `LICENSE` file, `"private": true` in `package.json`, nothing published.
+- Decided on 2026-12-20 (ADR-0002): every package is GPL-3.0-or-later, with no Section 7
+  exception; the packages stay `private` until their first publication (#112).

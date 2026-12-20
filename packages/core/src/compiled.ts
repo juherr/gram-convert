@@ -1,6 +1,6 @@
 /**
  * Every read of Gram's compiled model the faithfulness check makes, through the types
- * `@gram-lang/kitchen` 1.7.0 publishes: no type assertion (#20). Mentions are told apart with
+ * `@gram-lang/kitchen` 1.7.1 publishes: no type assertion (#20). Mentions are told apart with
  * `tokenKind`, since an ingredient and a piece of cookware carry no `type` in 1.7.
  */
 import { isUsage, tokenKind, type MentionFields, type ProcessedSection, type ProcessedStep, type StepToken } from '@gram-lang/kitchen';

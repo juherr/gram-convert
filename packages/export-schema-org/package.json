@@ -3,6 +3,8 @@
   "version": "0.0.0",
   "private": true,
   "description": "Schema.org Recipe export of a compiled Gram recipe, ported from astro-gram (temporary, until Gram ships its own).",
+  "license": "GPL-3.0-or-later",
+  "author": "Julien Herr",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/juherr/gram-convert.git",
@@ -27,10 +29,10 @@
     "dist"
   ],
   "dependencies": {
-    "@gram-lang/i18n": "1.7.0",
-    "@gram-lang/kitchen": "1.7.0",
-    "@gram-lang/modules": "1.7.0",
-    "@gram-lang/renderer": "1.7.0",
+    "@gram-lang/i18n": "^1.7.1",
+    "@gram-lang/kitchen": "^1.7.1",
+    "@gram-lang/modules": "^1.7.1",
+    "@gram-lang/renderer": "^1.7.1",
     "@gram-convert/core": "0.0.0"
   }
 }
