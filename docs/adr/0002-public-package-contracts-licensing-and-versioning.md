@@ -118,13 +118,28 @@ which Gram releases the packages accept, aligned with astro-gram.
    lockfile (`scripts/use-dependency-floor.mjs`, through root `overrides`) and runs the tests.
    Raising a floor is a deliberate change of the contract, with a changeset.
 
+### Generated output
+
+Not legal advice; proposed for the maintainer's approval before the first publication (review of
+#117). The packages carry no additional permission for their output. What `export-schema-org`
+writes holds, besides the recipe's own content: Schema.org vocabulary terms (`@context`,
+`Recipe`, `HowToStep`, `HowToSection`, `Person`, property names), separators, and the labels and
+quantities formatted by Gram (`@gram-lang/i18n`, `@gram-lang/renderer`: the localized `or`,
+`(optional)`, units), which come under Gram's own license and exceptions. It copies no template,
+markup or text of gram-convert's own that a site would then redistribute, so gram-convert claims
+no rights over that output; the import adapters and `wp2gram` likewise write the source's
+content into Gram. A consumer that publishes the output (astro-gram#220) states its own terms
+for it; astro-gram's ADR-0005 exception covers what astro-gram itself copies, not what it takes
+from this package. Should a package come to copy its own text into its output, an output
+exception is decided then, in a new ADR.
+
 ### Consequences
 
 - Good: a consumer gets a stated license, a stated API and one Gram shared with astro-gram.
 - Good: the floor claimed in each manifest is installed and tested, not assumed.
 - Bad: without an output exception, the JSON-LD astro-gram will take from `export-schema-org`
   (astro-gram#220) is outside the exception astro-gram's ADR-0005 grants for its own output;
-  astro-gram#220 has to state that, or revisit the choice.
+  astro-gram#220 states the terms of that output (*Generated output* above).
 - Bad: one shared version bumps packages that did not change.
 - Neutral: the snapshot sees exported names and value kinds, not types; the install test's
   external TypeScript consumers (ADR-0001) cover the declarations.
