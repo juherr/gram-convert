@@ -86,7 +86,7 @@ describe('release build', () => {
     expect(run.stdout).toContain('gram-convert import html (@gram-convert/import-html): converted');
     expect(run.stdout).toContain('gram-convert import jsonld (@gram-convert/import-jsonld): converted');
     expect(run.stdout).toContain('gram-convert alone (no adapter installed): exit 3, adapter-missing');
-    expect(run.stdout).toMatch(/wp2gram migrate: [1-9]\d* entries/);
+    expect(run.stdout).toMatch(/wp2gram migrate: [1-9]\d* recipes/);
     expect(run.stdout).toContain('consumer check passed');
   });
 

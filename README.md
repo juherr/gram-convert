@@ -61,7 +61,8 @@ npm install --global @gram-convert/cli @gram-convert/import-html   # gram-conver
 
 `gram-convert` depends on no adapter: it loads those installed next to it (the same
 `node_modules`, or the same global prefix) and names the package to install, with exit code 3,
-when one is missing. `test/package/install.test.ts` installs each package's `npm pack` tarball,
+when one is missing. Install it where `gram-convert` is: with `--global` for a global
+`gram-convert`, since a local install is not on its resolution path. `test/package/install.test.ts` installs each package's `npm pack` tarball,
 with those of the workspace packages it depends on, outside the repository on every run; the
 release then installs every published package back from npm and runs both commands
 (`scripts/release-consumer.ts`).

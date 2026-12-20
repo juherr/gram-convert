@@ -105,8 +105,9 @@ if (has('@gram-convert/wordpress')) {
   run(wp2gram, ['inventory', wxr], 0, false);
   const out = join(dir, 'corpus');
   run(wp2gram, ['migrate', wxr, '--out', out], 0, false);
-  const files = readdirSync(out, { recursive: true }).length;
-  if (files === 0) throw new Error('wp2gram migrate wrote nothing');
-  console.log(`wp2gram migrate: ${files} entries in ${out}`);
+  // The manifest, URL map and reports are written even when no item is: count the recipes.
+  const recipes = readdirSync(join(out, 'recipes')).filter((f) => f.endsWith('.gram')).length;
+  if (recipes === 0) throw new Error('wp2gram migrate wrote no recipe');
+  console.log(`wp2gram migrate: ${recipes} recipes in ${out}`);
 }
 console.log(`consumer check passed in ${dir}`);
