@@ -326,9 +326,10 @@ dependency order, each with npm provenance, then a GitHub release with the exact
 their `SHA256SUMS` and a CycloneDX SBOM. Packages are made public in phases: `core` and
 `export-schema-org` first (#112), the others later (#115).
 
-Changesets is in pre-release mode (`.changeset/pre.json`, tag `next`): `npx changeset version`
-gives `0.1.0-next.N` versions, published under the `next` dist-tag. `npx changeset pre exit`
-before the stable `0.1.0` (#114).
+`0.1.0` is the first stable version of `core` and `export-schema-org` (#114,
+`docs/releases/0.1.0.md`: supported API, migration from `0.1.0-next.0`, evidence). A stable
+version is published under the `latest` dist-tag; a pre-release (`npx changeset pre enter next`,
+then `npx changeset version`: `-next.N`) under `next`, until `npx changeset pre exit`.
 
 Once, before the first publication (maintainer):
 
