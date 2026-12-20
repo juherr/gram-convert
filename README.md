@@ -352,6 +352,10 @@ Each release:
    history of `main` and that CI passed there, publishes, installs every package back from npm
    (`npm audit signatures` included) and creates the GitHub release.
 
+After the publication, `verify-registry` waits (up to 20 minutes) until npm's package document
+lists every version: npm processes a new package for a few minutes before serving it (about five
+for the first version of `export-schema-org`, #112).
+
 Before each package, the publish job reads npm's package document
 (`scripts/release-registry.ts`): it publishes a version npm confirms absent (npm's own 404, or a
 document without that version), skips one npm holds with this build's integrity, and stops on
