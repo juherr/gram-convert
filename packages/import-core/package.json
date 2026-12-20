@@ -27,7 +27,7 @@
     "dist"
   ],
   "dependencies": {
-    "@gram-lang/kitchen": "1.7.0",
+    "@gram-lang/kitchen": "1.7.1",
     "@gram-convert/core": "0.0.0"
   }
 }

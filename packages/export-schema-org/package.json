@@ -27,10 +27,10 @@
     "dist"
   ],
   "dependencies": {
-    "@gram-lang/i18n": "1.7.0",
-    "@gram-lang/kitchen": "1.7.0",
-    "@gram-lang/modules": "1.7.0",
-    "@gram-lang/renderer": "1.7.0",
+    "@gram-lang/i18n": "1.7.1",
+    "@gram-lang/kitchen": "1.7.1",
+    "@gram-lang/modules": "1.7.1",
+    "@gram-lang/renderer": "1.7.1",
     "@gram-convert/core": "0.0.0"
   }
 }
