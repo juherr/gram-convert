@@ -58,7 +58,7 @@ module.exports = {
       name: 'dispatcher-depends-on-core-only',
       comment: 'gram-convert loads its adapters by name at run time; it imports none of them.',
       severity: 'error',
-      from: { path: '^packages/gram-convert/' },
+      from: { path: '^packages/cli/' },
       to: { path: '^packages/(import-[^/]+|export-[^/]+|wordpress)/' },
     },
     {
@@ -79,7 +79,7 @@ module.exports = {
       name: 'fs-only-in-the-cli',
       comment: 'Only the two CLIs touch the filesystem; the rest receives adapters and hosts.',
       severity: 'error',
-      from: { path: '^packages/', pathNot: ['^packages/wordpress/src/cli/', '^packages/gram-convert/src/'] },
+      from: { path: '^packages/', pathNot: ['^packages/wordpress/src/cli/', '^packages/cli/src/'] },
       to: { dependencyTypes: ['core'], path: '^(node:)?fs(/promises)?$' },
     },
     {

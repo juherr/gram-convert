@@ -5,13 +5,13 @@
  */
 import { slugify } from '@gram-lang/kitchen';
 
-import { markdownLiteral } from '@wordpress-to-gram/import-core';
-import { listItems } from '@wordpress-to-gram/import-core';
+import { markdownLiteral } from '@gram-convert/import-core';
+import { listItems } from '@gram-convert/import-core';
 import { segmentPost, sourceIndex } from './segment.js';
 import type { Line } from './line.js';
-import type { IngredientIssue, IngredientLine, LanguagePack } from '@wordpress-to-gram/import-core';
-import type { ConversionReview, ReviewDiagnosticCode } from '@wordpress-to-gram/import-core';
-import { emptyReview } from '@wordpress-to-gram/import-core';
+import type { IngredientIssue, IngredientLine, LanguagePack } from '@gram-convert/import-core';
+import type { ConversionReview, ReviewDiagnosticCode } from '@gram-convert/import-core';
+import { emptyReview } from '@gram-convert/import-core';
 import {
   annotateDurations,
   annotateTemperatures,
@@ -22,13 +22,13 @@ import {
   sharesMentionPhrase,
   statingMentions,
   writableSpec,
-} from '@wordpress-to-gram/import-core';
-import type { DeclaredQuantity } from '@wordpress-to-gram/import-core';
-import { statedDeclaration } from '@wordpress-to-gram/import-core';
-import { documentFrontmatter, oneLine } from '@wordpress-to-gram/import-core';
+} from '@gram-convert/import-core';
+import type { DeclaredQuantity } from '@gram-convert/import-core';
+import { statedDeclaration } from '@gram-convert/import-core';
+import { documentFrontmatter, oneLine } from '@gram-convert/import-core';
 import { leavesGram } from './leaves-gram.js';
-import type { ImageResolver, LinkResolver, SourceMetadata } from '@wordpress-to-gram/import-core';
-import { runToolchain } from '@wordpress-to-gram/core';
+import type { ImageResolver, LinkResolver, SourceMetadata } from '@gram-convert/import-core';
+import { runToolchain } from '@gram-convert/core';
 
 /** A fact about the draft for the migration report; `detail` never carries recipe text. */
 export interface DraftDiagnostic {
@@ -84,7 +84,7 @@ export const SHARED_METHOD_DECLARATION = "declaration line holding the group's q
  */
 export const DAY_OVERFLOW_REASON = 'schedule advice on a long rest, not a reading error';
 
-export type { ImageResolver, LinkResolver } from '@wordpress-to-gram/import-core';
+export type { ImageResolver, LinkResolver } from '@gram-convert/import-core';
 
 /**
  * The target as written when it is a relative reference (`/x/`, `../x/`, `x/`, `//host/x`): no

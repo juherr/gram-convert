@@ -17,7 +17,7 @@ updates:
       - /packages/import-html
       - /packages/import-jsonld
       - /packages/export-schema-org
-      - /packages/gram-convert
+      - /packages/cli
       - /packages/wordpress
     schedule:
       interval: weekly

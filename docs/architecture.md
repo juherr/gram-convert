@@ -34,10 +34,10 @@ The intent is hexagonal:
   - language pack (language-specific parsing of quantities, ingredients, durations);
   - site conventions (categories, permalink, user-agent, excluded slugs, output layout);
   - CLI (`packages/wordpress/src/cli/`): arguments, config file, and the filesystem and HTTP adapters of `migrate`;
-  - `gram-convert` (`packages/gram-convert/src/`): the generic command, its filesystem `ModuleHost`, and the
+  - `gram-convert` (`packages/cli/src/`): the generic command, its filesystem `ModuleHost`, and the
     adapter packages it loads by name at run time.
 
-The core (everything outside the two CLIs, `packages/wordpress/src/cli/` and `packages/gram-convert/src/`) never
+The core (everything outside the two CLIs, `packages/wordpress/src/cli/` and `packages/cli/src/`) never
 imports `node:fs`: reading the existing corpus, copying or fetching media, writing files and reading `@use`
 modules are adapters passed to it.
 
@@ -47,7 +47,7 @@ frontmatter writer, the language packs, annotation), `packages/import-text/src/`
 segmentation, generation, the faithfulness check), `packages/import-html/src/` (HTML to `Line[]`),
 `packages/wordpress/src/` (WXR, privacy, site conventions, media, corpus, CLI),
 `packages/export-schema-org/src/` (a compiled recipe to a Schema.org `Recipe`, ported from astro-gram) and
-`packages/gram-convert/src/` (the generic `gram-convert` command). Each package declares
+`packages/cli/src/` (the generic `gram-convert` command). Each package declares
 its own dependencies and reaches another one only through its name and public entry point
 (`src/index.ts`); its `exports` give the built `dist/` and, under the `source` condition, the
 sources, which `tsx`, Vitest and `tsc --noEmit` use, so nothing in the repository needs a build

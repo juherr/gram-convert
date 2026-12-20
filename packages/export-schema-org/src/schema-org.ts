@@ -12,7 +12,7 @@ import {
 } from '@gram-lang/kitchen';
 import type { ComposedCompilationResult } from '@gram-lang/modules';
 import { formatUsageQuantity, joinStepTokens } from '@gram-lang/renderer';
-import type { ExportResult, Loss } from '@wordpress-to-gram/core';
+import type { ExportResult, Loss } from '@gram-convert/core';
 import { isIsoDate } from './date.js';
 import { READ_KEYS, recipeMetadata, type RecipeMetadata } from './meta.js';
 

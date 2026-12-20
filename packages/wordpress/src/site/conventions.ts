@@ -1,4 +1,4 @@
-import type { LanguagePack } from '@wordpress-to-gram/import-core';
+import type { LanguagePack } from '@gram-convert/import-core';
 
 /**
  * Where each part of the corpus goes, relative to the output directory. `images` is the name
@@ -39,7 +39,7 @@ export type SiteConventionsOverrides = Partial<Omit<SiteConventions, 'language' 
 /** The category WordPress assigns to a post given none. */
 export const DEFAULT_IGNORED_CATEGORIES: readonly string[] = ['uncategorized'];
 
-export const DEFAULT_USER_AGENT = 'wordpress-to-gram';
+export const DEFAULT_USER_AGENT = 'gram-convert';
 
 export const DEFAULT_OUTPUT_LAYOUT: Readonly<OutputLayout> = Object.freeze({
   recipes: 'recipes',

@@ -10,7 +10,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { runToolchain } from '../../packages/core/src/toolchain.js';
 import { exportSchemaOrgRecipe } from '../../packages/export-schema-org/src/schema-org.js';
-import { main as gramConvert } from '../../packages/gram-convert/src/main.js';
+import { main as gramConvert } from '../../packages/cli/src/main.js';
 import { languagePack } from '../../packages/import-core/src/language/index.js';
 import { importHtml } from '../../packages/import-html/src/import.js';
 import { importJsonLd } from '../../packages/import-jsonld/src/import.js';
@@ -33,7 +33,7 @@ import { repoRoot, workspacePackages } from '../support/workspaces.js';
  * registry will be checked separately when the packages are published.
  */
 
-const SCOPE = '@wordpress-to-gram/';
+const SCOPE = '@gram-convert/';
 const PACKAGES = workspacePackages();
 const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
 
@@ -224,18 +224,18 @@ describe('installed alone, outside the repository', () => {
     expect(closureOf('import-jsonld')).toEqual(['core', 'import-core', 'import-jsonld']);
     expect(closureOf('import-html')).toEqual(['core', 'import-core', 'import-html', 'import-text']);
     expect(closureOf('export-schema-org')).toEqual(['core', 'export-schema-org']);
-    expect(closureOf('gram-convert')).toEqual(['core', 'gram-convert']);
+    expect(closureOf('cli')).toEqual(['cli', 'core']);
   });
 
   it('core compiles through its entry point as on the sources, without any source parser', async () => {
     const { dir, names, node } = await install('core');
-    expect(forbidden(names, ['parse5', 'entities', 'fast-xml-parser', '@wordpress-to-gram/import-core', '@wordpress-to-gram/wordpress'])).toEqual([]);
+    expect(forbidden(names, ['parse5', 'entities', 'fast-xml-parser', '@gram-convert/import-core', '@gram-convert/wordpress'])).toEqual([]);
     const gram = "---\ntitle: 'Toast'\n---\n[Toast] @bread{2} with @butter{10 g}.\n";
-    const run = node("import { runToolchain } from '@wordpress-to-gram/core'; console.log(JSON.stringify(runToolchain(process.argv[1])));", gram);
+    const run = node("import { runToolchain } from '@gram-convert/core'; console.log(JSON.stringify(runToolchain(process.argv[1])));", gram);
     expect(run.status, run.stderr).toBe(0);
     expect(JSON.parse(run.stdout)).toEqual(JSON.parse(JSON.stringify(runToolchain(gram))));
     await typecheck(dir, [
-      "import { runToolchain, type Diagnostic, type ToolchainResult } from '@wordpress-to-gram/core';",
+      "import { runToolchain, type Diagnostic, type ToolchainResult } from '@gram-convert/core';",
       "const result: ToolchainResult = runToolchain('Mix @flour{200 g}.\\n');",
       'const errors: Diagnostic[] = [];',
       '// @ts-expect-error the source is a string',
@@ -246,12 +246,12 @@ describe('installed alone, outside the repository', () => {
 
   it('import-text converts lines through its entry point as on the sources, without HTML or WXR parsers', async () => {
     const { dir, names, node } = await install('import-text');
-    expect(forbidden(names, ['parse5', 'entities', 'fast-xml-parser', '@wordpress-to-gram/import-html', '@wordpress-to-gram/wordpress'])).toEqual([]);
+    expect(forbidden(names, ['parse5', 'entities', 'fast-xml-parser', '@gram-convert/import-html', '@gram-convert/wordpress'])).toEqual([]);
     const inputs = htmlFixtures.map((f) => htmlToLines(readFileSync(join(htmlDir, f), 'utf8')));
     const script = [
       "import { readFileSync } from 'node:fs';",
-      "import { languagePack } from '@wordpress-to-gram/import-core';",
-      "import { importText } from '@wordpress-to-gram/import-text';",
+      "import { languagePack } from '@gram-convert/import-core';",
+      "import { importText } from '@gram-convert/import-text';",
       "const inputs = JSON.parse(readFileSync(process.argv[1], 'utf8'));",
       "console.log(JSON.stringify(inputs.map((lines) => importText(lines, { language: languagePack('fr') }))));",
     ].join('\n');
@@ -262,8 +262,8 @@ describe('installed alone, outside the repository', () => {
     const expected = inputs.map((lines) => importText(lines, { language: languagePack('fr') }));
     expect(JSON.parse(run.stdout)).toEqual(JSON.parse(JSON.stringify(expected)));
     await typecheck(dir, [
-      "import { languagePack, type ImportResult, type SourceMetadata } from '@wordpress-to-gram/import-core';",
-      "import { importText, type Line } from '@wordpress-to-gram/import-text';",
+      "import { languagePack, type ImportResult, type SourceMetadata } from '@gram-convert/import-core';",
+      "import { importText, type Line } from '@gram-convert/import-text';",
       'const lines: Line[] = [];',
       "const metadata: SourceMetadata = { title: 'Pain' };",
       "const result: ImportResult = importText(lines, { language: languagePack('fr'), metadata });",
@@ -278,11 +278,11 @@ describe('installed alone, outside the repository', () => {
 
   it('import-html converts HTML through its entry point as on the sources, without WordPress', async () => {
     const { dir, names, node } = await install('import-html');
-    expect(forbidden(names, ['fast-xml-parser', '@wordpress-to-gram/wordpress'])).toEqual([]);
+    expect(forbidden(names, ['fast-xml-parser', '@gram-convert/wordpress'])).toEqual([]);
     const script = [
       "import { readFileSync } from 'node:fs';",
-      "import { languagePack } from '@wordpress-to-gram/import-core';",
-      "import { importHtml } from '@wordpress-to-gram/import-html';",
+      "import { languagePack } from '@gram-convert/import-core';",
+      "import { importHtml } from '@gram-convert/import-html';",
       "const files = process.argv.slice(1);",
       "console.log(JSON.stringify(files.map((f) => importHtml(readFileSync(f, 'utf8'), { language: languagePack('fr') }))));",
     ].join('\n');
@@ -293,8 +293,8 @@ describe('installed alone, outside the repository', () => {
     expect(expected.some((r) => r.status === 'converted')).toBe(true);
     expect(JSON.parse(run.stdout)).toEqual(JSON.parse(JSON.stringify(expected)));
     await typecheck(dir, [
-      "import { languagePack, type ImportResult } from '@wordpress-to-gram/import-core';",
-      "import { htmlToLines, importHtml } from '@wordpress-to-gram/import-html';",
+      "import { languagePack, type ImportResult } from '@gram-convert/import-core';",
+      "import { htmlToLines, importHtml } from '@gram-convert/import-html';",
       "const result: ImportResult = importHtml('<p>Pain</p>', { language: languagePack('fr') });",
       "const texts: string[] = htmlToLines('<p>Pain</p>').map((l) => l.text);",
       '// @ts-expect-error the language is required',
@@ -344,18 +344,18 @@ describe('installed alone, outside the repository', () => {
         'astro',
         '@anthropic-ai/sdk',
         'openai',
-        '@wordpress-to-gram/import-text',
-        '@wordpress-to-gram/import-html',
-        '@wordpress-to-gram/wordpress',
-        '@wordpress-to-gram/export-schema-org',
-        '@wordpress-to-gram/gram-convert',
+        '@gram-convert/import-text',
+        '@gram-convert/import-html',
+        '@gram-convert/wordpress',
+        '@gram-convert/export-schema-org',
+        '@gram-convert/cli',
       ]),
     ).toEqual([]);
     const script = [
       "import { readFileSync } from 'node:fs';",
       "import { join } from 'node:path';",
-      "import { languagePack } from '@wordpress-to-gram/import-core';",
-      "import { importJsonLd } from '@wordpress-to-gram/import-jsonld';",
+      "import { languagePack } from '@gram-convert/import-core';",
+      "import { importJsonLd } from '@gram-convert/import-jsonld';",
       'const [root, ...files] = process.argv.slice(1);',
       "console.log(JSON.stringify(files.map((f) => importJsonLd(readFileSync(join(root, f), 'utf8'), { language: languagePack('fr') }))));",
     ].join('\n');
@@ -365,8 +365,8 @@ describe('installed alone, outside the repository', () => {
     expect(expected.every((r) => r.status === 'converted' && r.fidelity === 'faithful')).toBe(true);
     expect(JSON.parse(run.stdout)).toEqual(JSON.parse(JSON.stringify(expected)));
     await typecheck(dir, [
-      "import { languagePack, type ImportResult } from '@wordpress-to-gram/import-core';",
-      "import { importJsonLd, readJsonLd, type JsonLdRecipe } from '@wordpress-to-gram/import-jsonld';",
+      "import { languagePack, type ImportResult } from '@gram-convert/import-core';",
+      "import { importJsonLd, readJsonLd, type JsonLdRecipe } from '@gram-convert/import-jsonld';",
       "const result: ImportResult = importJsonLd({ '@type': 'Recipe', recipeInstructions: ['Cuire.'] }, { language: languagePack('fr') });",
       "const read = readJsonLd('{}');",
       "const recipe: JsonLdRecipe | null = read.status === 'read' ? read.recipe : null;",
@@ -386,19 +386,19 @@ describe('installed alone, outside the repository', () => {
         'astro',
         '@anthropic-ai/sdk',
         'openai',
-        '@wordpress-to-gram/import-core',
-        '@wordpress-to-gram/import-text',
-        '@wordpress-to-gram/import-html',
-        '@wordpress-to-gram/wordpress',
-        '@wordpress-to-gram/gram-convert',
+        '@gram-convert/import-core',
+        '@gram-convert/import-text',
+        '@gram-convert/import-html',
+        '@gram-convert/wordpress',
+        '@gram-convert/cli',
       ]),
     ).toEqual([]);
     // A consumer's own host: the fixtures import with relative specifiers only.
     const script = [
       "import { readFileSync } from 'node:fs';",
       "import { dirname, join, resolve } from 'node:path';",
-      "import { composeRecipe } from '@wordpress-to-gram/core';",
-      "import { exportSchemaOrgRecipe } from '@wordpress-to-gram/export-schema-org';",
+      "import { composeRecipe } from '@gram-convert/core';",
+      "import { exportSchemaOrgRecipe } from '@gram-convert/export-schema-org';",
       'const [root, ...entries] = process.argv.slice(1);',
       "const host = { resolve: (specifier, from) => resolve(dirname(from), specifier), read: (uri) => readFileSync(uri, 'utf8') };",
       'const results = [];',
@@ -418,8 +418,8 @@ describe('installed alone, outside the repository', () => {
     expect(expected.every((r) => r.status === 'exported')).toBe(true);
     expect(JSON.parse(run.stdout)).toEqual(JSON.parse(JSON.stringify(expected)));
     await typecheck(dir, [
-      "import { composeRecipe, type ExportResult, type ModuleHost } from '@wordpress-to-gram/core';",
-      "import { exportSchemaOrgRecipe, SchemaOrgOptionError, type SchemaOrgRecipe } from '@wordpress-to-gram/export-schema-org';",
+      "import { composeRecipe, type ExportResult, type ModuleHost } from '@gram-convert/core';",
+      "import { exportSchemaOrgRecipe, SchemaOrgOptionError, type SchemaOrgRecipe } from '@gram-convert/export-schema-org';",
       "const host: ModuleHost = { resolve: (s) => s, read: () => 'Mix @flour{200 g}.\\n' };",
       "const composed = await composeRecipe('/r.gram', host);",
       "const result: ExportResult<SchemaOrgRecipe> | null = composed.status === 'composed' ? exportSchemaOrgRecipe(composed.recipe, { stepUrl: (n) => `https://example.com/#s-${n}` }) : null;",
@@ -432,8 +432,8 @@ describe('installed alone, outside the repository', () => {
   });
 
   it('gram-convert runs export schema-org with the adapter installed next to it, as the sources do', async () => {
-    const { dir, names } = await install('gram-convert', 'gram-convert-schema-org', ['export-schema-org']);
-    expect(forbidden(names, ['parse5', 'entities', 'fast-xml-parser', 'astro', '@wordpress-to-gram/wordpress', '@wordpress-to-gram/import-core'])).toEqual([]);
+    const { dir, names } = await install('cli', 'gram-convert-schema-org', ['export-schema-org']);
+    expect(forbidden(names, ['parse5', 'entities', 'fast-xml-parser', 'astro', '@gram-convert/wordpress', '@gram-convert/import-core'])).toEqual([]);
     const bin = join(dir, 'node_modules', '.bin', process.platform === 'win32' ? 'gram-convert.cmd' : 'gram-convert');
     const env = plainEnv(join(work, 'cache-gram-convert-schema-org'));
     const installed = (...argv: string[]) => spawnSync(bin, argv, { cwd: dir, encoding: 'utf8', env, timeout: 120_000 });
@@ -457,8 +457,8 @@ describe('installed alone, outside the repository', () => {
   });
 
   it('gram-convert runs import jsonld with the adapter installed next to it, as the sources do', async () => {
-    const { dir, names } = await install('gram-convert', 'gram-convert-jsonld', ['import-jsonld']);
-    expect(forbidden(names, ['parse5', 'entities', 'fast-xml-parser', 'astro', '@wordpress-to-gram/wordpress', '@wordpress-to-gram/import-text'])).toEqual([]);
+    const { dir, names } = await install('cli', 'gram-convert-jsonld', ['import-jsonld']);
+    expect(forbidden(names, ['parse5', 'entities', 'fast-xml-parser', 'astro', '@gram-convert/wordpress', '@gram-convert/import-text'])).toEqual([]);
     const bin = join(dir, 'node_modules', '.bin', process.platform === 'win32' ? 'gram-convert.cmd' : 'gram-convert');
     const env = plainEnv(join(work, 'cache-gram-convert-jsonld'));
     const installed = (...argv: string[]) => spawnSync(bin, argv, { cwd: dir, encoding: 'utf8', env, timeout: 120_000 });
@@ -480,8 +480,8 @@ describe('installed alone, outside the repository', () => {
   });
 
   it('gram-convert runs import html with the adapter installed next to it, as the sources do', async () => {
-    const { dir, names } = await install('gram-convert', 'gram-convert-html', ['import-html']);
-    expect(forbidden(names, ['fast-xml-parser', 'astro', '@wordpress-to-gram/wordpress', '@wordpress-to-gram/import-jsonld'])).toEqual([]);
+    const { dir, names } = await install('cli', 'gram-convert-html', ['import-html']);
+    expect(forbidden(names, ['fast-xml-parser', 'astro', '@gram-convert/wordpress', '@gram-convert/import-jsonld'])).toEqual([]);
     const bin = join(dir, 'node_modules', '.bin', process.platform === 'win32' ? 'gram-convert.cmd' : 'gram-convert');
     const env = plainEnv(join(work, 'cache-gram-convert-html'));
     const installed = (...argv: string[]) => spawnSync(bin, argv, { cwd: dir, encoding: 'utf8', env, timeout: 120_000 });
@@ -506,13 +506,13 @@ describe('installed alone, outside the repository', () => {
     expect([missing.status, missing.stdout, missing.stderr]).toEqual([
       3,
       '',
-      'gram-convert: the jsonld adapter is not installed: npm install @wordpress-to-gram/import-jsonld\n',
+      'gram-convert: the jsonld adapter is not installed: npm install @gram-convert/import-jsonld\n',
     ]);
   });
 
   it('gram-convert alone reports the missing adapter with exit code 3', async () => {
-    const { dir, names } = await install('gram-convert');
-    expect(names.has('@wordpress-to-gram/export-schema-org')).toBe(false);
+    const { dir, names } = await install('cli');
+    expect(names.has('@gram-convert/export-schema-org')).toBe(false);
     const bin = join(dir, 'node_modules', '.bin', process.platform === 'win32' ? 'gram-convert.cmd' : 'gram-convert');
     const run = spawnSync(bin, ['export', 'schema-org', join(gramConvertDir, 'tarte.gram'), '--json'], {
       cwd: dir,
@@ -527,8 +527,8 @@ describe('installed alone, outside the repository', () => {
         {
           code: 'adapter-missing',
           severity: 'error',
-          message: 'the schema-org adapter is not installed: npm install @wordpress-to-gram/export-schema-org',
-          package: '@wordpress-to-gram/export-schema-org',
+          message: 'the schema-org adapter is not installed: npm install @gram-convert/export-schema-org',
+          package: '@gram-convert/export-schema-org',
         },
       ],
       losses: [],

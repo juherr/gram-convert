@@ -5,7 +5,7 @@
  * the two from drifting apart.
  */
 
-import type { CompiledAmount } from '@wordpress-to-gram/core';
+import type { CompiledAmount } from '@gram-convert/core';
 import type { LanguagePack, QuantityBefore } from './language/types.js';
 
 /** A written amount ("200", "1,5", "5-10") as a range; null when none is written. */

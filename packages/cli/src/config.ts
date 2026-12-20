@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parse, YAMLParseError } from 'yaml';
-import type { Diagnostic } from '@wordpress-to-gram/core';
+import type { Diagnostic } from '@gram-convert/core';
 
 /** The Gram project configuration, relative to the project root. */
 export const GRAM_CONFIG_FILE = '.gram/config.yaml';

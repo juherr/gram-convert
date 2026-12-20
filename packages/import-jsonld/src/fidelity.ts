@@ -13,8 +13,8 @@
  */
 import { parseDuration } from '@gram-lang/i18n';
 import { slugify } from '@gram-lang/kitchen';
-import type { Loss } from '@wordpress-to-gram/core';
-import { compiledAmount, ingredientToken, runToolchain, stepsOf, type Compiled, type CompiledAmount } from '@wordpress-to-gram/core';
+import type { Loss } from '@gram-convert/core';
+import { compiledAmount, ingredientToken, runToolchain, stepsOf, type Compiled, type CompiledAmount } from '@gram-convert/core';
 import {
   listItems,
   normalizeTypography,
@@ -24,7 +24,7 @@ import {
   type ConversionReview,
   type ImageResolver,
   type LanguagePack,
-} from '@wordpress-to-gram/import-core';
+} from '@gram-convert/import-core';
 import { sourceDate } from './date.js';
 import { gramDuration } from './duration.js';
 import { MOVED_SECTION_REASON, PLUS_REASON, plusLossWhat } from './map.js';

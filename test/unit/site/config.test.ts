@@ -22,7 +22,7 @@ describe('siteConfigFrom', () => {
     expect(config.conventions.language).toBe(fr);
     expect(config.conventions.ignoredCategories).toEqual(['uncategorized']);
     expect(config.conventions.excludedSlugs).toEqual([]);
-    expect(config.conventions.userAgent).toBe('wordpress-to-gram');
+    expect(config.conventions.userAgent).toBe('gram-convert');
     expect(config.conventions.outputLayout).toEqual(DEFAULT_OUTPUT_LAYOUT);
     expect(config.conventions.expectedPermalink('https://example.test', 'yuzu')).toBe('https://example.test/yuzu/');
   });

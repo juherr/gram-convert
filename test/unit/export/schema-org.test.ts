@@ -11,7 +11,7 @@ import {
   type SchemaOrgInput,
   type SchemaOrgOptions,
   type SchemaOrgRecipe,
-} from '@wordpress-to-gram/export-schema-org';
+} from '@gram-convert/export-schema-org';
 import { loadRecipe as load } from '../../support/gram-files.js';
 
 const fixturesDir = 'test/fixtures/schema-org';

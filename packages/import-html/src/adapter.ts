@@ -1,5 +1,5 @@
-import { CONVERT_CONTRACT, type ImportAdapter } from '@wordpress-to-gram/core';
-import { LANGUAGE_OPTION, languageOption } from '@wordpress-to-gram/import-core';
+import { CONVERT_CONTRACT, type ImportAdapter } from '@gram-convert/core';
+import { LANGUAGE_OPTION, languageOption } from '@gram-convert/import-core';
 import { importHtml } from './import.js';
 
 /**

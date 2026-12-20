@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isIsoDate } from '@wordpress-to-gram/export-schema-org';
+import { isIsoDate } from '@gram-convert/export-schema-org';
 
 describe('isIsoDate', () => {
   it.each([

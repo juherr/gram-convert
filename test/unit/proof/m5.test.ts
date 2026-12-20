@@ -9,11 +9,11 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { exportSchemaOrgRecipe } from '@wordpress-to-gram/export-schema-org';
-import { main, type MainIo } from '@wordpress-to-gram/gram-convert';
-import { languagePack } from '@wordpress-to-gram/import-core';
-import { importHtml } from '@wordpress-to-gram/import-html';
-import { importJsonLd } from '@wordpress-to-gram/import-jsonld';
+import { exportSchemaOrgRecipe } from '@gram-convert/export-schema-org';
+import { main, type MainIo } from '@gram-convert/cli';
+import { languagePack } from '@gram-convert/import-core';
+import { importHtml } from '@gram-convert/import-html';
+import { importJsonLd } from '@gram-convert/import-jsonld';
 import { loadRecipe } from '../../support/gram-files.js';
 
 const proof = 'test/fixtures/proof';
@@ -151,9 +151,9 @@ describe.each(RECIPES)('M5 proof, $language', (recipe) => {
     });
 
     it.each([
-      ['html', '@wordpress-to-gram/import-html'],
-      ['jsonld', '@wordpress-to-gram/import-jsonld'],
-      ['schema-org', '@wordpress-to-gram/export-schema-org'],
+      ['html', '@gram-convert/import-html'],
+      ['jsonld', '@gram-convert/import-jsonld'],
+      ['schema-org', '@gram-convert/export-schema-org'],
     ] as const)('exits with 3 when the %s adapter is not installed, and with 4 when it is broken', async (format, pkg) => {
       const argv =
         format === 'schema-org'

@@ -1,8 +1,17 @@
 {
-  "name": "@wordpress-to-gram/import-jsonld",
+  "name": "@gram-convert/import-jsonld",
   "version": "0.0.0",
   "private": true,
   "description": "Structured import adapter: a Schema.org Recipe in JSON-LD mapped to Gram, with its structured fidelity check.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/juherr/gram-convert.git",
+    "directory": "packages/import-jsonld"
+  },
+  "homepage": "https://github.com/juherr/gram-convert#readme",
+  "bugs": {
+    "url": "https://github.com/juherr/gram-convert/issues"
+  },
   "type": "module",
   "engines": {
     "node": ">=22.23.4"
@@ -20,7 +29,7 @@
   "dependencies": {
     "@gram-lang/i18n": "1.7.0",
     "@gram-lang/kitchen": "1.7.0",
-    "@wordpress-to-gram/core": "0.0.0",
-    "@wordpress-to-gram/import-core": "0.0.0"
+    "@gram-convert/core": "0.0.0",
+    "@gram-convert/import-core": "0.0.0"
   }
 }

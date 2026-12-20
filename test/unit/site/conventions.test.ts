@@ -32,8 +32,8 @@ describe('siteConventions', () => {
 
   it('defaults the user-agent, the excluded slugs and the output layout', () => {
     const conventions = siteConventions(fr);
-    expect(conventions.userAgent).toBe('wordpress-to-gram');
-    expect(DEFAULT_USER_AGENT).toBe('wordpress-to-gram');
+    expect(conventions.userAgent).toBe('gram-convert');
+    expect(DEFAULT_USER_AGENT).toBe('gram-convert');
     expect(conventions.excludedSlugs).toEqual([]);
     expect(conventions.outputLayout).toEqual({
       recipes: 'recipes',

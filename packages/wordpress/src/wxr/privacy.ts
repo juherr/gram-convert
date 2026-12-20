@@ -3,7 +3,7 @@ import { createHmac } from 'node:crypto';
 import { parseFragment } from 'parse5';
 import type { DefaultTreeAdapterTypes } from 'parse5';
 
-import { BLOCKS, SKIP } from '@wordpress-to-gram/import-html';
+import { BLOCKS, SKIP } from '@gram-convert/import-html';
 import { ALT_TEXT_KEY, featuredAttachmentOf } from './featured-image.js';
 import type { WxrCategory, WxrDocument, WxrItem, WxrSite, WxrTag, WxrTermRef } from './types.js';
 

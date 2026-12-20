@@ -2,7 +2,7 @@
  * The site configuration file: a parsed JSON value turned into the site conventions and the
  * hosts the site serves its uploads from. Reading the file is the caller's business.
  */
-import { languagePack } from '@wordpress-to-gram/import-core';
+import { languagePack } from '@gram-convert/import-core';
 import { siteConventions } from './conventions.js';
 import type { OutputLayout, SiteConventions, SiteConventionsOverrides } from './conventions.js';
 

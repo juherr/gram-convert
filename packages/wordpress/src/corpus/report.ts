@@ -1,10 +1,10 @@
-import type { FaithfulnessError, FaithfulnessErrorCode, FaithfulnessReport } from '@wordpress-to-gram/import-text';
-import { SHARED_METHOD_AMBIGUOUS } from '@wordpress-to-gram/import-text';
-import type { DraftDiagnostic, DraftFailure } from '@wordpress-to-gram/import-text';
-import type { ToolchainResult } from '@wordpress-to-gram/core';
+import type { FaithfulnessError, FaithfulnessErrorCode, FaithfulnessReport } from '@gram-convert/import-text';
+import { SHARED_METHOD_AMBIGUOUS } from '@gram-convert/import-text';
+import type { DraftDiagnostic, DraftFailure } from '@gram-convert/import-text';
+import type { ToolchainResult } from '@gram-convert/core';
 import type { AcquiredMedia } from '../media/acquire.js';
 import { localImageRefs } from '../media/resolve.js';
-import type { ConversionReview } from '@wordpress-to-gram/import-core';
+import type { ConversionReview } from '@gram-convert/import-core';
 import type { Classification } from './classify.js';
 import type { AMBIGUOUS_INTERNAL_LINK, LINK_FRAGMENT_DROPPED, UNRESOLVED_INTERNAL_LINK } from './links.js';
 import type { CorpusPlan, ItemStatus, MediaStatus } from './plan.js';

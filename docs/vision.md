@@ -2,7 +2,8 @@
 
 ## Purpose
 
-wordpress-to-gram is a generic, reusable and standalone migration tool. It turns the editorial
+gram-convert (named wordpress-to-gram until 2026-12) is a generic, reusable and standalone
+migration tool. It turns the editorial
 heritage of a WordPress cooking blog (a WXR export plus its media) into:
 
 - Gram recipes (`.gram` files);

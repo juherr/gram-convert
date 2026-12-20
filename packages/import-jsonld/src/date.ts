@@ -3,7 +3,7 @@
  * date-time read as its day and its UTC instant. The mapping and the fidelity check share it, so
  * the check compares the frontmatter with the value the source states, normalised the same way.
  */
-import type { SourceDate } from '@wordpress-to-gram/import-core';
+import type { SourceDate } from '@gram-convert/import-core';
 
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 const ZONED = /^(\d{4}-\d{2}-\d{2})T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/;

@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { resolveProjectPath } from '@gram-lang/modules/node';
-import type { ModuleHost } from '@wordpress-to-gram/core';
+import type { ModuleHost } from '@gram-convert/core';
 
 /**
  * The filesystem `ModuleHost` of `gram-convert`: `@use` specifiers resolve as the Gram CLI

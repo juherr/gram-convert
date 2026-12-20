@@ -2,9 +2,9 @@
  * The library entry point of unstructured sources: lines in, an `ImportResult` out. It drafts
  * with `generateDraft`, then checks the draft against the same lines (`checkFaithfulness`).
  */
-import type { Diagnostic, Loss } from '@wordpress-to-gram/core';
-import { metadataProblems } from '@wordpress-to-gram/import-core';
-import type { ImportOptions, ImportResult, Provenance } from '@wordpress-to-gram/import-core';
+import type { Diagnostic, Loss } from '@gram-convert/core';
+import { metadataProblems } from '@gram-convert/import-core';
+import type { ImportOptions, ImportResult, Provenance } from '@gram-convert/import-core';
 import type { FaithfulnessReport } from './faithfulness.js';
 import { checkFaithfulness } from './faithfulness.js';
 import { generateDraft } from './generate.js';

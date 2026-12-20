@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { runToolchain } from '@wordpress-to-gram/core';
-import { unsafeInGram } from '@wordpress-to-gram/import-core';
+import { runToolchain } from '@gram-convert/core';
+import { unsafeInGram } from '@gram-convert/import-core';
 
 describe('unsafeInGram', () => {
   it('refuses any "|", which Gram reads only between alternative ingredients', () => {

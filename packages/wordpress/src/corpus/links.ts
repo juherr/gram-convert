@@ -16,8 +16,8 @@
  */
 import { posix } from 'node:path';
 
-import type { LinkResolver } from '@wordpress-to-gram/import-text';
-import { relativeReference } from '@wordpress-to-gram/import-text';
+import type { LinkResolver } from '@gram-convert/import-text';
+import { relativeReference } from '@gram-convert/import-text';
 import { uploadsPrefix } from '../media/plan.js';
 import type { ReportDiagnostic } from './report.js';
 
