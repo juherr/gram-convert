@@ -108,7 +108,7 @@ single tarball nor from a registry (checked at publication). The other projects 
   frontmatter values it cannot publish, `SchemaOrgOptionError` for an invalid option), `meta`
   (`recipeMetadata`), `date` (`isIsoDate`) and `adapter` (`gramConvertAdapter`). Its parity with
   astro-gram is `test/unit/export/parity.test.ts`, on `test/fixtures/schema-org/` (CC0, copied
-  from astro-gram) and the reference output `astro-gram-567f1d7.json`; a new difference goes in
+  from astro-gram) and the reference output `astro-gram-a15b8b6.json` (`docs/schema-org-parity.md`); a new difference goes in
   its `REVIEWED_DIFFERENCES` with its reason.
 - `packages/cli/src/`: `main` (`gram-convert export <format> <file.gram>` and `import
   <format> <file>`, the adapter tables, generic usage checked before an adapter loads, the `--json` failure envelope, exit codes

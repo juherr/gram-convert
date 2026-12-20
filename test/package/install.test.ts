@@ -40,7 +40,7 @@ const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
 const htmlDir = fileURLToPath(new URL('../fixtures/html/', import.meta.url));
 const htmlFixtures = readdirSync(htmlDir).filter((f) => f.endsWith('.html')).sort();
 const schemaOrgDir = fileURLToPath(new URL('../fixtures/schema-org/', import.meta.url));
-const schemaOrgEntries = Object.keys(JSON.parse(readFileSync(join(schemaOrgDir, 'astro-gram-567f1d7.json'), 'utf8')) as Record<string, unknown>);
+const schemaOrgEntries = Object.keys(JSON.parse(readFileSync(join(schemaOrgDir, 'astro-gram-a15b8b6.json'), 'utf8')) as Record<string, unknown>);
 const gramConvertDir = fileURLToPath(new URL('../fixtures/gram-convert/', import.meta.url));
 const jsonLdDir = fileURLToPath(new URL('../fixtures/jsonld/', import.meta.url));
 const enDir = fileURLToPath(new URL('../fixtures/en/', import.meta.url));

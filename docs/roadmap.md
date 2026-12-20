@@ -150,6 +150,11 @@ no output exception), one shared version through a Changesets `fixed` group, the
 point as the only public API (exported names in a snapshot), Node `>=22.23.4`, Gram `^1.7.1`
 and caret ranges elsewhere, tested on their floors by CI's `dependencies-floor` job.
 
+#110: the exporter matches astro-gram a15b8b6 on 51 recipes in six option sets
+(`docs/schema-org-parity.md`), with two reviewed differences (cookware sharing an ingredient's
+id, a date-time without a zone); HTML-safe serialization, `richResultGaps`, `GramSteps` ids and
+the image pipeline stay in astro-gram.
+
 ### Later
 
 - Recipe-plugin structured data and Schema.org JSON-LD as extraction sources of the WordPress
