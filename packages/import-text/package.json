@@ -1,7 +1,6 @@
 {
   "name": "@gram-convert/import-text",
-  "version": "0.1.0",
-  "private": true,
+  "version": "0.1.1",
   "description": "Line[] import engine: segmentation, deterministic Gram generator and faithfulness check.",
   "license": "GPL-3.0-or-later",
   "author": "Julien Herr",
@@ -30,7 +29,7 @@
   ],
   "dependencies": {
     "@gram-lang/kitchen": "^1.7.1",
-    "@gram-convert/core": "0.1.0",
-    "@gram-convert/import-core": "0.1.0"
+    "@gram-convert/core": "0.1.1",
+    "@gram-convert/import-core": "0.1.1"
   }
 }

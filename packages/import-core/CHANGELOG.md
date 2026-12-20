@@ -1,5 +1,16 @@
 # @gram-convert/import-core
 
+## 0.1.1
+
+### Patch Changes
+
+- Every `@gram-convert/*` package is now on npm (#115): `import-core`, `import-text`,
+  `import-html`, `import-jsonld`, `wordpress` (the `wp2gram` command) and `cli` (the `gram-convert`
+  command, which loads the adapters installed next to it: `npm install @gram-convert/cli
+  @gram-convert/import-html`) join `core` and `export-schema-org`. No API changes.
+- Updated dependencies
+  - @gram-convert/core@0.1.1
+
 ## 0.1.0
 
 ### Minor Changes

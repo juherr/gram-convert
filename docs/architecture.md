@@ -468,7 +468,7 @@ an e-mail-like string or an IP address.
 ## Layout
 
 ```text
-packages/            npm workspaces (ADR-0001), private, built with `npm run build` (tsc -b)
+packages/            npm workspaces (ADR-0001), published as @gram-convert/*, built with `npm run build` (tsc -b)
   core/src/          result (diagnostics, losses), toolchain, compiled (reads of Gram's compiled model)
   import-core/src/   metadata, frontmatter, language/ (types, index, option, fr/, en/), text/ (typography,
                      edit-distance), annotate, list-items, contradiction, attribution, step-text,

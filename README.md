@@ -17,8 +17,9 @@ recipe manager: the corpus it produces is meant for any Gram consumer.
 
 ## Status
 
-Early. The `wp2gram` command inventories an export and migrates it to a corpus; it runs from
-source. See [`docs/roadmap.md`](docs/roadmap.md) for the milestones and the MVP acceptance
+Early. The `wp2gram` command inventories an export and migrates it to a corpus, and
+`gram-convert` converts one recipe to or from Gram; both are on npm (`@gram-convert/wordpress`,
+`@gram-convert/cli`, since 0.1.1) and run from source in this repository. See [`docs/roadmap.md`](docs/roadmap.md) for the milestones and the MVP acceptance
 criteria.
 
 ## Requirements
@@ -48,12 +49,22 @@ the acceptance tests print counts and codes only, never the content of the expor
 command (`npm run build`, then `node packages/wordpress/dist/cli/main.js`) behaves the same, which
 `test/package/built.test.ts` checks after a clean build.
 
-The code is split into private npm workspace packages under `packages/` (ADR-0001). None is
-published. Outside this repository, a package installs from its `npm pack` tarball **together
-with the tarballs of the workspace packages it depends on**, which the consumer must provide;
-`test/package/install.test.ts` checks it on every run. Installing a single tarball on its own is
-not guaranteed yet, and installing from an npm registry will be checked separately when the
-packages are published.
+The code is split into npm workspace packages under `packages/` (ADR-0001), all published on
+npm as `@gram-convert/<directory>` with provenance (README *Releasing*). Outside this repository:
+
+```bash
+npm install --global @gram-convert/wordpress          # the wp2gram command
+npx --package @gram-convert/wordpress wp2gram inventory <export.xml>
+npm install --global @gram-convert/cli @gram-convert/import-html   # gram-convert, with the adapters
+                                                      # it should load (import-jsonld, export-schema-org)
+```
+
+`gram-convert` depends on no adapter: it loads those installed next to it (the same
+`node_modules`, or the same global prefix) and names the package to install, with exit code 3,
+when one is missing. `test/package/install.test.ts` installs each package's `npm pack` tarball,
+with those of the workspace packages it depends on, outside the repository on every run; the
+release then installs every published package back from npm and runs both commands
+(`scripts/release-consumer.ts`).
 
 ```bash
 npm run wp2gram -- inventory <export.xml> [--config <file>]
@@ -323,8 +334,8 @@ stays visible as a non-blocking `warning-accepted` review item located by its co
 The `@gram-convert/*` packages share one version (Changesets, ADR-0002) and are published by
 `.github/workflows/release.yml` (#111): only the packages whose manifest is not `private`, in
 dependency order, each with npm provenance, then a GitHub release with the exact tarballs,
-their `SHA256SUMS` and a CycloneDX SBOM. Packages are made public in phases: `core` and
-`export-schema-org` first (#112), the others later (#115).
+their `SHA256SUMS` and a CycloneDX SBOM. Packages were made public in phases: `core` and
+`export-schema-org` first (#112, stable in 0.1.0), the six others in 0.1.1 (#115).
 
 `0.1.0` is the first stable version of `core` and `export-schema-org` (#114,
 `docs/releases/0.1.0.md`: supported API, migration from `0.1.0-next.0`, evidence). A stable
