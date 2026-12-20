@@ -12,10 +12,10 @@
 #   tarballs (scripts/release-consumer.ts), SHA256SUMS, the CycloneDX SBOM
 #   (scripts/release-sbom.ts) and the release notes (scripts/release-notes.ts).
 # - `rehearse` (dry runs only, no credential): `npm publish --dry-run` of every tarball.
-# - `publish` (real runs only, `npm` environment, `id-token: write`): no checkout and no
-#   repository code; for each tarball in order, skips a version npm already holds with the same
-#   integrity (a rerun after a partial publication), stops on a version npm holds with another
-#   one, and otherwise publishes with provenance under the plan's dist-tag.
+# - `publish` (real runs only, `npm` environment, `id-token: write`): no checkout (only the registry lookup, scripts/release-registry.ts, from the build's
+#   artifacts); for each tarball in order, publishes with provenance under the plan's dist-tag a
+#   version npm confirms absent, skips one it holds with the same integrity (a rerun after a
+#   partial publication), and stops on another integrity or an unknown registry state.
 # - `verify-registry` (real runs only, after `publish`): installs every package from npm into a
 #   fresh consumer, imports it and runs `npm audit signatures`.
 # - `github-release` (real runs only, after `verify-registry`, `contents: write`): creates, or
@@ -105,6 +105,15 @@ jobs:
           path: dist/release/notes.md
           if-no-files-found: error
           retention-days: 90
+      # The registry lookup the publish job runs (Node built-ins and fetch only), from this commit.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-tools
+          path: |
+            scripts/release-registry.ts
+            scripts/release-rules.ts
+          if-no-files-found: error
+          retention-days: 90
 
   rehearse:
     needs: build
@@ -153,7 +162,8 @@ jobs:
             exit 1
           fi
 
-      # No checkout: nothing from the repository reaches this job.
+      # No checkout: only the build job's artifacts reach this job (the tarballs, and the
+      # registry lookup of release-tools, which imports nothing but Node built-ins).
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26'
@@ -174,6 +184,10 @@ jobs:
         with:
           name: npm-packages
           path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-tools
+          path: tools
 
       - name: Configure the npm token (bootstrap)
         if: env.HAS_NPM_TOKEN == 'true'
@@ -181,9 +195,12 @@ jobs:
           # shellcheck disable=SC2016 # npm expands the reference from the publish step's env
           echo '//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}' >> "$HOME/.npmrc"
 
-      # In dependency order (tarballs.json follows the plan). A version npm already holds is
-      # skipped when its integrity is this build's, and stops the job otherwise: npm never takes
-      # a version twice, so a conflict is resolved by hand (README "Releasing").
+      # In dependency order (tarballs.json follows the plan). tools/release-registry.ts reads the
+      # package document: a version npm confirms absent (its 404, or a document without it) is
+      # published, one it holds with this build's integrity is skipped, and anything else (another
+      # integrity, a network error, 401, 403, 429 or 5xx after retries, an unreadable answer)
+      # stops the job before the next package: npm never takes a version twice, so a conflict is
+      # resolved by hand, and an unknown state is retried by rerunning the job (README "Releasing").
       - name: Publish
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
@@ -193,15 +210,17 @@ jobs:
             name="$(jq -r ".tarballs[$i].name" dist/tarballs.json)"
             file="$(jq -r ".tarballs[$i].file" dist/tarballs.json)"
             built="$(jq -r ".tarballs[$i].integrity" dist/tarballs.json)"
-            registry="$(npm view "$name@$VERSION" dist.integrity 2> /dev/null || true)"
-            if [ -z "$registry" ]; then
-              npm publish "./dist/$file" --ignore-scripts --provenance --access public --tag "$DIST_TAG"
-            elif [ "$registry" = "$built" ]; then
-              echo "$name@$VERSION is already on npm from this build: skipped"
-            else
-              echo "::error::$name@$VERSION is on npm with integrity $registry, not this build's $built"
+            if ! decision="$(node tools/release-registry.ts "$name" "$VERSION" "$built")"; then
               exit 1
             fi
+            case "$decision" in
+              publish) npm publish "./dist/$file" --ignore-scripts --provenance --access public --tag "$DIST_TAG" ;;
+              skip) echo "$name@$VERSION is already on npm from this build: skipped" ;;
+              *)
+                echo "::error::unexpected decision '$decision' for $name@$VERSION"
+                exit 1
+                ;;
+            esac
           done
 
   verify-registry:

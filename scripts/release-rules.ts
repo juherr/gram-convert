@@ -98,14 +98,64 @@ export function unexpectedFiles(paths: readonly string[]): string[] {
 }
 
 /**
- * What to do with one package of the plan, given the integrity of the tarball built and the one
- * npm holds for that version (`undefined`: not published). A rerun after a partial publication
- * skips what npm already has from this build and publishes the rest; npm never accepts a version
- * twice, so another tarball at the same version is a conflict to resolve by hand.
+ * What the registry holds for one version, as release-registry.ts read it: `absent` only when npm
+ * confirmed it (a 404 of the package, or a package document without that version), `published`
+ * with the version's integrity, and `unknown` for anything else (network error, 401, 403, 429,
+ * 5xx, a 404 that is not npm's, an unreadable document), which the release never takes as absent.
  */
-export function publishDecision(built: string, registry: string | undefined): 'publish' | 'skip' | 'conflict' {
-  if (registry === undefined || registry === '') return 'publish';
-  return registry === built ? 'skip' : 'conflict';
+export type RegistryState =
+  | { kind: 'absent' }
+  | { kind: 'published'; integrity: string }
+  | { kind: 'unknown'; reason: string };
+
+/** What a fetch of a package document gave: a response (status and body), or a network error. */
+export type RegistryResponse = { status: number; body: string } | { error: string };
+
+/**
+ * The registry state of `version` from the response to `GET <registry>/<name>` (the package
+ * document). Fails closed: only npm's own 404 (`{"error":"Not found"}`) or a readable document
+ * that lists no such version is `absent`.
+ */
+export function registryState(version: string, response: RegistryResponse): RegistryState {
+  if ('error' in response) return { kind: 'unknown', reason: `network error: ${response.error}` };
+  const { status, body } = response;
+  let json: unknown;
+  try {
+    json = JSON.parse(body);
+  } catch {
+    return { kind: 'unknown', reason: `HTTP ${status} with a body that is not JSON` };
+  }
+  const record = (v: unknown): Record<string, unknown> | undefined => (typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : undefined);
+  const doc = record(json);
+  if (status === 404) {
+    return typeof doc?.['error'] === 'string' && /^not found$/i.test(doc['error'])
+      ? { kind: 'absent' }
+      : { kind: 'unknown', reason: 'HTTP 404 that is not the registry\'s "Not found"' };
+  }
+  if (status !== 200) return { kind: 'unknown', reason: `HTTP ${status}` };
+  const versions = record(doc?.['versions']);
+  if (versions === undefined) return { kind: 'unknown', reason: 'HTTP 200 without a versions object' };
+  if (!Object.hasOwn(versions, version)) return { kind: 'absent' };
+  const integrity = record(record(versions[version])?.['dist'])?.['integrity'];
+  if (typeof integrity !== 'string' || integrity === '') return { kind: 'unknown', reason: `version ${version} has no dist.integrity` };
+  return { kind: 'published', integrity };
+}
+
+/** Whether a status is worth another try before the state is `unknown`: 429 and 5xx. */
+export function retryable(response: RegistryResponse): boolean {
+  return 'error' in response || response.status === 429 || response.status >= 500;
+}
+
+/**
+ * What to do with one package of the plan, given the integrity of the tarball built and what npm
+ * holds for that version. A rerun after a partial publication skips what npm already has from
+ * this build and publishes the rest; npm never accepts a version twice, so another tarball at the
+ * same version is a conflict to resolve by hand; an unknown state stops the release.
+ */
+export function publishDecision(built: string, state: RegistryState): 'publish' | 'skip' | 'conflict' | 'unknown' {
+  if (state.kind === 'absent') return 'publish';
+  if (state.kind === 'unknown') return 'unknown';
+  return state.integrity === built ? 'skip' : 'conflict';
 }
 
 /**

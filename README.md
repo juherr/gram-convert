@@ -344,13 +344,23 @@ Each release:
 2. `npx changeset version` (after `npx changeset pre enter next` for a `-next.N` pre-release),
    then `npx npm@11 install` to update the lockfile, in a pull request merged once CI passes.
 3. Rehearse: run the Release workflow by hand (`dry-run` ticked) on `main`.
-4. Tag the merged commit `v<version>` and push the tag: the workflow checks that the commit is on
-   `main` and that CI passed there, publishes, installs every package back from npm
+4. Tag the merged commit `v<version>` and push the tag: the workflow checks that the commit is in the
+   history of `main` and that CI passed there, publishes, installs every package back from npm
    (`npm audit signatures` included) and creates the GitHub release.
 
-A failed run is rerun as it is: a package npm already holds from this build is skipped, and one
-npm holds with another tarball stops the run, since npm never accepts a version twice (publish a
-new version instead).
+Before each package, the publish job reads npm's package document
+(`scripts/release-registry.ts`): it publishes a version npm confirms absent (npm's own 404, or a
+document without that version), skips one npm holds with this build's integrity, and stops on
+anything else: another integrity (npm never accepts a version twice: publish a new version
+instead) or an unknown registry state (a network error, 401, 403, 429 or 5xx after three tries,
+an unreadable answer), which it never takes for an absent version.
+
+A failed run is rerun with "Re-run failed jobs": the build job is not run again, so the publish
+job compares npm's integrity with the very tarballs it received. "Re-run all jobs" or a new run
+rebuilds and repacks them; two clean builds, from different paths and file times, gave
+byte-identical tarballs (measured 2026-12-20 on core and export-schema-org), but a toolchain
+change (Node or npm) can change the bytes, which then shows as a conflict and stops the run
+rather than publishing.
 
 ## Documentation
 

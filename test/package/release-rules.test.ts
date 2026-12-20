@@ -2,7 +2,8 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { publishDecision, publishedManifest, releaseNotes, releasePlan, unexpectedFiles, type Manifest } from '../../scripts/release-rules.ts';
+import { decide, lookupVersion, packageUrl } from '../../scripts/release-registry.ts';
+import { publishDecision, publishedManifest, registryState, releaseNotes, releasePlan, retryable, unexpectedFiles, type Manifest } from '../../scripts/release-rules.ts';
 
 const pkg = (name: string, deps: Record<string, string> = {}, extra: Partial<Manifest> = {}) => ({
   dir: `packages/${name}`,
@@ -85,12 +86,87 @@ describe('unexpectedFiles', () => {
   });
 });
 
+describe('registryState', () => {
+  const doc = (versions: Record<string, unknown>) => ({ status: 200, body: JSON.stringify({ name: '@gram-convert/core', versions }) });
+  it('is absent only on npm\'s own 404 or a document without the version', () => {
+    expect(registryState('0.1.0', { status: 404, body: '{"error":"Not found"}' })).toEqual({ kind: 'absent' });
+    expect(registryState('0.1.0', doc({ '0.0.9': { dist: { integrity: 'sha512-x' } } }))).toEqual({ kind: 'absent' });
+  });
+  it('reads the integrity of a published version', () => {
+    expect(registryState('0.1.0', doc({ '0.1.0': { dist: { integrity: 'sha512-a' } } }))).toEqual({ kind: 'published', integrity: 'sha512-a' });
+  });
+  it('is unknown on a network error, an error status or an unreadable answer', () => {
+    for (const response of [
+      { error: 'getaddrinfo ENOTFOUND registry.npmjs.org' },
+      { status: 401, body: '{"error":"Unauthorized"}' },
+      { status: 403, body: '{"error":"Forbidden"}' },
+      { status: 429, body: '' },
+      { status: 500, body: '{}' },
+      { status: 503, body: '<html>Service Unavailable</html>' },
+      { status: 404, body: '<html>Not Found</html>' },
+      { status: 404, body: '{}' },
+      { status: 200, body: 'not json' },
+      { status: 200, body: '{"name":"x"}' },
+      doc({ '0.1.0': { dist: {} } }),
+    ]) {
+      expect(registryState('0.1.0', response), JSON.stringify(response)).toMatchObject({ kind: 'unknown' });
+    }
+  });
+  it('retries network errors, 429 and 5xx only', () => {
+    expect([{ error: 'reset' }, { status: 429, body: '' }, { status: 502, body: '' }].every(retryable)).toBe(true);
+    expect([{ status: 200, body: '' }, { status: 404, body: '' }, { status: 401, body: '' }, { status: 403, body: '' }].some(retryable)).toBe(false);
+  });
+});
+
 describe('publishDecision', () => {
-  it('publishes what npm lacks, skips what it has from this build, and stops on another tarball', () => {
-    expect(publishDecision('sha512-a', undefined)).toBe('publish');
-    expect(publishDecision('sha512-a', '')).toBe('publish');
-    expect(publishDecision('sha512-a', 'sha512-a')).toBe('skip');
-    expect(publishDecision('sha512-a', 'sha512-b')).toBe('conflict');
+  it('publishes what npm lacks, skips what it has from this build, stops on another tarball or an unknown state', () => {
+    expect(publishDecision('sha512-a', { kind: 'absent' })).toBe('publish');
+    expect(publishDecision('sha512-a', { kind: 'published', integrity: 'sha512-a' })).toBe('skip');
+    expect(publishDecision('sha512-a', { kind: 'published', integrity: 'sha512-b' })).toBe('conflict');
+    expect(publishDecision('sha512-a', { kind: 'unknown', reason: 'HTTP 503' })).toBe('unknown');
+  });
+});
+
+describe('lookupVersion (release-registry.ts)', () => {
+  const answer = (status: number, body: unknown) => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status });
+  const fake = (...answers: (Response | Error)[]) => {
+    const urls: string[] = [];
+    const fetch = (async (url: string | URL | Request) => {
+      urls.push(String(url));
+      const next = answers.shift();
+      if (next === undefined) throw new Error('no more answers');
+      if (next instanceof Error) throw next;
+      return next;
+    }) as typeof globalThis.fetch;
+    return { fetch, urls, sleep: async () => {} };
+  };
+
+  it('asks the package document of the scoped name', async () => {
+    const f = fake(answer(404, { error: 'Not found' }));
+    expect(await lookupVersion('@gram-convert/core', '0.1.0', f)).toEqual({ kind: 'absent' });
+    expect(f.urls).toEqual(['https://registry.npmjs.org/@gram-convert%2fcore']);
+    expect(packageUrl('https://npm.example/r', '@a/b')).toBe('https://npm.example/r/@a%2fb');
+  });
+  it('is unknown after a network error on every try, and tries again before giving up', async () => {
+    const f = fake(new TypeError('fetch failed'), new TypeError('fetch failed'), new TypeError('fetch failed'));
+    expect(await lookupVersion('@gram-convert/core', '0.1.0', f)).toEqual({ kind: 'unknown', reason: 'network error: fetch failed' });
+    expect(f.urls).toHaveLength(3);
+  });
+  it('takes the answer that follows a transient error', async () => {
+    const f = fake(answer(503, ''), answer(200, { versions: { '0.1.0': { dist: { integrity: 'sha512-a' } } } }));
+    expect(await lookupVersion('@gram-convert/core', '0.1.0', f)).toEqual({ kind: 'published', integrity: 'sha512-a' });
+  });
+  it('does not retry an authorisation error', async () => {
+    const f = fake(answer(403, { error: 'Forbidden' }));
+    expect(await lookupVersion('@gram-convert/core', '0.1.0', f)).toEqual({ kind: 'unknown', reason: 'HTTP 403' });
+    expect(f.urls).toHaveLength(1);
+  });
+
+  it('turns each state into the step\'s line or the error that stops the release', () => {
+    expect(decide('@gram-convert/core', '0.1.0', 'sha512-a', { kind: 'absent' })).toEqual({ ok: true, decision: 'publish' });
+    expect(decide('@gram-convert/core', '0.1.0', 'sha512-a', { kind: 'published', integrity: 'sha512-a' })).toEqual({ ok: true, decision: 'skip' });
+    expect(decide('@gram-convert/core', '0.1.0', 'sha512-a', { kind: 'published', integrity: 'sha512-b' })).toMatchObject({ ok: false, error: expect.stringContaining('sha512-b') });
+    expect(decide('@gram-convert/core', '0.1.0', 'sha512-a', { kind: 'unknown', reason: 'HTTP 429' })).toMatchObject({ ok: false, error: expect.stringContaining('HTTP 429') });
   });
 });
 
