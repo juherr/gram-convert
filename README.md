@@ -143,12 +143,13 @@ recipe go to the article, which only `--json` prints. `1` when the fragment hold
 Every adapter is a library first; `gram-convert` is a thin command over the same entry points,
 and its `--json` output is their result. An import adapter needs `import-core` (the language
 packs) and its own package; the export needs `core` and `export-schema-org`. None of them needs
-WordPress, Astro or an AI provider:
+WordPress, Astro or an AI provider. The example is a fragment of an ES module (top-level
+`await`), with `html` holding the fragment to import and the imports listed after it:
 
 ```ts
 const imported = importHtml(html, { language: languagePack('en') });
 if (imported.status !== 'converted') throw new Error(JSON.stringify(imported.diagnostics));
-console.assert(imported.validity === 'valid' && imported.fidelity === 'faithful');
+if (imported.fidelity !== 'faithful') throw new Error(`unfaithful: ${JSON.stringify(imported.diagnostics)}`);
 
 const composed = await composeRecipe('/cake.gram', createMemoryHost({ '/cake.gram': imported.gram }));
 if (composed.status !== 'composed') throw new Error(JSON.stringify(composed.diagnostics));

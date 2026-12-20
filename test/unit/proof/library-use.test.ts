@@ -16,7 +16,7 @@ it('imports, composes and exports through the libraries, as README "Library use"
   // README "Library use", from here
   const imported = importHtml(html, { language: languagePack('en') });
   if (imported.status !== 'converted') throw new Error(JSON.stringify(imported.diagnostics));
-  console.assert(imported.validity === 'valid' && imported.fidelity === 'faithful');
+  if (imported.fidelity !== 'faithful') throw new Error(`unfaithful: ${JSON.stringify(imported.diagnostics)}`);
 
   const composed = await composeRecipe('/cake.gram', createMemoryHost({ '/cake.gram': imported.gram }));
   if (composed.status !== 'composed') throw new Error(JSON.stringify(composed.diagnostics));
