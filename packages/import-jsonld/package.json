@@ -1,6 +1,6 @@
 {
   "name": "@gram-convert/import-jsonld",
-  "version": "0.0.0",
+  "version": "0.1.0-next.0",
   "private": true,
   "description": "Structured import adapter: a Schema.org Recipe in JSON-LD mapped to Gram, with its structured fidelity check.",
   "license": "GPL-3.0-or-later",
@@ -31,7 +31,7 @@
   "dependencies": {
     "@gram-lang/i18n": "^1.7.1",
     "@gram-lang/kitchen": "^1.7.1",
-    "@gram-convert/core": "0.0.0",
-    "@gram-convert/import-core": "0.0.0"
+    "@gram-convert/core": "0.1.0-next.0",
+    "@gram-convert/import-core": "0.1.0-next.0"
   }
 }

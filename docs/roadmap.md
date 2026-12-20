@@ -163,6 +163,10 @@ the published versions into fresh consumers, and attaches the tarballs, `SHA256S
 CycloneDX SBOM to the GitHub release (README *Releasing*). Its build side is
 `test/package/release.test.ts`; publishing itself first runs in #112.
 
+#112: `core` and `export-schema-org` lose `private`; Changesets enters pre-release mode (`next`)
+and every package moves to `0.1.0-next.0` (one shared version, the other six still private).
+The release workflow's dry run is rehearsed on the branch before the `v0.1.0-next.0` tag.
+
 ### Later
 
 - Recipe-plugin structured data and Schema.org JSON-LD as extraction sources of the WordPress

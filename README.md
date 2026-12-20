@@ -326,6 +326,10 @@ dependency order, each with npm provenance, then a GitHub release with the exact
 their `SHA256SUMS` and a CycloneDX SBOM. Packages are made public in phases: `core` and
 `export-schema-org` first (#112), the others later (#115).
 
+Changesets is in pre-release mode (`.changeset/pre.json`, tag `next`): `npx changeset version`
+gives `0.1.0-next.N` versions, published under the `next` dist-tag. `npx changeset pre exit`
+before the stable `0.1.0` (#114).
+
 Once, before the first publication (maintainer):
 
 1. Make the repository public: npm generates provenance only from a public repository.

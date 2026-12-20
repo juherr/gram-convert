@@ -1,6 +1,6 @@
 {
   "name": "@gram-convert/import-core",
-  "version": "0.0.0",
+  "version": "0.1.0-next.0",
   "private": true,
   "description": "Source-neutral import primitives: source metadata, frontmatter writer, language packs, annotation, review.",
   "license": "GPL-3.0-or-later",
@@ -30,6 +30,6 @@
   ],
   "dependencies": {
     "@gram-lang/kitchen": "^1.7.1",
-    "@gram-convert/core": "0.0.0"
+    "@gram-convert/core": "0.1.0-next.0"
   }
 }
