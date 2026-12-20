@@ -141,11 +141,12 @@ redirects the old URL), the root package is `gram-convert` and the packages are 
 generic command's package being `@gram-convert/cli` (`packages/cli`). Each manifest names its
 repository directory, homepage and issue tracker (`test/unit/identity.test.ts`). The `wp2gram`
 and `gram-convert` commands keep their names; `--download`'s default user agent is now
-`gram-convert`. The npm scope `@gram-convert` was unclaimed on 2026-12-20; the packages stay
-`private` until the scope belongs to the maintainer and #109 settles their licenses. ADRs and
+`gram-convert`. The npm scope `@gram-convert` was unclaimed on 2026-12-20; the maintainer then
+created the `gram-convert` npm organization and owns it (`npm org ls gram-convert`, 2026-12-20).
+The packages stay `private` until their first publication (#112). ADRs and
 dated design notes keep the old name, as records.
 
-#109 (ADR-0002, proposed): GPL-3.0-or-later on every package (maintainer's choice, 2026-12-20,
+#109 (ADR-0002, accepted 2026-12-20): GPL-3.0-or-later on every package (maintainer's choice, 2026-12-20,
 no output exception), one shared version through a Changesets `fixed` group, the `.` entry
 point as the only public API (exported names in a snapshot), Node `>=22.23.4`, Gram `^1.7.1`
 and caret ranges elsewhere, tested on their floors by CI's `dependencies-floor` job.
