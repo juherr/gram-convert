@@ -318,6 +318,50 @@ raises no `gram-warning`. Every other Gram warning still does. Each warning a re
 as generated or as kept on disk (entries without a string `code` and `reason` are ignored),
 stays visible as a non-blocking `warning-accepted` review item located by its code and reason.
 
+## Releasing
+
+The `@gram-convert/*` packages share one version (Changesets, ADR-0002) and are published by
+`.github/workflows/release.yml` (#111): only the packages whose manifest is not `private`, in
+dependency order, each with npm provenance, then a GitHub release with the exact tarballs,
+their `SHA256SUMS` and a CycloneDX SBOM. Packages are made public in phases: `core` and
+`export-schema-org` first (#112), the others later (#115).
+
+Once, before the first publication (maintainer):
+
+1. Make the repository public: npm generates provenance only from a public repository.
+2. Create the `npm` environment with a required reviewer and deployments limited to `v*` tags,
+   and a tag ruleset reserving `v*` tags to the maintainer.
+3. For the first version of each package, set an `NPM_TOKEN` secret (a granular token that can
+   publish `@gram-convert/*`): npm configures a trusted publisher only for a package that
+   exists. After it, for each package, set its trusted publisher
+   (`npm trust github <package> --file release.yml --repo juherr/gram-convert --env npm
+   --allow-publish`, or the package settings on npmjs.com), then delete the secret and revoke
+   the token.
+
+Each release:
+
+1. Remove `"private": true` from the packages to publish, if they are new.
+2. `npx changeset version` (after `npx changeset pre enter next` for a `-next.N` pre-release),
+   then `npx npm@11 install` to update the lockfile, in a pull request merged once CI passes.
+3. Rehearse: run the Release workflow by hand (`dry-run` ticked) on `main`.
+4. Tag the merged commit `v<version>` and push the tag: the workflow checks that the commit is in the
+   history of `main` and that CI passed there, publishes, installs every package back from npm
+   (`npm audit signatures` included) and creates the GitHub release.
+
+Before each package, the publish job reads npm's package document
+(`scripts/release-registry.ts`): it publishes a version npm confirms absent (npm's own 404, or a
+document without that version), skips one npm holds with this build's integrity, and stops on
+anything else: another integrity (npm never accepts a version twice: publish a new version
+instead) or an unknown registry state (a network error, 401, 403, 429 or 5xx after three tries,
+an unreadable answer), which it never takes for an absent version.
+
+A failed run is rerun with "Re-run failed jobs": the build job is not run again, so the publish
+job compares npm's integrity with the very tarballs it received. "Re-run all jobs" or a new run
+rebuilds and repacks them; two clean builds, from different paths and file times, gave
+byte-identical tarballs (measured 2026-12-20 on core and export-schema-org), but a toolchain
+change (Node or npm) can change the bytes, which then shows as a conflict and stops the run
+rather than publishing.
+
 ## Documentation
 
 - [`docs/vision.md`](docs/vision.md): purpose, principles, scope and out of scope.

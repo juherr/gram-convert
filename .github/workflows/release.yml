@@ -1,0 +1,298 @@
+# Publishes the non-private @gram-convert packages to npm with provenance, in dependency order
+# (#111, ADR-0002). A `vX.Y.Z` tag push publishes for real; a manual run rehearses with
+# `npm publish --dry-run` unless its `dry-run` input is unticked (and then only from a tag).
+# Adapted from astro-gram's release.yml (its ADR-0006); see README "Releasing".
+#
+# Jobs:
+# - `build` (read access only): gate evidence (the commit is on main and CI passed there,
+#   scripts/release-gate.ts), `npm ci`, `npm run verify`, the release plan
+#   (scripts/release-plan.ts: the non-private packages, one shared version equal to the tag,
+#   ordered after their internal dependencies), one tarball per package from a staging copy
+#   without the `source` export condition (scripts/release-pack.ts), a consumer check of those
+#   tarballs (scripts/release-consumer.ts), SHA256SUMS, the CycloneDX SBOM
+#   (scripts/release-sbom.ts) and the release notes (scripts/release-notes.ts).
+# - `rehearse` (dry runs only, no credential): `npm publish --dry-run` of every tarball.
+# - `publish` (real runs only, `npm` environment, `id-token: write`): no checkout (only the registry lookup, scripts/release-registry.ts, from the build's
+#   artifacts); for each tarball in order, publishes with provenance under the plan's dist-tag a
+#   version npm confirms absent, skips one it holds with the same integrity (a rerun after a
+#   partial publication), and stops on another integrity or an unknown registry state.
+# - `verify-registry` (real runs only, after `publish`): installs every package from npm into a
+#   fresh consumer, imports it and runs `npm audit signatures`.
+# - `github-release` (real runs only, after `verify-registry`, `contents: write`): creates, or
+#   completes, the tag's GitHub release with the tarballs, SHA256SUMS and the SBOM.
+#
+# Authentication: when the NPM_TOKEN secret is set (bootstrap: npm configures a trusted
+# publisher only for a package that exists), it is written to ~/.npmrc as a fallback; npm
+# >= 11.5.1 first tries trusted publishing (OIDC). Once each package's trusted publisher is set
+# on npmjs.com (workflow `release.yml`, environment `npm`), the secret is deleted and the token
+# revoked. npm generates provenance only from a public repository.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: Rehearse with npm publish --dry-run (nothing is published)
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry-run }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read # the gate evidence reads the CI runs of main
+    outputs:
+      gate-evidence: ${{ steps.gate-evidence.outputs.gate-evidence }}
+      version: ${{ steps.plan.outputs.version }}
+      dist-tag: ${{ steps.plan.outputs.dist-tag }}
+      prerelease: ${{ steps.plan.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          cache: false
+
+      # Before `npm ci`: Node built-ins and fetch only, no dependency code.
+      - name: Check the gate evidence on main
+        id: gate-evidence
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: HEAD_SHA="$(git rev-parse HEAD)" node scripts/release-gate.ts
+
+      - name: Plan the release
+        id: plan
+        run: |
+          if [ "$GITHUB_REF_TYPE" != tag ] && [ "$DRY_RUN" != true ]; then
+            echo "::error::A real publication runs from a vX.Y.Z tag; $GITHUB_REF_NAME is not a tag"
+            exit 1
+          fi
+          node scripts/release-plan.ts dist/release-plan.json
+
+      - run: npm ci
+      - run: npm run verify
+      - run: npm run build
+      - run: node scripts/release-pack.ts dist/release-plan.json dist/packages
+      - run: node scripts/release-consumer.ts dist/packages
+      - run: node scripts/release-sbom.ts dist/packages dist/packages/sbom.cdx.json
+      - run: |
+          mkdir -p dist/release
+          node scripts/release-notes.ts dist/release/notes.md
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: npm-packages
+          path: dist/packages/
+          if-no-files-found: error
+          retention-days: 90
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-notes
+          path: dist/release/notes.md
+          if-no-files-found: error
+          retention-days: 90
+      # The registry lookup the publish job runs (Node built-ins and fetch only), from this commit.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-tools
+          path: |
+            scripts/release-registry.ts
+            scripts/release-rules.ts
+          if-no-files-found: error
+          retention-days: 90
+
+  rehearse:
+    needs: build
+    if: github.event_name == 'workflow_dispatch' && inputs.dry-run
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      DIST_TAG: ${{ needs.build.outputs.dist-tag }}
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26'
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: npm-packages
+          path: dist
+      - name: Publish (dry run)
+        run: |
+          for file in $(jq -r '.tarballs[].file' dist/tarballs.json); do
+            npm publish "./dist/$file" --ignore-scripts --provenance --access public --tag "$DIST_TAG" --dry-run
+          done
+
+  publish:
+    needs: build
+    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.dry-run) }}
+    runs-on: ubuntu-latest
+    # Required before the first publication (README "Releasing"): a required reviewer and
+    # deployments limited to `v*` tags on this environment, and a ruleset reserving `v*` tags.
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write # OIDC: trusted publishing and the provenance statement
+    env:
+      HAS_NPM_TOKEN: ${{ secrets.NPM_TOKEN != '' }}
+      DIST_TAG: ${{ needs.build.outputs.dist-tag }}
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - name: Check that build found the gate evidence
+        env:
+          GATE_EVIDENCE: ${{ needs.build.outputs.gate-evidence }}
+        run: |
+          if [ "$GATE_EVIDENCE" != pass ]; then
+            echo "::error::build reported no gate evidence (gate-evidence='$GATE_EVIDENCE')"
+            exit 1
+          fi
+
+      # No checkout: only the build job's artifacts reach this job (the tarballs, and the
+      # registry lookup of release-tools, which imports nothing but Node built-ins).
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26'
+          package-manager-cache: false
+
+      - name: Check the npm version (trusted publishing needs >= 11.5.1)
+        run: |
+          npm --version
+          # shellcheck disable=SC2016 # JavaScript template literal, not shell
+          node -e '
+            const [a, b, c] = process.argv[1].split(".").map((n) => parseInt(n, 10));
+            if (a * 1e6 + b * 1e3 + c < 11005001) {
+              console.error(`::error::npm ${process.argv[1]} is older than 11.5.1, which trusted publishing needs`);
+              process.exit(1);
+            }' "$(npm --version)"
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: npm-packages
+          path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-tools
+          path: tools
+
+      - name: Configure the npm token (bootstrap)
+        if: env.HAS_NPM_TOKEN == 'true'
+        run: |
+          # shellcheck disable=SC2016 # npm expands the reference from the publish step's env
+          echo '//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}' >> "$HOME/.npmrc"
+
+      # In dependency order (tarballs.json follows the plan). tools/release-registry.ts reads the
+      # package document: a version npm confirms absent (its 404, or a document without it) is
+      # published, one it holds with this build's integrity is skipped, and anything else (another
+      # integrity, a network error, 401, 403, 429 or 5xx after retries, an unreadable answer)
+      # stops the job before the next package: npm never takes a version twice, so a conflict is
+      # resolved by hand, and an unknown state is retried by rerunning the job (README "Releasing").
+      - name: Publish
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          count="$(jq '.tarballs | length' dist/tarballs.json)"
+          for i in $(seq 0 $((count - 1))); do
+            name="$(jq -r ".tarballs[$i].name" dist/tarballs.json)"
+            file="$(jq -r ".tarballs[$i].file" dist/tarballs.json)"
+            built="$(jq -r ".tarballs[$i].integrity" dist/tarballs.json)"
+            if ! decision="$(node tools/release-registry.ts "$name" "$VERSION" "$built")"; then
+              exit 1
+            fi
+            case "$decision" in
+              publish) npm publish "./dist/$file" --ignore-scripts --provenance --access public --tag "$DIST_TAG" ;;
+              skip) echo "$name@$VERSION is already on npm from this build: skipped" ;;
+              *)
+                echo "::error::unexpected decision '$decision' for $name@$VERSION"
+                exit 1
+                ;;
+            esac
+          done
+
+  verify-registry:
+    needs: [build, publish]
+    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.dry-run) }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: npm-packages
+          path: dist/packages
+      - run: node scripts/release-consumer.ts dist/packages --registry
+
+  github-release:
+    needs: [build, verify-registry]
+    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.dry-run) }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the release and upload its assets
+    env:
+      PRERELEASE: ${{ needs.build.outputs.prerelease }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: npm-packages
+          path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-notes
+          path: release
+
+      # Idempotent: a rerun completes an existing release with the assets it lacks, and stops,
+      # before uploading anything, when its notes or an attached asset differ from this build's.
+      - name: Create or complete the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          mkdir -p assets
+          cp dist/*.tgz dist/SHA256SUMS dist/sbom.cdx.json assets/
+          if gh api "repos/$GH_REPO/releases/tags/$TAG" > release.json 2> error.txt; then
+            if [ "$(jq -r '.body // ""' release.json | tr -d '\r')" != "$(tr -d '\r' < release/notes.md)" ]; then
+              echo "::error::The notes of the existing $TAG release differ from the ones built here"
+              exit 1
+            fi
+            missing=()
+            for asset in assets/*; do
+              name="$(basename "$asset")"
+              expected="sha256:$(sha256sum "$asset" | cut -d ' ' -f 1)"
+              attached="$(jq -r --arg name "$name" '.assets[] | select(.name == $name) | .digest // "none"' release.json)"
+              if [ -z "$attached" ]; then
+                missing+=("$asset")
+              elif [ "$attached" != "$expected" ]; then
+                echo "::error::$name is attached to $TAG with digest $attached, not $expected"
+                exit 1
+              fi
+            done
+            if [ "${#missing[@]}" -gt 0 ]; then gh release upload "$TAG" "${missing[@]}"; fi
+          elif grep -q 'HTTP 404' error.txt; then
+            flags=()
+            if [ "$PRERELEASE" = true ]; then flags+=(--prerelease); fi
+            gh release create "$TAG" assets/* --verify-tag --title "gram-convert ${TAG#v}" --notes-file release/notes.md "${flags[@]}"
+          else
+            cat error.txt >&2
+            exit 1
+          fi
