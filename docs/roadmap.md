@@ -155,6 +155,13 @@ and caret ranges elsewhere, tested on their floors by CI's `dependencies-floor` 
 id, a date-time without a zone); HTML-safe serialization, `richResultGaps`, `GramSteps` ids and
 the image pipeline stay in astro-gram.
 
+#111: `.github/workflows/release.yml` publishes the non-private packages in dependency order,
+with provenance, skipping on a rerun what npm already holds from the same build; it checks the
+gate evidence on `main`, packs without the `source` condition, installs the tarballs and then
+the published versions into fresh consumers, and attaches the tarballs, `SHA256SUMS` and a
+CycloneDX SBOM to the GitHub release (README *Releasing*). Its build side is
+`test/package/release.test.ts`; publishing itself first runs in #112.
+
 ### Later
 
 - Recipe-plugin structured data and Schema.org JSON-LD as extraction sources of the WordPress

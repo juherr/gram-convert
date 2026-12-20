@@ -318,6 +318,40 @@ raises no `gram-warning`. Every other Gram warning still does. Each warning a re
 as generated or as kept on disk (entries without a string `code` and `reason` are ignored),
 stays visible as a non-blocking `warning-accepted` review item located by its code and reason.
 
+## Releasing
+
+The `@gram-convert/*` packages share one version (Changesets, ADR-0002) and are published by
+`.github/workflows/release.yml` (#111): only the packages whose manifest is not `private`, in
+dependency order, each with npm provenance, then a GitHub release with the exact tarballs,
+their `SHA256SUMS` and a CycloneDX SBOM. Packages are made public in phases: `core` and
+`export-schema-org` first (#112), the others later (#115).
+
+Once, before the first publication (maintainer):
+
+1. Make the repository public: npm generates provenance only from a public repository.
+2. Create the `npm` environment with a required reviewer and deployments limited to `v*` tags,
+   and a tag ruleset reserving `v*` tags to the maintainer.
+3. For the first version of each package, set an `NPM_TOKEN` secret (a granular token that can
+   publish `@gram-convert/*`): npm configures a trusted publisher only for a package that
+   exists. After it, for each package, set its trusted publisher
+   (`npm trust github <package> --file release.yml --repo juherr/gram-convert --env npm
+   --allow-publish`, or the package settings on npmjs.com), then delete the secret and revoke
+   the token.
+
+Each release:
+
+1. Remove `"private": true` from the packages to publish, if they are new.
+2. `npx changeset version` (after `npx changeset pre enter next` for a `-next.N` pre-release),
+   then `npx npm@11 install` to update the lockfile, in a pull request merged once CI passes.
+3. Rehearse: run the Release workflow by hand (`dry-run` ticked) on `main`.
+4. Tag the merged commit `v<version>` and push the tag: the workflow checks that the commit is on
+   `main` and that CI passed there, publishes, installs every package back from npm
+   (`npm audit signatures` included) and creates the GitHub release.
+
+A failed run is rerun as it is: a package npm already holds from this build is skipped, and one
+npm holds with another tarball stops the run, since npm never accepts a version twice (publish a
+new version instead).
+
 ## Documentation
 
 - [`docs/vision.md`](docs/vision.md): purpose, principles, scope and out of scope.

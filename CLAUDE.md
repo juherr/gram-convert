@@ -26,6 +26,7 @@ npx vitest run --project package   # clean build, built CLI, install of the pack
 npx vitest run --project unit
 npx changeset              # add a changeset (a change to what a package publishes needs one)
 npx changeset status --since=origin/main   # what CI's `changeset` job checks
+node scripts/release-plan.ts      # the release plan (Node runs scripts/*.ts as they are); README "Releasing"
 npx vitest run test/unit/smoke.test.ts -t "part of the test name"   # a single test
 WP2GRAM_WXR=/path/to/export.xml npx vitest run --project acceptance  # opt-in, real export
 WP2GRAM_WXR=… WP2GRAM_PILOTS=slug-a,slug-b npx vitest run --project acceptance  # + pilot recipes

@@ -4,10 +4,12 @@
     "noEmit": true,
     "customConditions": [
       "source"
-    ]
+    ],
+    "allowImportingTsExtensions": true
   },
   "include": [
     "packages/*/src",
+    "scripts",
     "test",
     "vitest.config.ts"
   ],
