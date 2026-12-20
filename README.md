@@ -138,6 +138,46 @@ their text line (`(text line 3)`, counted from 1). The introduction and what is 
 recipe go to the article, which only `--json` prints. `1` when the fragment holds no recipe
 (no ingredient group); other exit codes as for `export`.
 
+### Library use
+
+Every adapter is a library first; `gram-convert` is a thin command over the same entry points,
+and its `--json` output is their result. An import adapter needs `import-core` (the language
+packs) and its own package; the export needs `core` and `export-schema-org`. None of them needs
+WordPress, Astro or an AI provider:
+
+```ts
+const imported = importHtml(html, { language: languagePack('en') });
+if (imported.status !== 'converted') throw new Error(JSON.stringify(imported.diagnostics));
+console.assert(imported.validity === 'valid' && imported.fidelity === 'faithful');
+
+const composed = await composeRecipe('/cake.gram', createMemoryHost({ '/cake.gram': imported.gram }));
+if (composed.status !== 'composed') throw new Error(JSON.stringify(composed.diagnostics));
+
+const exported = exportSchemaOrgRecipe(composed.recipe, { url: 'https://example.com/cake/' });
+if (exported.status !== 'exported') throw new Error(JSON.stringify(exported.diagnostics));
+```
+
+`importHtml` comes from `@wordpress-to-gram/import-html` (`importJsonLd` from
+`@wordpress-to-gram/import-jsonld` takes the same options), `languagePack` from
+`@wordpress-to-gram/import-core`, `composeRecipe` from `@wordpress-to-gram/core` (with any
+`ModuleHost`: `createMemoryHost` of `@gram-lang/modules` here, a filesystem host to resolve
+`@use` files) and `exportSchemaOrgRecipe` from `@wordpress-to-gram/export-schema-org`.
+`test/unit/proof/library-use.test.ts` runs this example as written.
+
+### Gram CLI integration
+
+The Gram CLI needs no change to use these adapters. A tool built on it has two paths:
+
+- **call the libraries**, as above, in the same process: the results are typed (`ImportResult`,
+  `ExportResult`) and nothing is spawned;
+- **delegate to `gram-convert`**, an executable it is explicitly configured with (its path, never
+  looked up implicitly), run with `--json`: stdout is then always one JSON object, the result or
+  the `failed` envelope (`status`, `diagnostics`, `losses`), and the exit code says which (`0`
+  converted or exported, `1` failed, `2` invalid usage, `3` adapter not installed with an
+  `adapter-missing` diagnostic naming the package to install, `4` adapter broken). A missing
+  adapter is thus a result to show, not a crash; installing that package next to
+  `gram-convert` is the fix.
+
 ### Config file
 
 `--config` takes a JSON file. Without it, the language is French and the site host comes from the
