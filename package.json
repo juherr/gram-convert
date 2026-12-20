@@ -26,14 +26,14 @@
     "gram-convert": "tsx --conditions=source packages/cli/src/cli.ts"
   },
   "devDependencies": {
-    "@gram-lang/cli": "1.7.0",
+    "@gram-lang/cli": "1.7.1",
     "@gram-lang/kitchen": "1.7.0",
     "@gram-lang/parser": "1.7.0",
     "@swc/core": "1.16.31",
     "@types/node": "26.6.12",
     "dependency-cruiser": "18.9.1",
     "parse5": "8.1.1",
-    "tsx": "4.23.15",
+    "tsx": "4.23.16",
     "typescript": "7.0.2",
     "vitest": "5.1.2",
     "yaml": "2.9.1"
