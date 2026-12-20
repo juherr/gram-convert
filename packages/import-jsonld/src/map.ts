@@ -13,8 +13,8 @@
  * Every value the draft does not carry is a loss, located by its JSON Pointer.
  */
 import { slugify } from '@gram-lang/kitchen';
-import type { Diagnostic, Loss } from '@wordpress-to-gram/core';
-import { runToolchain } from '@wordpress-to-gram/core';
+import type { Diagnostic, Loss } from '@gram-convert/core';
+import { runToolchain } from '@gram-convert/core';
 import {
   annotateDurations,
   annotateTemperatures,
@@ -33,7 +33,7 @@ import {
   type IngredientLine,
   type LanguagePack,
   type SourceMetadata,
-} from '@wordpress-to-gram/import-core';
+} from '@gram-convert/import-core';
 import { sourceDate } from './date.js';
 import { gramDuration } from './duration.js';
 import type { DurationProperty, JsonLdRecipe, JsonLdText } from './read.js';

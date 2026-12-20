@@ -73,8 +73,8 @@ describe('package boundaries', () => {
           .flatMap((m) => m.dependencies.map((d) => /^packages\/([^/]+)\//.exec(d.resolved)?.[1]))
           .filter((q): q is string => q !== undefined && q !== p),
       );
-      const declared = Object.keys(manifest.dependencies ?? {}).filter((d) => d.startsWith('@wordpress-to-gram/'));
-      expect([...imported].map((q) => `@wordpress-to-gram/${q}`).sort(), p).toEqual(declared.sort());
+      const declared = Object.keys(manifest.dependencies ?? {}).filter((d) => d.startsWith('@gram-convert/'));
+      expect([...imported].map((q) => `@gram-convert/${q}`).sort(), p).toEqual(declared.sort());
     }
   });
 

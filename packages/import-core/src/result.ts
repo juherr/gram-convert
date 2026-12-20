@@ -3,7 +3,7 @@
  * sources): one result shape, whatever the source. Validity (the official toolchain) and
  * fidelity (the source-specific check) are kept apart.
  */
-import type { Diagnostic, Loss } from '@wordpress-to-gram/core';
+import type { Diagnostic, Loss } from '@gram-convert/core';
 import type { LanguagePack } from './language/types.js';
 import type { ImageResolver, LinkResolver, SourceMetadata } from './metadata.js';
 import type { ConversionReview } from './review.js';

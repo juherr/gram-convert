@@ -3,10 +3,10 @@
  * the composed recipe, then the Schema.org export, with no CLI and no WordPress package.
  */
 import { createMemoryHost } from '@gram-lang/modules';
-import { composeRecipe } from '@wordpress-to-gram/core';
-import { exportSchemaOrgRecipe } from '@wordpress-to-gram/export-schema-org';
-import { languagePack } from '@wordpress-to-gram/import-core';
-import { importHtml } from '@wordpress-to-gram/import-html';
+import { composeRecipe } from '@gram-convert/core';
+import { exportSchemaOrgRecipe } from '@gram-convert/export-schema-org';
+import { languagePack } from '@gram-convert/import-core';
+import { importHtml } from '@gram-convert/import-html';
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 

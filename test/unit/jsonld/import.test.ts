@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { composeSource } from '../../support/gram-files.js';
-import { exportSchemaOrgRecipe } from '@wordpress-to-gram/export-schema-org';
-import { languagePack } from '@wordpress-to-gram/import-core';
-import { checkJsonLdFidelity, importJsonLd, jsonLdVerdict, mapJsonLdRecipe, MOVED_STEP_REASON, readJsonLd } from '@wordpress-to-gram/import-jsonld';
+import { exportSchemaOrgRecipe } from '@gram-convert/export-schema-org';
+import { languagePack } from '@gram-convert/import-core';
+import { checkJsonLdFidelity, importJsonLd, jsonLdVerdict, mapJsonLdRecipe, MOVED_STEP_REASON, readJsonLd } from '@gram-convert/import-jsonld';
 
 const fr = languagePack('fr');
 const crepes = () => readFileSync('test/fixtures/jsonld/crepes.json', 'utf8');

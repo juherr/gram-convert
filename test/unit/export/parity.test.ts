@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { exportSchemaOrgRecipe, type SchemaOrgOptions } from '@wordpress-to-gram/export-schema-org';
+import { exportSchemaOrgRecipe, type SchemaOrgOptions } from '@gram-convert/export-schema-org';
 import { loadRecipe } from '../../support/gram-files.js';
 
 /**

@@ -2,7 +2,8 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-wordpress-to-gram is a standalone migration tool: it turns a WordPress cooking blog's export (WXR
+gram-convert (named wordpress-to-gram until 2026-12; GitHub redirects the old URL) is a standalone
+migration tool: it turns a WordPress cooking blog's export (WXR
 plus media) into a portable Git corpus of [Gram](https://gram-lang.org) recipes, editorial
 content, media, provenance, a URL mapping, a manifest and migration reports. `README.md` is the
 user-facing reference; `docs/vision.md` holds the purpose and scope; `docs/roadmap.md` tracks
@@ -42,7 +43,7 @@ written to the repository, and the acceptance tests print counts and codes only.
 The target pipeline is in `docs/architecture.md`: WXR parsing and inventory, extraction by source
 priority, Gram generation, official validation, a faithfulness check, then the corpus and its
 reports. The code is one npm workspace per package of ADR-0001 (`docs/adr/`), under `packages/`
-(private, `@wordpress-to-gram/<name>`, exact version `0.0.0` between them), whose dependency
+(private, `@gram-convert/<name>`, exact version `0.0.0` between them), whose dependency
 direction `npm run verify` enforces (`.dependency-cruiser.cjs`, `test/unit/boundaries.test.ts`):
 `core` ← `import-core` ← `import-text` ← `import-html` ← `wordpress`, `import-core` ←
 `import-jsonld` (no `import-text`, `import-html` or `wordpress`), and `core` ←
@@ -50,7 +51,7 @@ direction `npm run verify` enforces (`.dependency-cruiser.cjs`, `test/unit/bound
 imports none; no import package or `wordpress` reaches an exporter); a package reaches another
 only through its name (its `src/index.ts`) and declares in its own `package.json` every package
 it imports; nothing outside `wordpress` imports WXR or the site conventions, nothing outside the two
-CLIs (`packages/wordpress/src/cli/`, `packages/gram-convert/src/`) imports `node:fs`, and
+CLIs (`packages/wordpress/src/cli/`, `packages/cli/src/`) imports `node:fs`, and
 nothing in `import-*` parses HTML except `import-html`. `exports` point to `dist/` (built by
 `npm run build`, `tsc -b` in dependency order, never committed) and, under the `source`
 condition, to `src/`: `tsx --conditions=source`, Vitest and `npm run typecheck` read the
@@ -107,7 +108,7 @@ single tarball nor from a registry (checked at publication). The other projects 
   astro-gram is `test/unit/export/parity.test.ts`, on `test/fixtures/schema-org/` (CC0, copied
   from astro-gram) and the reference output `astro-gram-567f1d7.json`; a new difference goes in
   its `REVIEWED_DIFFERENCES` with its reason.
-- `packages/gram-convert/src/`: `main` (`gram-convert export <format> <file.gram>` and `import
+- `packages/cli/src/`: `main` (`gram-convert export <format> <file.gram>` and `import
   <format> <file>`, the adapter tables, generic usage checked before an adapter loads, the `--json` failure envelope, exit codes
   0 to 4), `host` (`fileHost`, the filesystem `ModuleHost`, with `paths:` aliases), `config`
   (`.gram/config.yaml`) and `cli` (the bin).

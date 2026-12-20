@@ -1,5 +1,5 @@
 /** The `--language <code>` option every `gram-convert import` adapter takes. */
-import { AdapterUsageError, type AdapterValues } from '@wordpress-to-gram/core';
+import { AdapterUsageError, type AdapterValues } from '@gram-convert/core';
 import { languagePack } from './index.js';
 import type { LanguagePack } from './types.js';
 

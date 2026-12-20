@@ -3,8 +3,8 @@
  * reads the recipe (`readJsonLd`), maps it (`mapJsonLdRecipe`), then checks the draft against
  * the structured source (`checkJsonLdFidelity`).
  */
-import type { Diagnostic } from '@wordpress-to-gram/core';
-import { metadataProblems, type ImportOptions, type ImportResult, type Provenance } from '@wordpress-to-gram/import-core';
+import type { Diagnostic } from '@gram-convert/core';
+import { metadataProblems, type ImportOptions, type ImportResult, type Provenance } from '@gram-convert/import-core';
 import { checkJsonLdFidelity, TOOLCHAIN_CODES, type JsonLdFidelityError } from './fidelity.js';
 import { mapJsonLdRecipe } from './map.js';
 import { readJsonLd } from './read.js';

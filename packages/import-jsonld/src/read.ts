@@ -12,7 +12,7 @@
  * Temporary until Gram ships a library reader keeping `HowToSection` names (gram#468; ADR-0001
  * "Upstream retirement criteria"); the Gram CLI's own reader is internal to its `import` command.
  */
-import type { Diagnostic, Loss } from '@wordpress-to-gram/core';
+import type { Diagnostic, Loss } from '@gram-convert/core';
 
 /** A text value of the source and where it was read. */
 export interface JsonLdText {

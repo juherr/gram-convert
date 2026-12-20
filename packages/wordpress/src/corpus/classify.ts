@@ -3,8 +3,8 @@
  * published, unprotected posts and pages whose slug the site does not exclude reach the corpus;
  * everything else left out is counted, never named.
  */
-import { segmentPost } from '@wordpress-to-gram/import-text';
-import { htmlToLines } from '@wordpress-to-gram/import-html';
+import { segmentPost } from '@gram-convert/import-text';
+import { htmlToLines } from '@gram-convert/import-html';
 import { safeSlug } from '../paths.js';
 import type { SiteConventions } from '../site/conventions.js';
 import type { PublishableDocument, PublishableItem } from '../wxr/privacy.js';

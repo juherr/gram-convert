@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createMemoryHost } from '@gram-lang/modules';
 import { resolveProjectPath } from '@gram-lang/modules/node';
-import { composeRecipe, type ComposedCompilationResult, type ModuleHost } from '@wordpress-to-gram/core';
+import { composeRecipe, type ComposedCompilationResult, type ModuleHost } from '@gram-convert/core';
 
 /** A filesystem host confined to `root`, as astro-gram's tests compile their fixtures. */
 export function fixtureHost(root: string): ModuleHost {

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { languagePack, type ImageResolver, type SourceMetadata } from '@wordpress-to-gram/import-core';
-import { checkJsonLdFidelity, mapJsonLdRecipe, readJsonLd, type JsonLdRecipe } from '@wordpress-to-gram/import-jsonld';
+import { languagePack, type ImageResolver, type SourceMetadata } from '@gram-convert/import-core';
+import { checkJsonLdFidelity, mapJsonLdRecipe, readJsonLd, type JsonLdRecipe } from '@gram-convert/import-jsonld';
 
 const fr = languagePack('fr');
 

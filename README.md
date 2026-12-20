@@ -1,6 +1,12 @@
-# wordpress-to-gram
+# gram-convert
 
-Migrate the editorial heritage of a WordPress cooking blog into a portable Git corpus:
+Convert recipes to and from [Gram](https://gram-lang.org), and migrate a WordPress cooking blog
+to Gram. The repository was named `wordpress-to-gram` until 2026-12; GitHub redirects the old
+URL. It holds the `@gram-convert/*` packages (the core, import and export adapters, the WordPress
+migration) and two commands: `gram-convert`, the generic converter, and `wp2gram`, the WordPress
+migration.
+
+`wp2gram` migrates the editorial heritage of a WordPress cooking blog into a portable Git corpus:
 [Gram](https://gram-lang.org) recipes (`.gram`), Markdown/MDX articles and pages, media,
 metadata, provenance, a URL mapping, a manifest and migration reports.
 
@@ -93,8 +99,8 @@ missing or broken adapter, unexpected error) an envelope of the same shape with 
 "failed"` and one diagnostic. `@use` paths resolve under the project root (the nearest folder
 holding a `.gram` entry, else the file's folder), with the `paths:` aliases of its
 `.gram/config.yaml`. Adapters are separate packages, loaded when installed next to
-`gram-convert`: `@wordpress-to-gram/export-schema-org` for `schema-org`,
-`@wordpress-to-gram/import-jsonld` for `jsonld`, `@wordpress-to-gram/import-html` for `html`.
+`gram-convert`: `@gram-convert/export-schema-org` for `schema-org`,
+`@gram-convert/import-jsonld` for `jsonld`, `@gram-convert/import-html` for `html`.
 
 Exit codes: `0` exported; `1` unreadable input or failed export (an unresolved `@use`, an
 invalid `.gram/config.yaml`, a Gram diagnostic of severity `error` such as an undefined
@@ -158,11 +164,11 @@ const exported = exportSchemaOrgRecipe(composed.recipe, { url: 'https://example.
 if (exported.status !== 'exported') throw new Error(JSON.stringify(exported.diagnostics));
 ```
 
-`importHtml` comes from `@wordpress-to-gram/import-html` (`importJsonLd` from
-`@wordpress-to-gram/import-jsonld` takes the same options), `languagePack` from
-`@wordpress-to-gram/import-core`, `composeRecipe` from `@wordpress-to-gram/core` (with any
+`importHtml` comes from `@gram-convert/import-html` (`importJsonLd` from
+`@gram-convert/import-jsonld` takes the same options), `languagePack` from
+`@gram-convert/import-core`, `composeRecipe` from `@gram-convert/core` (with any
 `ModuleHost`: `createMemoryHost` of `@gram-lang/modules` here, a filesystem host to resolve
-`@use` files) and `exportSchemaOrgRecipe` from `@wordpress-to-gram/export-schema-org`.
+`@use` files) and `exportSchemaOrgRecipe` from `@gram-convert/export-schema-org`.
 `test/unit/proof/library-use.test.ts` runs this example as written.
 
 ### Gram CLI integration
@@ -189,7 +195,7 @@ export.
 | `language` | required | language pack code (`en`, `fr`) |
 | `ignoredCategories` | `["uncategorized"]` | category slugs left out of the generated categories |
 | `excludedSlugs` | `[]` | WordPress slugs left out of the corpus (counted in the report) |
-| `userAgent` | `"wordpress-to-gram"` | user-agent of `--download` |
+| `userAgent` | `"gram-convert"` | user-agent of `--download` |
 | `outputLayout` | see below | directory names: `recipes`, `articles`, `pages`, `images`, `reports` |
 | `siteHosts` | the export's host | hosts whose images belong to the site |
 

@@ -13,7 +13,7 @@ Adapted from astro-gram's research report. Claims carried over from it were chec
   `LICENSE` at the repository root).
 - Published packages, all versioned together (1.6.2, published 2026-12-04), and their use here:
 
-| Package | Role | Used by wordpress-to-gram |
+| Package | Role | Used by gram-convert |
 |---|---|---|
 | `@gram-lang/parser` | Source → AST (`getAST`) | **yes**: parses every generated recipe |
 | `@gram-lang/kitchen` | AST → compiled model (`compile`), scaling, warnings | **yes**: compiled model for validation and the faithfulness check |
@@ -56,7 +56,7 @@ Carried over from astro-gram's report (checked against 1.6.2 on 2026-12-05):
 
 Not legal advice; a decision for the maintainer.
 
-- wordpress-to-gram imports GPL-3.0-or-later modules (`parser`, `kitchen`, `format`) at run time.
+- gram-convert imports GPL-3.0-or-later modules (`parser`, `kitchen`, `format`) at run time.
   Under the FSF's reading, a program that links (here: imports) GPL code forms a combined work, so
   the tool, once distributed, must be under a GPL-compatible license, in practice
   **GPL-3.0-or-later** (or AGPL-3.0).

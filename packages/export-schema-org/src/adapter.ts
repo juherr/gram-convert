@@ -1,4 +1,4 @@
-import { AdapterUsageError, CONVERT_CONTRACT, type AdapterValues, type ExportAdapter } from '@wordpress-to-gram/core';
+import { AdapterUsageError, CONVERT_CONTRACT, type AdapterValues, type ExportAdapter } from '@gram-convert/core';
 import { exportSchemaOrgRecipe, SchemaOrgOptionError, type SchemaOrgOptions } from './schema-org.js';
 
 /** The `{n}` of a `--step-url` template, replaced by the step ordinal. */

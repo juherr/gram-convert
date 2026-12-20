@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readJsonLd, type JsonLdRecipe } from '@wordpress-to-gram/import-jsonld';
+import { readJsonLd, type JsonLdRecipe } from '@gram-convert/import-jsonld';
 
 /** The recipe read; a failed read fails the test. */
 function read(input: unknown): JsonLdRecipe {

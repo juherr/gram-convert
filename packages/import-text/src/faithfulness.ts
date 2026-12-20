@@ -11,23 +11,23 @@ import type { Line } from './line.js';
 import { slugify } from '@gram-lang/kitchen';
 
 import type { SegmentedPost } from './segment.js';
-import { listItems } from '@wordpress-to-gram/import-core';
+import { listItems } from '@gram-convert/import-core';
 import { segmentPost } from './segment.js';
-import type { Amount } from '@wordpress-to-gram/import-core';
-import { contradictingQuantity, sourceAmount } from '@wordpress-to-gram/import-core';
+import type { Amount } from '@gram-convert/import-core';
+import { contradictingQuantity, sourceAmount } from '@gram-convert/import-core';
 import type { ImageResolver, LinkResolver } from './generate.js';
-import { mentionSpans, mentionsOf, sharesMentionPhrase } from '@wordpress-to-gram/import-core';
+import { mentionSpans, mentionsOf, sharesMentionPhrase } from '@gram-convert/import-core';
 import { relativeReference, SHARED_METHOD_AMBIGUOUS } from './generate.js';
-import { statedDeclaration } from '@wordpress-to-gram/import-core';
-import { readingOrder } from '@wordpress-to-gram/import-core';
-import type { Compiled } from '@wordpress-to-gram/core';
-import { runToolchain } from '@wordpress-to-gram/core';
-import type { LanguagePack } from '@wordpress-to-gram/import-core';
-import type { ConversionReview } from '@wordpress-to-gram/import-core';
-import { withinOneEdit } from '@wordpress-to-gram/import-core';
-import { normalizeTypography } from '@wordpress-to-gram/import-core';
-import type { CompiledAmount, CompiledTimer, IngredientToken } from '@wordpress-to-gram/core';
-import { compiledAmount, compiledTimers, ingredientName, ingredientToken, plainText, rawIngredientName, stepsOf } from '@wordpress-to-gram/core';
+import { statedDeclaration } from '@gram-convert/import-core';
+import { readingOrder } from '@gram-convert/import-core';
+import type { Compiled } from '@gram-convert/core';
+import { runToolchain } from '@gram-convert/core';
+import type { LanguagePack } from '@gram-convert/import-core';
+import type { ConversionReview } from '@gram-convert/import-core';
+import { withinOneEdit } from '@gram-convert/import-core';
+import { normalizeTypography } from '@gram-convert/import-core';
+import type { CompiledAmount, CompiledTimer, IngredientToken } from '@gram-convert/core';
+import { compiledAmount, compiledTimers, ingredientName, ingredientToken, plainText, rawIngredientName, stepsOf } from '@gram-convert/core';
 
 export type FaithfulnessErrorCode =
   | 'gram-parse-error'

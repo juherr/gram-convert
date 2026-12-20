@@ -1,8 +1,8 @@
 import { parseFragment } from 'parse5';
 
-import type { Line, LineImage, LineLink, ListKind, Mark } from '@wordpress-to-gram/import-text';
+import type { Line, LineImage, LineLink, ListKind, Mark } from '@gram-convert/import-text';
 
-export type { Line, LineImage, LineLink, ListKind, Mark } from '@wordpress-to-gram/import-text';
+export type { Line, LineImage, LineLink, ListKind, Mark } from '@gram-convert/import-text';
 
 interface P5Node {
   nodeName: string;

@@ -1,16 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { CONVERT_CONTRACT } from '@wordpress-to-gram/core';
-import { exportSchemaOrgRecipe, gramConvertAdapter } from '@wordpress-to-gram/export-schema-org';
-import { main, type MainIo } from '@wordpress-to-gram/gram-convert';
-import { languagePack } from '@wordpress-to-gram/import-core';
-import { gramConvertAdapter as htmlAdapter, importHtml } from '@wordpress-to-gram/import-html';
-import { gramConvertAdapter as jsonLdAdapter, importJsonLd } from '@wordpress-to-gram/import-jsonld';
+import { CONVERT_CONTRACT } from '@gram-convert/core';
+import { exportSchemaOrgRecipe, gramConvertAdapter } from '@gram-convert/export-schema-org';
+import { main, type MainIo } from '@gram-convert/cli';
+import { languagePack } from '@gram-convert/import-core';
+import { gramConvertAdapter as htmlAdapter, importHtml } from '@gram-convert/import-html';
+import { gramConvertAdapter as jsonLdAdapter, importJsonLd } from '@gram-convert/import-jsonld';
 import { readFileSync } from 'node:fs';
 import { loadRecipe } from '../../support/gram-files.js';
 
 const dir = 'test/fixtures/gram-convert';
 const tarte = `${dir}/tarte.gram`;
-const PKG = '@wordpress-to-gram/export-schema-org';
+const PKG = '@gram-convert/export-schema-org';
 
 /** Runs `gram-convert` in-process; `load` replaces `import()` of the adapter package. */
 async function run(argv: string[], load?: MainIo['load']) {
@@ -294,7 +294,7 @@ describe('gram-convert project configuration', () => {
 
 describe('gram-convert import jsonld', () => {
   const crepes = 'test/fixtures/jsonld/crepes.json';
-  const JSONLD = '@wordpress-to-gram/import-jsonld';
+  const JSONLD = '@gram-convert/import-jsonld';
   const library = () => importJsonLd(readFileSync(crepes, 'utf8'), { language: languagePack('fr') });
 
   it('prints the Gram, equal to the library result, with its statuses and losses on stderr', async () => {
@@ -356,7 +356,7 @@ describe('gram-convert import jsonld', () => {
 describe('gram-convert import html', () => {
   const tart = 'test/fixtures/en/tart.html';
   const counter = 'test/fixtures/en/counter-examples.html';
-  const HTML = '@wordpress-to-gram/import-html';
+  const HTML = '@gram-convert/import-html';
   const library = (file: string, language: string) => importHtml(readFileSync(file, 'utf8'), { language: languagePack(language) });
 
   it('prints the Gram, equal to the library result, with its statuses and diagnostics on stderr', async () => {

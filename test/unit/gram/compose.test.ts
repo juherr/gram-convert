@@ -1,6 +1,6 @@
 import { createMemoryHost } from '@gram-lang/modules';
 import { describe, expect, it } from 'vitest';
-import { composeRecipe } from '@wordpress-to-gram/core';
+import { composeRecipe } from '@gram-convert/core';
 
 const recipe = [
   '---',

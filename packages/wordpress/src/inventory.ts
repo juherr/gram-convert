@@ -1,9 +1,9 @@
-import { htmlToLines } from '@wordpress-to-gram/import-html';
-import type { IngredientIssue, LanguagePack } from '@wordpress-to-gram/import-core';
+import { htmlToLines } from '@gram-convert/import-html';
+import type { IngredientIssue, LanguagePack } from '@gram-convert/import-core';
 import type { SiteConventions } from './site/conventions.js';
 import { redactEmails } from './wxr/privacy.js';
 import type { WxrDocument } from './wxr/types.js';
-import { segmentPost } from '@wordpress-to-gram/import-text';
+import { segmentPost } from '@gram-convert/import-text';
 
 /**
  * Aggregated, content-free statistics over a WXR export: counts, public slugs and public

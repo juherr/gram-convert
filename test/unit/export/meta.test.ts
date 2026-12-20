@@ -1,7 +1,7 @@
 // Ported from astro-gram test/unit/meta.test.ts at 567f1d7 (ADR-0001 stage 5), without the
 // `image` and `image_alt` keys, which only astro-gram reads.
 import { describe, expect, it } from 'vitest';
-import { recipeMetadata } from '@wordpress-to-gram/export-schema-org';
+import { recipeMetadata } from '@gram-convert/export-schema-org';
 import { loadRecipe } from '../../support/gram-files.js';
 
 const recipesDir = 'test/fixtures/schema-org/recipes';

@@ -1,4 +1,4 @@
-import { unsafeInGram } from '@wordpress-to-gram/import-core';
+import { unsafeInGram } from '@gram-convert/import-core';
 import type { Line } from './line.js';
 
 /**

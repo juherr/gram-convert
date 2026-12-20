@@ -40,17 +40,17 @@ import {
   type ImportAdapter,
   type ImportOutcome,
   type Loss,
-} from '@wordpress-to-gram/core';
+} from '@gram-convert/core';
 import { readProjectPaths } from './config.js';
 import { fileHost } from './host.js';
 
 /** The adapter package of each format. A new adapter gets its line here. */
 export const EXPORT_ADAPTERS: Readonly<Record<string, string>> = {
-  'schema-org': '@wordpress-to-gram/export-schema-org',
+  'schema-org': '@gram-convert/export-schema-org',
 };
 export const IMPORT_ADAPTERS: Readonly<Record<string, string>> = {
-  html: '@wordpress-to-gram/import-html',
-  jsonld: '@wordpress-to-gram/import-jsonld',
+  html: '@gram-convert/import-html',
+  jsonld: '@gram-convert/import-jsonld',
 };
 const TABLES = { export: EXPORT_ADAPTERS, import: IMPORT_ADAPTERS } as const;
 type Command = keyof typeof TABLES;

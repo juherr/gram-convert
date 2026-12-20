@@ -4,7 +4,7 @@
  */
 import { posix } from 'node:path';
 
-import type { ImageResolver } from '@wordpress-to-gram/import-text';
+import type { ImageResolver } from '@gram-convert/import-text';
 import { originalUploadUrl, uploadsPrefix, type MediaPlan, type MediaPlanOptions } from './plan.js';
 
 /**

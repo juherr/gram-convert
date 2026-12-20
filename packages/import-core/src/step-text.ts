@@ -1,6 +1,6 @@
 import type { StepToken } from '@gram-lang/kitchen';
 
-import type { Compiled } from '@wordpress-to-gram/core';
+import type { Compiled } from '@gram-convert/core';
 
 /**
  * Reading text of a compiled step: what a cook reads once markers are gone.

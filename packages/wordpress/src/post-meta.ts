@@ -3,14 +3,14 @@
  * local and GMT dates, terms, the featured attachment), for the provenance; `sourceMetadataOf`
  * normalises it into the source-independent `SourceMetadata` the generator reads.
  */
-import type { Line } from '@wordpress-to-gram/import-html';
+import type { Line } from '@gram-convert/import-html';
 import type { SiteConventions } from './site/conventions.js';
 import { altTextOf, featuredAttachmentOf } from './wxr/featured-image.js';
 import type { PublishableDocument, PublishableItem } from './wxr/privacy.js';
-import { documentFrontmatter } from '@wordpress-to-gram/import-core';
-import type { Draft } from '@wordpress-to-gram/import-text';
-import { generateDraft } from '@wordpress-to-gram/import-text';
-import type { ImageResolver, LinkResolver, SourceDate, SourceMetadata } from '@wordpress-to-gram/import-core';
+import { documentFrontmatter } from '@gram-convert/import-core';
+import type { Draft } from '@gram-convert/import-text';
+import { generateDraft } from '@gram-convert/import-text';
+import type { ImageResolver, LinkResolver, SourceDate, SourceMetadata } from '@gram-convert/import-core';
 
 /** Public post metadata of a WordPress item; `postMetaOf` reads it from the publishable view. */
 export interface PostMeta {

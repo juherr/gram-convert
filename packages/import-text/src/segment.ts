@@ -1,6 +1,6 @@
 import { leavesGram } from './leaves-gram.js';
 import type { Line } from './line.js';
-import type { LanguagePack } from '@wordpress-to-gram/import-core';
+import type { LanguagePack } from '@gram-convert/import-core';
 
 /**
  * Structural segmentation of a recipe post: an editorial intro, then one or more groups made

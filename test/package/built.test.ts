@@ -65,8 +65,8 @@ describe('the build', () => {
     for (const p of PACKAGES) {
       const dir = join(repoRoot, 'packages', p);
       const tsconfig = JSON.parse(readFileSync(join(dir, 'tsconfig.json'), 'utf8')) as { references?: { path: string }[] };
-      const references = (tsconfig.references ?? []).map((r) => r.path.replace(/^\.\.\//, '@wordpress-to-gram/')).sort();
-      const internal = Object.keys(manifest(dir).dependencies ?? {}).filter((d) => d.startsWith('@wordpress-to-gram/')).sort();
+      const references = (tsconfig.references ?? []).map((r) => r.path.replace(/^\.\.\//, '@gram-convert/')).sort();
+      const internal = Object.keys(manifest(dir).dependencies ?? {}).filter((d) => d.startsWith('@gram-convert/')).sort();
       expect(references, p).toEqual(internal);
     }
   });
@@ -87,7 +87,7 @@ describe('the built wp2gram, run by Node without the source condition', () => {
   });
 
   it('resolves every package to its dist/', () => {
-    const script = `for (const p of ${JSON.stringify(PACKAGES.map((p) => `@wordpress-to-gram/${p}`))}) console.log(import.meta.resolve(p));`;
+    const script = `for (const p of ${JSON.stringify(PACKAGES.map((p) => `@gram-convert/${p}`))}) console.log(import.meta.resolve(p));`;
     const resolved = spawnSync(process.execPath, ['--input-type=module', '-e', script], {
       cwd: join(repoRoot, 'packages', 'wordpress'),
       encoding: 'utf8',

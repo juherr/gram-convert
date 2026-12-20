@@ -127,6 +127,24 @@ ingredients, steps and yield come back after import then export, and no recipe, 
 ingredient line, a missing and a broken adapter end the same way in both languages. Remaining
 for M5: the WordPress regression run on the real exports (maintainer's machine).
 
+### M6 — npm publication and first external consumer
+
+Publish the packages on npm and have astro-gram consume the Schema.org exporter instead of its
+own copy. Phase 1, preparation: the rename (#108), public contracts, licensing and versioning
+(#109), Schema.org parity with astro-gram (#110) and the release pipeline (#111). Phase 2, first
+consumer: `core` and `export-schema-org` published as `0.1.0-next.0` (#112), astro-gram
+consuming them (astro-gram#220) and the WordPress regression on the real exports (#113). Phase
+3: the stable `0.1.0` (#114), then the import packages and the commands (#115).
+
+#108: the repository is `juherr/gram-convert` (named `wordpress-to-gram` until 2026-12; GitHub
+redirects the old URL), the root package is `gram-convert` and the packages are `@gram-convert/<directory>`, the
+generic command's package being `@gram-convert/cli` (`packages/cli`). Each manifest names its
+repository directory, homepage and issue tracker (`test/unit/identity.test.ts`). The `wp2gram`
+and `gram-convert` commands keep their names; `--download`'s default user agent is now
+`gram-convert`. The npm scope `@gram-convert` was unclaimed on 2026-12-20; the packages stay
+`private` until the scope belongs to the maintainer and #109 settles their licenses. ADRs and
+dated design notes keep the old name, as records.
+
 ### Later
 
 - Recipe-plugin structured data and Schema.org JSON-LD as extraction sources of the WordPress

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { gramDuration } from '@wordpress-to-gram/import-jsonld';
+import { gramDuration } from '@gram-convert/import-jsonld';
 
 describe('gramDuration', () => {
   it('writes each ISO 8601 component with its Gram unit, as stated', () => {
