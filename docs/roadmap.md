@@ -145,6 +145,11 @@ and `gram-convert` commands keep their names; `--download`'s default user agent 
 `private` until the scope belongs to the maintainer and #109 settles their licenses. ADRs and
 dated design notes keep the old name, as records.
 
+#109 (ADR-0002, proposed): GPL-3.0-or-later on every package (maintainer's choice, 2026-12-20,
+no output exception), one shared version through a Changesets `fixed` group, the `.` entry
+point as the only public API (exported names in a snapshot), Node `>=22.23.4`, Gram `^1.7.1`
+and caret ranges elsewhere, tested on their floors by CI's `dependencies-floor` job.
+
 ### Later
 
 - Recipe-plugin structured data and Schema.org JSON-LD as extraction sources of the WordPress

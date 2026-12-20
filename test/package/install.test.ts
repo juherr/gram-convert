@@ -142,8 +142,11 @@ beforeAll(async () => {
   });
   expect(pack.status, pack.stderr).toBe(0);
   for (const entry of JSON.parse(pack.stdout) as { name: string; filename: string; files: { path: string }[] }[]) {
-    // Only the built output and the manifest: no source, test or build info is shipped.
-    expect(entry.files.map((f) => f.path).filter((f) => f !== 'package.json' && !/^dist\/.+\.(js|d\.ts)$/.test(f)), entry.name).toEqual([]);
+    // Only the built output, the manifest and the license text (ADR-0002): no source, test or
+    // build info is shipped.
+    const paths = entry.files.map((f) => f.path);
+    expect(paths, entry.name).toEqual(expect.arrayContaining(['package.json', 'LICENSE']));
+    expect(paths.filter((f) => f !== 'package.json' && f !== 'LICENSE' && !/^dist\/.+\.(js|d\.ts)$/.test(f)), entry.name).toEqual([]);
     tarballs.set(entry.name.slice(SCOPE.length), join(work, 'tarballs', entry.filename));
   }
   expect([...tarballs.keys()].sort()).toEqual([...PACKAGES].sort());

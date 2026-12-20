@@ -33,3 +33,32 @@ jobs:
       - run: node --version
       - run: npm ci
       - run: npm test
+
+  # Installs, without the lockfile, the lowest version of every runtime dependency the packages
+  # declare (scripts/use-dependency-floor.mjs, ADR-0002), then runs the tests on it.
+  dependencies-floor:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@v5
+      - run: node scripts/use-dependency-floor.mjs
+      - run: npm install --no-package-lock
+      - run: npm ls --all @gram-lang/kitchen
+      - run: npm test
+
+  # A pull request that changes what a package publishes carries a changeset (.changeset/README.md).
+  changeset:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: jdx/mise-action@v5
+      - run: npm ci
+      - run: npx changeset status --since="origin/$BASE_REF"
+        env:
+          BASE_REF: ${{ github.base_ref }}

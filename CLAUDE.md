@@ -24,6 +24,8 @@ npm run build               # tsc -b: each package's dist/ (JS + .d.ts), depende
 npm test                    # vitest: projects "unit" (test/unit), "package" (test/package) and "acceptance" (test/acceptance)
 npx vitest run --project package   # clean build, built CLI, install of the packed packages (registry)
 npx vitest run --project unit
+npx changeset              # add a changeset (a change to what a package publishes needs one)
+npx changeset status --since=origin/main   # what CI's `changeset` job checks
 npx vitest run test/unit/smoke.test.ts -t "part of the test name"   # a single test
 WP2GRAM_WXR=/path/to/export.xml npx vitest run --project acceptance  # opt-in, real export
 WP2GRAM_WXR=… WP2GRAM_PILOTS=slug-a,slug-b npx vitest run --project acceptance  # + pilot recipes
@@ -43,7 +45,7 @@ written to the repository, and the acceptance tests print counts and codes only.
 The target pipeline is in `docs/architecture.md`: WXR parsing and inventory, extraction by source
 priority, Gram generation, official validation, a faithfulness check, then the corpus and its
 reports. The code is one npm workspace per package of ADR-0001 (`docs/adr/`), under `packages/`
-(private, `@gram-convert/<name>`, exact version `0.0.0` between them), whose dependency
+(private until #112, `@gram-convert/<name>`, one shared version, exact between them), whose dependency
 direction `npm run verify` enforces (`.dependency-cruiser.cjs`, `test/unit/boundaries.test.ts`):
 `core` ← `import-core` ← `import-text` ← `import-html` ← `wordpress`, `import-core` ←
 `import-jsonld` (no `import-text`, `import-html` or `wordpress`), and `core` ←
@@ -69,7 +71,7 @@ single tarball nor from a registry (checked at publication). The other projects 
 - `packages/core/src/`: `result` (`Diagnostic`, `Loss`, `ExportResult`), `toolchain` (wrapper over the
   official parse, compile and format), `compose` (`composeRecipe(entry, host)`: the module graph,
   then `compileComposedGraph`, with the caller's `ModuleHost`), `adapter` (the `gram-convert`
-  adapter contract, `CONVERT_CONTRACT`) and `compiled` (every read of Gram 1.7.0's compiled model,
+  adapter contract, `CONVERT_CONTRACT`) and `compiled` (every read of Gram 1.7.1's compiled model,
   typed, with no type assertion);
 - `packages/import-core/src/` (source-neutral): `metadata` (`SourceMetadata`, the image and link
   resolvers), `frontmatter`, `language/` (`types`: the `LanguagePack` port and its
@@ -138,11 +140,18 @@ type-only imports.
 - **Privacy of outputs**: author logins, commenter identities, comment bodies and post metadata
   must not reach a publishable output unfiltered. Real exports and `output/` are gitignored and
   never committed.
-- **Exact pinned versions**: dependencies are pinned without ranges (`.npmrc` sets
-  `save-exact=true`); one `package-lock.json` at the root is committed. Edit it with
-  `npx npm@11` (npm 10 drops the `libc` fields).
-- Licensing is undecided (Gram is GPL-3.0-or-later): the package stays `private`, with no license
-  file.
+- **Versions and ranges (ADR-0002)**: the root `devDependencies` are pinned exactly (`.npmrc` sets
+  `save-exact=true`); a package's runtime dependencies are caret ranges (`@gram-lang/*` at
+  `^1.7.1`, astro-gram's floor), its internal ones the exact shared version. One
+  `package-lock.json` at the root is committed; edit it with `npx npm@11` (npm 10 drops the
+  `libc` fields). CI's `dependencies-floor` job tests the floors.
+- **License**: every package is GPL-3.0-or-later, with no exception (ADR-0002); each package
+  directory carries a copy of the root `LICENSE`. The packages stay `private` until their first
+  publication (#112).
+- **Changesets**: all packages share one version (`fixed` group); a change to what a package
+  publishes (`src/`, `package.json`, `LICENSE`) comes with a changeset (`npx changeset`,
+  `.changeset/README.md`). A change to a package's exported names updates
+  `test/unit/__snapshots__/contracts.test.ts.snap` deliberately.
 
 ## Tests
 

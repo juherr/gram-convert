@@ -3,6 +3,8 @@
   "version": "0.0.0",
   "private": true,
   "description": "HTML import adapter: HTML to Line[], then the Line[] engine.",
+  "license": "GPL-3.0-or-later",
+  "author": "Julien Herr",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/juherr/gram-convert.git",
@@ -30,6 +32,6 @@
     "@gram-convert/core": "0.0.0",
     "@gram-convert/import-core": "0.0.0",
     "@gram-convert/import-text": "0.0.0",
-    "parse5": "8.1.1"
+    "parse5": "^8.1.1"
   }
 }

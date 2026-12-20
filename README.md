@@ -327,6 +327,7 @@ stays visible as a non-blocking `warning-accepted` review item located by its co
 
 ## License
 
-Undecided. The Gram packages this tool depends on are GPL-3.0-or-later (see
-[`docs/research.md`](docs/research.md)); until a decision is made, the package is private and
-carries no license file.
+GPL-3.0-or-later ([`LICENSE`](LICENSE)), like the Gram packages it depends on, for every
+`@gram-convert/*` package ([ADR-0002](docs/adr/0002-public-package-contracts-licensing-and-versioning.md)).
+The corpus and the files it produces from your content are program output; see
+[`docs/research.md`](docs/research.md) §2.

@@ -1,0 +1,33 @@
+{
+  "$schema": "https://unpkg.com/@changesets/config@4.1.0/schema.json",
+  "baseBranch": "main",
+  "access": "public",
+  "fixed": [
+    [
+      "@gram-convert/core",
+      "@gram-convert/import-core",
+      "@gram-convert/import-text",
+      "@gram-convert/import-html",
+      "@gram-convert/import-jsonld",
+      "@gram-convert/export-schema-org",
+      "@gram-convert/wordpress",
+      "@gram-convert/cli"
+    ]
+  ],
+  "linked": [],
+  "ignore": [],
+  "updateInternalDependencies": "patch",
+  "privatePackages": {
+    "version": true,
+    "tag": false
+  },
+  "changedFilePatterns": [
+    "src/**",
+    "package.json",
+    "LICENSE"
+  ],
+  "stagedPublishing": false,
+  "format": false,
+  "commit": false,
+  "changelog": "@changesets/cli/changelog"
+}

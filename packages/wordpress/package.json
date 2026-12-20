@@ -3,6 +3,8 @@
   "version": "0.0.0",
   "private": true,
   "description": "WordPress adapter: WXR export to a corpus of Gram recipes, with the wp2gram command.",
+  "license": "GPL-3.0-or-later",
+  "author": "Julien Herr",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/juherr/gram-convert.git",
@@ -34,8 +36,8 @@
     "@gram-convert/import-core": "0.0.0",
     "@gram-convert/import-html": "0.0.0",
     "@gram-convert/import-text": "0.0.0",
-    "entities": "9.0.0",
-    "fast-xml-parser": "5.12.1",
-    "parse5": "8.1.1"
+    "entities": "^9.0.0",
+    "fast-xml-parser": "^5.12.1",
+    "parse5": "^8.1.1"
   }
 }
