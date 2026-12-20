@@ -1,5 +1,20 @@
 # @gram-convert/import-jsonld
 
+## 0.1.0
+
+### Minor Changes
+
+- 84e88f2: First public contract of the `@gram-convert/*` packages: GPL-3.0-or-later, one shared 0.x
+  version, Gram `^1.7.1` and caret ranges on the other runtime dependencies, Node 22.23.4 or later,
+  and the `.` entry point as each package's only public API.
+
+### Patch Changes
+
+- Updated dependencies [b2b0b91]
+- Updated dependencies [84e88f2]
+  - @gram-convert/core@0.1.0
+  - @gram-convert/import-core@0.1.0
+
 ## 0.1.0-next.0
 
 ### Minor Changes

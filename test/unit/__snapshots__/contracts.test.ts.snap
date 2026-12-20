@@ -27,6 +27,7 @@ exports[`public package contracts (ADR-0002) > keeps each public API as recorded
     "READ_KEYS: object",
     "SchemaOrgOptionError: function",
     "UPDATED_KEY: string",
+    "dateRefusal: function",
     "exportSchemaOrgRecipe: function",
     "gramConvertAdapter: object",
     "isIsoDate: function",

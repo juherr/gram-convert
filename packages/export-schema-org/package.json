@@ -1,6 +1,6 @@
 {
   "name": "@gram-convert/export-schema-org",
-  "version": "0.1.0-next.0",
+  "version": "0.1.0",
   "description": "Schema.org Recipe export of a compiled Gram recipe, ported from astro-gram (temporary, until Gram ships its own).",
   "license": "GPL-3.0-or-later",
   "author": "Julien Herr",
@@ -32,6 +32,6 @@
     "@gram-lang/kitchen": "^1.7.1",
     "@gram-lang/modules": "^1.7.1",
     "@gram-lang/renderer": "^1.7.1",
-    "@gram-convert/core": "0.1.0-next.0"
+    "@gram-convert/core": "0.1.0"
   }
 }

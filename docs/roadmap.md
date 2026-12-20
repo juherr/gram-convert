@@ -167,6 +167,11 @@ CycloneDX SBOM to the GitHub release (README *Releasing*). Its build side is
 and every package moves to `0.1.0-next.0` (one shared version, the other six still private).
 The release workflow's dry run is rehearsed on the branch before the `v0.1.0-next.0` tag.
 
+#114: Changesets leaves pre-release mode and every package moves to `0.1.0`; `core` and
+`export-schema-org` are to be published under `latest` by the `v0.1.0` tag, now that
+astro-gram#221 consumed the pre-release and the corpus regression of #113 passed; astro-gram's feedback (distinct date refusals, `undefined`
+options) is in. Supported API, migration and evidence: `docs/releases/0.1.0.md`.
+
 ### Later
 
 - Recipe-plugin structured data and Schema.org JSON-LD as extraction sources of the WordPress

@@ -2,7 +2,7 @@
 // astro-gram reads (`image`, `image_alt`, `slug`).
 import { parseDuration, type DurationFailure } from '@gram-lang/i18n';
 import type { CompilationResult } from '@gram-lang/kitchen';
-import { isIsoDate } from './date.js';
+import { dateRefusal } from './date.js';
 
 /**
  * The frontmatter of a compiled recipe, read with the types Gram gives its keys
@@ -55,12 +55,22 @@ export const UPDATED_KEY = 'updated';
 /**
  * `notANumber`: a `portions` value that is not a positive number (it is still the first
  * `yield`, as written). `notIsoDate`: a `published` or `updated` value that is not an ISO 8601
- * date or a date-time with its zone (`isIsoDate`). `list`: several values where one is expected (a text key, which keeps its
+ * date or date-time; `noTimeZone`: a date-time without `Z` nor an offset, which names no instant;
+ * `offsetOutOfRange`: an offset outside `-12:00` to `+14:00` (`dateRefusal`). `list`: several values where one is expected (a text key, which keeps its
  * first, a date, a duration). For a duration, a `parseDuration` failure of
  * `@gram-lang/i18n`, or `range` (a range has no single value), `zero`, `unpaired` (`prep_time`
  * or `cook_time` without the other: Google requires both together, so neither is published).
  */
-export type MetadataIssueReason = 'notANumber' | 'notIsoDate' | 'range' | 'zero' | 'list' | 'unpaired' | DurationFailure;
+export type MetadataIssueReason =
+  | 'notANumber'
+  | 'notIsoDate'
+  | 'noTimeZone'
+  | 'offsetOutOfRange'
+  | 'range'
+  | 'zero'
+  | 'list'
+  | 'unpaired'
+  | DurationFailure;
 
 export interface MetadataIssue {
   key: string;
@@ -121,8 +131,9 @@ export function recipeMetadata(recipe: Pick<CompilationResult, 'meta'>): RecipeM
     else {
       const date = text(value);
       if (date === undefined) continue;
-      if (isIsoDate(date)) metadata[name] = date;
-      else issues.push({ key, value: date, reason: 'notIsoDate' });
+      const refusal = dateRefusal(date);
+      if (refusal === undefined) metadata[name] = date;
+      else issues.push({ key, value: date, reason: refusal });
     }
   }
 

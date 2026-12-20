@@ -151,6 +151,21 @@ describe('exportSchemaOrgRecipe publication options', () => {
     expect(toJsonLd(recipe, { author: '' })).not.toHaveProperty('author');
   });
 
+  it('reads an option set to undefined as left out, so the frontmatter applies (astro-gram#220)', async () => {
+    const recipe = await load(recipesDir, 'brookie.gram');
+    const given = toJsonLd(recipe, {
+      description: undefined,
+      author: undefined,
+      datePublished: undefined,
+      dateModified: undefined,
+      image: undefined,
+      url: undefined,
+      stepUrl: undefined,
+    });
+
+    expect(given).toEqual(toJsonLd(recipe));
+  });
+
   it('links every step to the url stepUrl gives for its ordinal, counted across sections', async () => {
     const jsonLd = toJsonLd(await load(recipesDir, 'brookie.gram'), {
       url: 'https://example.com/brookie/#top',

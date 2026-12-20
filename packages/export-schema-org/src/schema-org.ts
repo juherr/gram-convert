@@ -18,43 +18,45 @@ import { READ_KEYS, recipeMetadata, type RecipeMetadata } from './meta.js';
 
 /**
  * Publication data that Gram does not hold, supplied by the caller. Nothing here is inferred: an
- * option left out stays out of the structured data, unless the frontmatter holds it.
+ * option left out stays out of the structured data, unless the frontmatter holds it. An option
+ * set to `undefined` counts as left out (the frontmatter value applies); `''` or `[]` is the way to
+ * leave a frontmatter value out.
  */
 export interface SchemaOrgOptions {
   /**
    * The language quantities and markers are formatted in when the recipe has no `language`
    * key (default `en`). It is not the recipe's language: `inLanguage` never publishes it.
    */
-  locale?: string;
+  locale?: string | undefined;
   /** The recipe's summary. Defaults to the frontmatter `description`; `''` leaves it out. */
-  description?: string;
+  description?: string | undefined;
   /** The author name(s), published as `Person`s. Default to the frontmatter `author` key; `''` or `[]` leaves them out. */
-  author?: string | readonly string[];
+  author?: string | readonly string[] | undefined;
   /**
    * ISO 8601 date (`2026-12-06`) or date-time with its zone (`2026-12-06T08:30:00+01:00`), or a `Date`,
    * published as `toISOString()`; anything else throws a `SchemaOrgOptionError`. Left
    * undefined, the frontmatter `published` key is used when it is ISO 8601 (a loss otherwise);
    * `''` leaves the property out, frontmatter included.
    */
-  datePublished?: string | Date;
+  datePublished?: string | Date | undefined;
   /** Same format as `datePublished`; defaults to the frontmatter `updated` key. */
-  dateModified?: string | Date;
+  dateModified?: string | Date | undefined;
   /** Absolute URL(s) of the recipe photo(s). Google requires an image for recipe rich results. */
-  image?: string | readonly string[];
+  image?: string | readonly string[] | undefined;
   /** Canonical URL of the recipe page. */
-  url?: string;
+  url?: string | undefined;
   /**
    * The URL of the `ordinal`th step, counted across the recipe from 1, empty steps included
    * (anchors are the site's). Each URL must be absolute http(s), or a `SchemaOrgOptionError`
    * is thrown.
    */
-  stepUrl?: (ordinal: number) => string;
+  stepUrl?: ((ordinal: number) => string) | undefined;
   /**
    * Also publish Gram's computed total time when the author wrote no `total_time`. It includes
    * Gram's estimates (default step and mise en place durations). Prep and cook times are never
    * computed. Off by default: authored durations only.
    */
-  computedDurations?: boolean;
+  computedDurations?: boolean | undefined;
 }
 
 export interface SchemaOrgPerson {
@@ -109,7 +111,12 @@ export class SchemaOrgOptionError extends Error {
   }
 }
 
-/** What the mapper reads: a composed recipe, or a plain compiled one (it has no module). */
+/**
+ * What the mapper reads: a composed recipe, or a plain compiled one (it has no module), as Gram's
+ * compiler returns it. A model built by hand must hold every field the compiler writes (each
+ * section's `cookware` list included, which Gram's `tokenKind` reads): a missing one makes a Gram
+ * helper throw, and the export `failed`.
+ */
 export type SchemaOrgInput = ComposedCompilationResult | CompilationResult;
 
 /**
