@@ -9,7 +9,7 @@ tags:
   - versioning
   - changesets
   - npm
-status: proposed
+status: accepted
 created: 2026-12-20
 updated: 2026-12-20
 author: Julien Herr
@@ -36,9 +36,9 @@ used by astro-gram's docs/adr/. See docs/adr/README.md.
 
 ## Status
 
-Proposed. The license (decision 1) is the maintainer's choice of 2026-12-20; the rest awaits his
-approval. Nothing is published by this ADR: `core` and `export-schema-org` are first published
-as `0.1.0-next.0` in #112, through the pipeline of #111.
+Accepted by the maintainer on 2026-12-20, after the merge of #116 to #119; the license
+(decision 1) was his choice of the same day. Nothing is published by this ADR: `core` and
+`export-schema-org` are first published as `0.1.0-next.0` in #112, through the pipeline of #111.
 
 ## Context
 
@@ -120,10 +120,9 @@ which Gram releases the packages accept, aligned with astro-gram.
 
 ### Generated output
 
-Not legal advice; proposed for the maintainer's approval before the first publication (review of
-#117). The packages carry no additional permission for their output. What `export-schema-org`
-writes holds, besides the recipe's own content: Schema.org vocabulary terms (`@context`,
-`Recipe`, `HowToStep`, `HowToSection`, `Person`, property names), separators, and the labels and
+Not legal advice; accepted with this ADR before the first publication (review of #117). The
+packages carry no additional permission for their output. What `export-schema-org` writes holds,
+besides the recipe's own content: Schema.org vocabulary terms (`@context`, `Recipe`, `HowToStep`, `HowToSection`, `Person`, property names), separators, and the labels and
 quantities formatted by Gram (`@gram-lang/i18n`, `@gram-lang/renderer`: the localized `or`,
 `(optional)`, units), which come under Gram's own license and exceptions. It copies no template,
 markup or text of gram-convert's own that a site would then redistribute, so gram-convert claims
