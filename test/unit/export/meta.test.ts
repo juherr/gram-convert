@@ -119,6 +119,15 @@ describe('recipeMetadata', () => {
     ]);
   });
 
+  it.each([
+    ['a date-time without a zone', '2026-12-06T08:30:00', 'noTimeZone'],
+    ['a date-time with minutes and no zone', '2026-12-06T08:30', 'noTimeZone'],
+    ['an offset below -12:00', '2026-12-06T08:30:00-13:00', 'offsetOutOfRange'],
+    ['an offset above +14:00', '2026-12-06T08:30:00+14:30', 'offsetOutOfRange'],
+  ])('reports %s with its own reason (astro-gram#220)', (_, value, reason) => {
+    expect(recipeMetadata(withMeta({ published: value })).issues).toEqual([{ key: 'published', value, reason }]);
+  });
+
   it('leaves out blank publication dates', () => {
     const metadata = recipeMetadata(withMeta({ published: ' ', updated: '' }));
 

@@ -33,3 +33,23 @@ export function isIsoDate(value: string): boolean {
   const offset = (sign === '-' ? -1 : 1) * ((offsetHour ?? 0) * 60 + (offsetMinute ?? 0));
   return offset >= OFFSET_MIN && offset <= OFFSET_MAX;
 }
+
+/** A date-time: a calendar date and a time, with a `Z` or `±hh:mm` offset or without one. */
+const DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:\d{2})?$/;
+
+/**
+ * Why `isIsoDate` refuses `value`, telling apart the two refusals a well-formed date-time can
+ * meet: `noTimeZone` (`2026-12-06T08:30:00`, no `Z` nor offset) and `offsetOutOfRange` (an offset
+ * outside `-12:00` to `+14:00`, `2026-12-06T08:30:00-13:00`); anything else is `notIsoDate`.
+ * `undefined` for a value `isIsoDate` accepts.
+ */
+export function dateRefusal(value: string): 'notIsoDate' | 'noTimeZone' | 'offsetOutOfRange' | undefined {
+  if (isIsoDate(value)) return undefined;
+  const match = DATE_TIME.exec(value);
+  if (!match) return 'notIsoDate';
+  const zone = match[1];
+  // The same date and time with `Z`: it exists in the calendar, so only the zone was refused.
+  if (!isIsoDate(value.slice(0, value.length - (zone?.length ?? 0)) + 'Z')) return 'notIsoDate';
+  if (zone === undefined) return 'noTimeZone';
+  return Number(zone.slice(4, 6)) > 59 ? 'notIsoDate' : 'offsetOutOfRange';
+}

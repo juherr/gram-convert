@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isIsoDate } from '@gram-convert/export-schema-org';
+import { dateRefusal, isIsoDate } from '@gram-convert/export-schema-org';
 
 describe('isIsoDate', () => {
   it.each([
@@ -33,5 +33,25 @@ describe('isIsoDate', () => {
     ['a time without a date', 'T08:30Z'],
   ])('refuses %s', (_, value) => {
     expect(isIsoDate(value)).toBe(false);
+  });
+});
+
+describe('dateRefusal (astro-gram#220)', () => {
+  it.each([
+    ['2026-12-06', undefined],
+    ['2026-12-06T08:30:00Z', undefined],
+    ['2026-12-06T08:30:00+14:00', undefined],
+    ['2026-12-06T08:30:00', 'noTimeZone'],
+    ['2026-12-06T08:30', 'noTimeZone'],
+    ['2026-12-06T08:30:15.250', 'noTimeZone'],
+    ['2026-12-06T08:30:00-13:00', 'offsetOutOfRange'],
+    ['2026-12-06T08:30:00+14:30', 'offsetOutOfRange'],
+    ['2026-12-06T08:30:00+01:60', 'notIsoDate'],
+    ['2026-02-30T08:30:00', 'notIsoDate'],
+    ['2026-12-06T24:00:00', 'notIsoDate'],
+    ['2026-12-06 08:30:00', 'notIsoDate'],
+    ['6 décembre 2026', 'notIsoDate'],
+  ])('gives %s the refusal %s', (value, refusal) => {
+    expect(dateRefusal(value)).toBe(refusal);
   });
 });
