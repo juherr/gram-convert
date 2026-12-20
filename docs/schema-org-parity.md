@@ -49,6 +49,7 @@ Equal everywhere but these, each listed in `REVIEWED_DIFFERENCES` with a fixture
 2. **Date-time without a zone** (`differences/zoneless-date.gram`): astro-gram publishes
    `2026-12-06T08:30:00`; the exporter leaves it out and reports a loss, since it names no
    instant (PR #91). Once astro-gram uses the exporter, such a frontmatter date leaves its pages.
+   This is not parity: see *Compatibility decision for astro-gram#220* below.
 
 What the exporter's API does differently, outside the JSON-LD value:
 
@@ -62,6 +63,25 @@ What the exporter's API does differently, outside the JSON-LD value:
   scheme is the site's.
 - **Language**: the formatting language when the recipe has none is the `locale` option, not the
   loader's `astroGram.lang`.
+
+## Compatibility decision for astro-gram#220
+
+Difference 2 is visible outside astro-gram: a site whose recipes carry a `published` or
+`updated` date-time without `Z` or an offset loses `datePublished` or `dateModified` from its
+JSON-LD when astro-gram switches to the exporter. It is a compatibility decision of
+astro-gram#220, not a parity result, and stays open until #220 records it. That decision:
+
+- states the behaviour chosen: drop the value and surface the exporter's loss (the exporter's
+  behaviour), or keep publishing it in astro-gram (then the exporter needs an option, a change
+  here);
+- if the value is dropped, says how a site learns of it (the loss reported as a build warning or
+  error with its file, and a changelog entry for the astro-gram version that switches);
+- adds an astro-gram integration test on the path a site really uses: a recipe built by the
+  loader, whose page's JSON-LD is read back, with a zoneless date (the outcome chosen) and a date
+  with `Z` or an offset (unchanged).
+
+A date-only value (`2026-12-06`) and a date-time with `Z` or an offset are equal in both, and
+dates passed through the `site` options (`Date` objects) are not concerned.
 
 ## Stays in astro-gram
 

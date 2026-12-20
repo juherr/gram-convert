@@ -53,7 +53,8 @@ const REVIEWED_DIFFERENCES: Record<string, { why: string; normalize: (astroGram:
   },
   // astro-gram's isIsoDate accepts a date-time without a zone; the exporter's needs `Z` or an
   // offset (PR #91), so it leaves the date out and reports it as a loss. The site options
-  // replace the frontmatter date, so `site` and `site_empty` agree.
+  // replace the frontmatter date, so `site` and `site_empty` agree. Not parity: a compatibility
+  // decision astro-gram#220 records (docs/schema-org-parity.md).
   'differences/zoneless-date.gram': {
     why: 'a frontmatter date-time without a zone names no instant: left out, as a loss',
     normalize: (json) => json.replace(',"datePublished":"2026-12-06T08:30:00"', ''),
