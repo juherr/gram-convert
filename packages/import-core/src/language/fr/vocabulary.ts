@@ -77,9 +77,12 @@ export const vocabulary: LanguageVocabulary = {
   wholePartWord: /^(?:jaunes?|blancs?)$/i,
   /** "arôme amande", "arôme d'orange": steps write the flavour. */
   flavourWord: /^arômes?$/i,
-  /** "sucre glace", "chocolat blanc", "beurre demi-sel", "farine complète". */
+  /**
+   * "sucre glace", "chocolat blanc", "beurre demi-sel", "farine complète". Never a state a
+   * preparation gives ("liquide", "fondu"): melted butter is still the unsalted butter listed.
+   */
   varietyWord:
-    /^(?:noire?s?|blanc(?:he)?s?|rouges?|verte?s?|jaunes?|brune?s?|roux|rousses?|blonde?s?|glace|semoule|poudre|cristal|cassonade|complète?s?|semi-complète?s?|doux|douces?|demi-sel|salée?s?|non-salée?s?|liquides?|entière?s?|écrémée?s?|demi-écrémée?s?|fraîche?s?|épaisses?)$/i,
+    /^(?:noire?s?|blanc(?:he)?s?|rouges?|verte?s?|jaunes?|brune?s?|roux|rousses?|blonde?s?|glace|semoule|poudre|cristal|cassonade|complète?s?|semi-complète?s?|doux|douces?|demi-sel|salée?s?|non-salée?s?|entière?s?|écrémée?s?|demi-écrémée?s?)$/i,
   seasoningVerb: { sel: 'salez', poivre: 'poivrez' },
   /** "si la pâte colle", "s'il en reste"; "même si" concedes, it sets no condition. */
   conditional: /(?<![\p{L}])(?<!même\s)(?:si|s['’]ils?)(?![\p{L}])/iu,

@@ -812,6 +812,11 @@ describe('checkFaithfulness and a mention left as text stating another quantity 
     expect(check(html, draftOf(html)).errors.filter((e) => e.code === 'mention-contradicts-list')).toEqual([]);
   });
 
+  it('never compares a mention whose qualifier names another kind with the list line', () => {
+    const html = recipe(['70 g de sucre en poudre', '2 œufs'], 'Battez les œufs avec le sucre.', 'Tamisez 100 g de sucre glace.');
+    expect(check(html, draftOf(html)).errors.filter((e) => e.code === 'mention-contradicts-list')).toEqual([]);
+  });
+
   it('never reads a longer name holding the ingredient as a mention of it', () => {
     const html = recipe(['50 g de beurre', '100 g de farine'], 'Mélangez la farine et le beurre.', 'Ajoutez 200 g de beurre de cacahuète.');
     expect(check(html, draftOf(html)).errors.filter((e) => e.code === 'mention-contradicts-list')).toEqual([]);

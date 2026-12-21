@@ -213,6 +213,7 @@ describe('linkIngredient and a qualifier after a shortened mention (#54)', () =>
     ['Faites fondre le chocolat noir.', 'chocolat noir', 'chocolat noir'],
     ['Émincez l’oignon rouge.', 'gros oignon', 'oignon'],
     ['Faites fondre le chocolat fondu.', 'chocolat noir', 'chocolat'],
+    ['Versez le beurre liquide.', 'beurre doux', 'beurre'],
   ])('keeps linking %j to %s when nothing names another kind', (line, name, matched) => {
     expect(linkIngredient([line], spec(name, '70', 'g'), fr).matched).toBe(matched);
   });

@@ -641,7 +641,11 @@ function checkIngredients(ctx: CheckContext): FaithfulnessReport['ingredients'] 
     const lead = text.slice(0, span.at);
     const next = /^\s+(\S+)/u.exec(text.slice(span.at + span.written.length))?.[1] ?? '';
     if (pack.vocabulary.ofWord.test(next) || pack.vocabulary.elidedOf.test(next)) continue;
-    const lines = span.names.flatMap((n) => listed.get(n) ?? []);
+    // A name the qualifier next to the mention excludes ("le sucre glace" for "sucre en
+    // poudre") is not the one it names: its quantity is not compared.
+    const after = text.slice(span.at + span.written.length);
+    const named = span.names.filter((n) => contradictingQualifier(n, span.written, lead, after, pack) === null);
+    const lines = named.flatMap((n) => listed.get(n) ?? []);
     const stated = lines.map((q) => contradictingQuantity(lead, q.amount, q.unit, pack));
     const [first] = stated;
     if (!first || stated.some((s) => s === null)) continue;

@@ -180,7 +180,7 @@ export const vocabulary: LanguageVocabulary = {
   flavourWord: /^essences?$/i,
   /** "icing sugar", "white chocolate", "salted butter", "wholemeal flour". */
   varietyWord:
-    /^(?:dark|white|milk|red|green|yellow|brown|black|icing|caster|castor|powdered|granulated|demerara|muscovado|plain|self-raising|self-rising|wholemeal|wholewheat|salted|unsalted|whole|skimmed|semi-skimmed|single|double|heavy|light|sour)$/i,
+    /^(?:dark|white|milk|red|green|yellow|brown|black|icing|caster|castor|powdered|granulated|demerara|muscovado|plain|self-raising|self-rising|wholemeal|wholewheat|salted|unsalted|whole|skimmed|semi-skimmed|single|double|heavy|sour)$/i,
   /** "Salt" and "pepper" are their own verbs, and "season" adds either: no verb stands for one. */
   seasoningVerb: {},
   /** "if the dough sticks", "unless"; "even if" concedes, it sets no condition. */

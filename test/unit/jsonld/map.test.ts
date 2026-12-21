@@ -115,6 +115,8 @@ Cuire les crêpes ~_{1-2 minutes} de chaque côté dans une poêle chaude.
     expect(map(recipe({ inLanguage: 'fr-FR', recipeInstructions: ['Cuire.'] })).gram).toContain('\nlanguage: fr-FR\n');
     expect(map(recipe({ inLanguage: 'en-GB', recipeInstructions: ['Cuire.'] })).gram).toContain('\nlanguage: fr\n');
     expect(map(recipe({ inLanguage: 'fr FR', recipeInstructions: ['Cuire.'] })).gram).toContain('\nlanguage: fr\n');
+    expect(map(recipe({ inLanguage: 'fr-x', recipeInstructions: ['Cuire.'] })).gram).toContain('\nlanguage: fr\n');
+    expect(map(recipe({ inLanguage: 'fr-x-carnet', recipeInstructions: ['Cuire.'] })).gram).toContain('\nlanguage: fr-x-carnet\n');
     expect(map(recipe({ recipeInstructions: ['Cuire.'] })).gram).toContain('\nlanguage: fr\n');
   });
 
