@@ -6,8 +6,9 @@ gram-convert (named wordpress-to-gram until 2026-12; GitHub redirects the old UR
 migration tool: it turns a WordPress cooking blog's export (WXR
 plus media) into a portable Git corpus of [Gram](https://gram-lang.org) recipes, editorial
 content, media, provenance, a URL mapping, a manifest and migration reports. `README.md` is the
-user-facing reference; `docs/vision.md` holds the purpose and scope; `docs/roadmap.md` tracks
-milestones, the MVP acceptance checklist and open points; `docs/architecture.md` describes the
+user-facing reference; `docs/vision.md` holds the purpose and scope; GitHub [Issues](https://github.com/juherr/gram-convert/issues) and
+[Milestones](https://github.com/juherr/gram-convert/milestones) track planned work, priorities,
+acceptance criteria and completion status (do not maintain a separate roadmap file); `docs/architecture.md` describes the
 pipeline; `docs/research.md` holds the research behind decisions (Gram packages, licensing);
 `docs/adr/` holds the architecture decision records (Structured MADR).
 

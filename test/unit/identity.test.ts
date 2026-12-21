@@ -42,7 +42,7 @@ describe('repository identity', () => {
   });
 
   it('keeps the old name only where it records history', () => {
-    const files = ['README.md', 'CLAUDE.md', 'docs/vision.md', 'docs/research.md', 'docs/architecture.md', 'docs/roadmap.md'];
+    const files = ['README.md', 'CLAUDE.md', 'docs/vision.md', 'docs/research.md', 'docs/architecture.md'];
     for (const f of files) {
       const text = readFileSync(join(root, f), 'utf8');
       const current = text.split('\n').filter((l) => l.includes('wordpress-to-gram') && !/until 2026-12/.test(l));
