@@ -196,7 +196,7 @@ describe('linkIngredient and a phrase two list lines share', () => {
 describe('linkIngredient and a qualifier after a shortened mention (#54)', () => {
   it.each([
     ['Tamisez le sucre glace.', 'sucre en poudre'],
-    ['Ajoutez le sucre semoule petit à petit.', 'sucre en poudre'],
+    ['Ajoutez le sucre glace petit à petit.', 'sucre semoule'],
     ['Faites fondre le chocolat blanc.', 'chocolat noir'],
     ['Ajoutez le beurre demi-sel.', 'beurre doux'],
     ['Versez la crème écrémée.', 'crème entière'],
@@ -218,6 +218,8 @@ describe('linkIngredient and a qualifier after a shortened mention (#54)', () =>
     ['Versez la crème liquide.', 'crème entière', 'crème'],
     ['Versez la crème entière.', 'crème liquide', 'crème'],
     ['Versez le lait entier.', 'lait de coco', 'lait'],
+    ['Ajoutez le sucre semoule petit à petit.', 'sucre en poudre', 'sucre'],
+    ['Ajoutez le sucre blanc.', 'sucre en poudre', 'sucre'],
   ])('keeps linking %j to %s when nothing names another kind', (line, name, matched) => {
     expect(linkIngredient([line], spec(name, '70', 'g'), fr).matched).toBe(matched);
   });
@@ -241,6 +243,17 @@ describe('contradictingQualifier', () => {
     expect(contradictingQualifier('gros oignon', 'oignon', 'Émincez l’', ' rouge.', fr)).toBeNull();
     expect(contradictingQualifier('chocolat noir', 'chocolat', 'Faites fondre le ', ' au bain-marie.', fr)).toBeNull();
     expect(contradictingQualifier('sucre en poudre', 'sucre', 'Ajoutez le ', ', puis la glace.', fr)).toBeNull();
+  });
+
+  it('is null for another name of the same kind', () => {
+    for (const word of ['semoule', 'blanc', 'cristal']) {
+      expect(contradictingQualifier('sucre en poudre', 'sucre', 'Ajoutez le ', ` ${word}.`, fr)).toBeNull();
+    }
+    expect(contradictingQualifier('sucres en poudre', 'sucres', 'Ajoutez les ', ' blancs.', fr)).toBeNull();
+    expect(contradictingQualifier('granulated sugar', 'sugar', 'Add the white ', '.', en)).toBeNull();
+    // Only for that ingredient: white chocolate is no powdered chocolate.
+    expect(contradictingQualifier('chocolat en poudre', 'chocolat', 'Faites fondre le ', ' blanc.', fr)).toBe('blanc');
+    expect(contradictingQualifier('sucre semoule', 'sucre', 'Tamisez le ', ' glace.', fr)).toBe('glace');
   });
 });
 

@@ -246,12 +246,14 @@ error, under one of 25 codes, checked in this order:
 - **ingredients**: each list line is paired with a usage of its quantity (`ingredient-missing`,
   `ingredient-mismatch`, `note-not-in-source`, `ingredient-added`, `alias-unrelated`,
   `quantity-contradicts-text`), a mention left as text must not state demonstrably more than
-  every list line naming it, in the same unit (`mention-contradicts-list`; the same
+  every list line whose name holds it, in the same unit (`mention-contradicts-list`; the same
   `contradictingQuantity` rule, through `contradictedTextMentions`; a quantity in another unit
   cannot be compared and is the generator's non-blocking `mention-quantity-uncompared`
   diagnostic), a mention shortening a name that states a kind must not sit next to a variety
   word naming another kind ("le sucre glace" linked to "sucre en poudre":
-  `qualifier-contradicts-name`, the `contradictingQualifier` rule the generator also follows),
+  `qualifier-contradicts-name`, the `contradictingQualifier` rule the generator also follows;
+  another name of the same kind, the pack's `sameVariety`, is no contradiction: "le sucre
+  semoule"),
   and each ingredient group stays in a section of its own with its
   own steps (`group-split`, `groups-merged`, `group-without-steps`). When every list comes
   first and one method serves them all (the segmentation's `sharedMethod`), a list line's

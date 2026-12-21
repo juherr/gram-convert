@@ -83,6 +83,8 @@ export const vocabulary: LanguageVocabulary = {
    */
   varietyWord:
     /^(?:noire?s?|blanc(?:he)?s?|rouges?|verte?s?|jaunes?|brune?s?|roux|rousses?|blonde?s?|glace|semoule|poudre|cristal|cassonade|complète?s?|semi-complète?s?|doux|douces?|demi-sel|salée?s?|non-salée?s?|entière?s?|écrémée?s?|demi-écrémée?s?)$/i,
+  /** White granulated sugar goes by all of these. */
+  sameVariety: { sucre: /^(?:semoule|poudre|cristal|blancs?)$/i },
   seasoningVerb: { sel: 'salez', poivre: 'poivrez' },
   /** "si la pâte colle", "s'il en reste"; "même si" concedes, it sets no condition. */
   conditional: /(?<![\p{L}])(?<!même\s)(?:si|s['’]ils?)(?![\p{L}])/iu,

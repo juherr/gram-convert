@@ -9,12 +9,14 @@ The faithfulness check has two new blocking codes, and the generator links fewer
 - `qualifier-contradicts-name` (#54): a mention that shortens a name stating a kind ("sucre" of
   "sucre en poudre") must not sit next to a word naming another kind ("le sucre glace"). A
   preparation state ("le beurre liquide") or a name stating no kind ("crème liquide") is never
-  contradicted.
+  contradicted, nor is another name of the same kind (the pack's `sameVariety`: "le sucre
+  semoule" may be the "sucre en poudre" listed).
   The generator no longer links such a mention, and the check reports one that is linked. The
   rule is `contradictingQualifier` (import-core), on the language pack's new `varietyWord`.
 - `mention-contradicts-list` (#76): a step mention left as text stating demonstrably more than
   every list line naming it, in the same unit, is reported (`contradictedTextMentions`, on the
-  `contradictingQuantity` rule). A quantity in another unit cannot be compared: it is the
+  `contradictingQuantity` rule), compared with every list line whose name holds the mention's
+  words, not only the one owning its phrase. A quantity in another unit cannot be compared: it is the
   generator's new non-blocking diagnostic `mention-quantity-uncompared`. Which quantity is right
   is never guessed.
 

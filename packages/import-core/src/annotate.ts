@@ -568,7 +568,13 @@ export function contradictingQualifier(name: string, written: string, before: st
     ? /^\s*([\p{L}'’-]+)/u.exec(normalizeTypography(after))?.[1]
     : /([\p{L}'’-]+)\s*$/u.exec(normalizeTypography(before))?.[1];
   if (!word || !pack.vocabulary.varietyWord.test(word)) return null;
-  return stems(word).every((s) => own.includes(s)) ? null : word;
+  if (stems(word).every((s) => own.includes(s))) return null;
+  // "le sucre semoule" may be the "sucre en poudre" listed: one kind under two names.
+  const words = normalizeTypography(written).toLowerCase().split(/\s+/);
+  const head = pack.headFirst(words) ? words[0] : words[words.length - 1];
+  const same = head === undefined ? undefined : (pack.vocabulary.sameVariety[head] ?? pack.vocabulary.sameVariety[pack.pluralVariant(head)]);
+  if (same?.test(word) && dropped.some((w) => same.test(w))) return null;
+  return word;
 }
 
 /** A list line's quantity for one ingredient, as `contradictedTextMentions` compares it. */
@@ -601,7 +607,8 @@ export interface ContradictedMention {
  * The mentions outside markup in `lines` (`mentionSpans` over the names of `listed`) whose
  * stated quantity contradicts every list line they may name (`contradictingQuantity`). A list
  * name the qualifier next to the mention excludes (`contradictingQualifier`) is not one it may
- * name, and a mention followed by the "of" word may name a longer ingredient no list line holds
+ * name; a list name holding the mention's words is one it may name too, whether it owns the
+ * phrase or not. A mention followed by the "of" word may name a longer ingredient no list line holds
  * ("beurre de cacahuète"): it is not read.
  */
 export function contradictedTextMentions(lines: string[], listed: ReadonlyMap<string, ListedQuantity[]>, pack: LanguagePack): ContradictedMention[] {
@@ -611,7 +618,12 @@ export function contradictedTextMentions(lines: string[], listed: ReadonlyMap<st
     const after = text.slice(span.at + span.written.length);
     const next = /^\s+(\S+)/u.exec(after)?.[1] ?? '';
     if (pack.vocabulary.ofWord.test(next) || pack.vocabulary.elidedOf.test(next)) return [];
-    const quantities = span.names
+    // Every list line whose name holds the mention may be the one it names, the owner of its
+    // phrase or not: "2 cuillères de lait" may be the "quelques cuillères de lait froid" listed
+    // as well as the "12 cl de lait tiède" owning "lait".
+    const phrase = new RegExp(String.raw`(?<![\p{L}\p{N}])${escapeRe(normalizeTypography(span.written))}(?![\p{L}\p{N}])`, 'iu');
+    const holders = [...listed.keys()].filter((n) => !span.names.includes(n) && phrase.test(normalizeTypography(n)));
+    const quantities = [...span.names, ...holders]
       .filter((n) => contradictingQualifier(n, span.written, lead, after, pack) === null)
       .flatMap((n) => listed.get(n) ?? []);
     const stated = quantities.map((q) => contradictingQuantity(lead, q.amount, q.unit, pack));

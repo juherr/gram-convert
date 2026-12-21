@@ -750,6 +750,7 @@ describe('checkFaithfulness and a qualifier naming another kind (#54)', () => {
     const draft = draftOf(html);
 
     expect(draft.gram).toContain(`Tamisez le @sucre glace{${amount}}.`);
+    // "sucre" is a phrase of both lines: the shortened mention stays text.
     expect(draft.gram).toContain('Ajoutez le sucre semoule petit à petit.');
     expect(draft.gram).not.toContain('@sucre en poudre:sucre');
     expect(codes(check(html, draft))).toEqual([]);
@@ -772,6 +773,15 @@ describe('checkFaithfulness and a qualifier naming another kind (#54)', () => {
     expect(ingredientErrors(check(html, draft, { gram }))).toEqual([
       { code: 'qualifier-contradicts-name', source: 'sucre', detail: 'sucre-en-poudre: shown as "sucre" next to "glace"' },
     ]);
+  });
+
+  it.each(['semoule', 'blanc'])('links a mention qualified by another name of the same kind: sucre %s', (word) => {
+    const html = recipe(['200 g de farine', '100 g de sucre en poudre'], `Mélangez la farine et le sucre ${word}.`);
+    const draft = draftOf(html);
+
+    expect(draft.gram).toContain(`le @sucre en poudre:sucre{100 g} ${word}.`);
+    expect(draft.diagnostics).toEqual([]);
+    expect(codes(check(html, draft))).toEqual([]);
   });
 
   it('accepts a shortened mention next to a word naming no other kind', () => {
@@ -812,6 +822,18 @@ describe('checkFaithfulness and a mention left as text stating another quantity 
   it('never compares a mention whose qualifier names another kind with the list line', () => {
     const html = recipe(['70 g de sucre en poudre', '2 œufs'], 'Battez les œufs avec le sucre.', 'Tamisez 100 g de sucre glace.');
     expect(check(html, draftOf(html)).errors.filter((e) => e.code === 'mention-contradicts-list')).toEqual([]);
+  });
+
+  it.each([
+    ['sucre', ['250 g de farine', 'quelques cuillères à soupe de sucre', '100 g de sucre en poudre'], 'Mélangez la farine et le sucre en poudre.', 'Saupoudrez de 2 cuillères à soupe de sucre.'],
+    ['lait', ['12 cl de lait tiède', '300 g de farine', 'quelques cuillères à soupe de lait froid'], 'Mélangez le lait tiède et la farine.', 'Badigeonnez avec 2 cuillères à soupe de lait.'],
+  ])('compares a mention of %s with every list line holding its words, not only the one owning it', (_, items, ...steps) => {
+    const html = recipe(items, ...steps);
+    const draft = draftOf(html);
+
+    // Another line may account for the spoons: neither a blocking error nor a review item.
+    expect(draft.diagnostics).toEqual([]);
+    expect(check(html, draft).errors.filter((e) => e.code === 'mention-contradicts-list')).toEqual([]);
   });
 
   it('never reads a longer name holding the ingredient as a mention of it', () => {

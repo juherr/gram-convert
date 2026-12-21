@@ -133,6 +133,12 @@ export interface LanguageVocabulary {
    * naming another kind is not that mention's.
    */
   varietyWord: RegExp;
+  /**
+   * Variety words naming one same kind of an ingredient, keyed by its head word
+   * (lower case, singular): "sucre semoule", "sucre en poudre" and "sucre blanc" are one sugar,
+   * so a mention qualified by one may name a list line holding another.
+   */
+  sameVariety: Readonly<Record<string, RegExp>>;
   /** The imperative that adds an ingredient, keyed by the ingredient's head word. */
   seasoningVerb: Readonly<Record<string, string>>;
   /** A clause holding it is a step done only under a condition. */
