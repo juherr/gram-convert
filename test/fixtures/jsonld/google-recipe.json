@@ -1,0 +1,51 @@
+{
+  "@context": "https://schema.org",
+  "@type": "Recipe",
+  "name": "Gâteau au yaourt",
+  "description": "Un gâteau moelleux, mesuré au pot de yaourt.",
+  "url": "https://example.test/gateau-au-yaourt/",
+  "image": [
+    { "@type": "ImageObject", "url": "https://example.test/media/gateau-1x1.jpg", "width": 1200, "height": 1200 },
+    "https://example.test/media/gateau-16x9.jpg"
+  ],
+  "author": [
+    { "@type": "Person", "name": "Ana", "url": "https://example.test/auteurs/ana/", "sameAs": ["https://social.example.test/@ana"] },
+    { "@type": "Organization", "name": "Carnet d'essai" }
+  ],
+  "datePublished": "2024-03-02T09:15:00+01:00",
+  "dateModified": "2024-04-10",
+  "inLanguage": "fr-FR",
+  "recipeCategory": "Dessert",
+  "recipeCuisine": ["Française", "Familiale"],
+  "keywords": "gâteau, yaourt, goûter",
+  "recipeYield": ["8", "1 gâteau de 22 cm"],
+  "prepTime": "PT15M",
+  "cookTime": "PT35M",
+  "totalTime": "PT50M",
+  "aggregateRating": { "@type": "AggregateRating", "ratingValue": "4.6", "ratingCount": "27" },
+  "nutrition": { "@type": "NutritionInformation", "calories": "310 kcal" },
+  "video": {
+    "@type": "VideoObject",
+    "name": "Le gâteau au yaourt en deux minutes",
+    "contentUrl": "https://example.test/media/gateau.mp4",
+    "thumbnailUrl": "https://example.test/media/gateau-video.jpg",
+    "uploadDate": "2024-03-02T09:15:00+01:00"
+  },
+  "recipeIngredient": ["1 pot de yaourt nature", "3 œufs", "200 g de farine", "150 g de sucre"],
+  "recipeInstructions": [
+    {
+      "@type": "HowToStep",
+      "name": "Préparer la pâte",
+      "text": "Mélanger le yaourt, les œufs et le sucre, puis ajouter la farine.",
+      "url": "https://example.test/gateau-au-yaourt/#etape-1",
+      "image": "https://example.test/media/etape-1.jpg"
+    },
+    {
+      "@type": "HowToStep",
+      "name": "Cuire",
+      "text": "Cuire 35 minutes à 180°C.",
+      "url": "https://example.test/gateau-au-yaourt/#etape-2",
+      "video": { "@type": "Clip", "name": "Cuisson", "startOffset": 30, "endOffset": 45 }
+    }
+  ]
+}

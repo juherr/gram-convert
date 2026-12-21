@@ -8,7 +8,9 @@ import { cleanRegistryName } from '@gram-lang/kitchen';
 import type { LanguagePack, LanguageVocabulary } from './language/types.js';
 import { withinOneEdit } from './text/edit-distance.js';
 import { normalizeTypography } from './text/typography.js';
-import { contradictingQuantity, listAmount } from './contradiction.js';
+import { contradictingQuantity, exceedsQuantity, listAmount } from './contradiction.js';
+import type { CompiledAmount } from '@gram-convert/core';
+import type { QuantityBefore } from './language/types.js';
 
 export interface Rewrite {
   from: string;
@@ -542,6 +544,130 @@ const wordCount = (forms: string[]) => (forms[0] ?? '').split(/\s+/).length;
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+/**
+ * The qualifier written next to a mention that shortens `name`, when it names another kind of
+ * the ingredient than `name` does; null otherwise. The mention `written` dropped some of the
+ * name's words ("sucre" of "sucre en poudre"), and the word on that side of the mention (after
+ * it when the language puts the head noun first, before it otherwise: `pack.headFirst`) is a
+ * variety word (`varietyWord`) the name does not hold, while the words it dropped hold one
+ * too: "le sucre glace" names icing sugar, not "sucre en poudre". A name stating no kind
+ * ("gros oignon", "crème liquide") is never contradicted ("l'oignon rouge", "la crème
+ * entière"), nor is a word the name holds. `before` and `after` are the text around the mention.
+ */
+export function contradictingQualifier(name: string, written: string, before: string, after: string, pack: LanguagePack): string | null {
+  const stems = (text: string) => pack.contentWords(text).map((w) => pack.stem(w));
+  const own = stems(name);
+  const shown = new Set(stems(written));
+  // The name must state a kind itself, in the words the mention dropped: "crème liquide" says
+  // nothing of its fat, so "la crème entière" may be it.
+  const dropped = normalizeTypography(name)
+    .split(/\s+/)
+    .filter((w) => pack.vocabulary.varietyWord.test(w) && stems(w).some((s) => !shown.has(s)));
+  if (!dropped.length) return null;
+  const word = pack.headFirst(normalizeTypography(name).split(/\s+/))
+    ? /^\s*([\p{L}'’-]+)/u.exec(normalizeTypography(after))?.[1]
+    : /([\p{L}'’-]+)\s*$/u.exec(normalizeTypography(before))?.[1];
+  if (!word || !pack.vocabulary.varietyWord.test(word)) return null;
+  if (stems(word).every((s) => own.includes(s))) return null;
+  // "le sucre semoule" may be the "sucre en poudre" listed: one kind under two names.
+  const words = normalizeTypography(written).toLowerCase().split(/\s+/);
+  const head = pack.headFirst(words) ? words[0] : words[words.length - 1];
+  const same = head === undefined ? undefined : (pack.vocabulary.sameVariety[head] ?? pack.vocabulary.sameVariety[pack.pluralVariant(head)]);
+  if (same?.test(word) && dropped.some((w) => same.test(w))) return null;
+  return word;
+}
+
+/** Whether `name` is `written`, case and number of the last word aside. */
+function sameName(name: string, written: string, pack: LanguagePack): boolean {
+  const a = normalizeTypography(name).toLowerCase().split(/\s+/);
+  const b = normalizeTypography(written).toLowerCase().split(/\s+/);
+  if (a.length !== b.length || a.slice(0, -1).join(' ') !== b.slice(0, -1).join(' ')) return false;
+  const last = a[a.length - 1] ?? '';
+  const other = b[b.length - 1] ?? '';
+  return last === other || pack.pluralVariant(last).toLowerCase() === other;
+}
+
+/** Whether `name` holds a variety word (`varietyWord`) the mention `written` does not write. */
+function statesUnwrittenKind(name: string, written: string, pack: LanguagePack): boolean {
+  const shown = new Set(pack.contentWords(written).map((w) => pack.stem(w)));
+  return normalizeTypography(name)
+    .split(/\s+/)
+    .some((w) => pack.vocabulary.varietyWord.test(w) && pack.contentWords(w).some((c) => !shown.has(pack.stem(c))));
+}
+
+/** A list line's quantity for one ingredient, as `contradictedTextMentions` compares it. */
+export interface ListedQuantity {
+  id: string;
+  amount: CompiledAmount;
+  unit: string | null;
+  /** The quantity as the list writes it ("200 g"). */
+  shown: string;
+}
+
+/** A mention left as text whose stated quantity contradicts every list line it may name. */
+export interface ContradictedMention {
+  line: number;
+  at: number;
+  written: string;
+  /** The ids of the list lines it may name. */
+  ids: string[];
+  stated: QuantityBefore;
+  /** The list quantities it contradicts, as written. */
+  listed: string[];
+  /**
+   * It states demonstrably more than each of them (`exceedsQuantity`); otherwise the
+   * quantities cannot be compared (another unit), and which is right is the reviewer's call.
+   */
+  overage: boolean;
+}
+
+/**
+ * The mentions outside markup in `lines` (`mentionSpans` over the names of `listed`) whose
+ * stated quantity contradicts every list line they may name (`contradictingQuantity`). A list
+ * name the qualifier next to the mention excludes (`contradictingQualifier`) is not one it may
+ * name; a list name holding the mention's head noun is one it may name too, whether it owns
+ * the phrase or not; but when a list line is named exactly as the mention is written, a list
+ * name stating a kind (`varietyWord`) the mention does not write is not one it names. A mention followed by the "of" word may name a longer ingredient no list line holds
+ * ("beurre de cacahuète"): it is not read.
+ */
+export function contradictedTextMentions(lines: string[], listed: ReadonlyMap<string, ListedQuantity[]>, pack: LanguagePack): ContradictedMention[] {
+  return mentionSpans(lines, [...listed.keys()], pack).flatMap((span): ContradictedMention[] => {
+    const text = normalizeTypography(lines[span.line] ?? '');
+    const lead = text.slice(0, span.at);
+    const after = text.slice(span.at + span.written.length);
+    const next = /^\s+(\S+)/u.exec(after)?.[1] ?? '';
+    if (pack.vocabulary.ofWord.test(next) || pack.vocabulary.elidedOf.test(next)) return [];
+    // Every list line whose name holds the mention's head noun may be the one it names, the
+    // owner of its phrase or not: "2 cuillères de lait" may be the "quelques cuillères de lait
+    // froid" listed as well as the "12 cl de lait tiède" owning "lait", and "quelques cuillères
+    // de sucre en poudre" the "quelques cuillères à soupe de sucre" as well as "sucre en poudre".
+    const words = normalizeTypography(span.written).split(/\s+/);
+    const head = (pack.headFirst(words) ? words[0] : words[words.length - 1]) ?? '';
+    const phrase = new RegExp(String.raw`(?<![\p{L}\p{N}])(?:${[head, pack.pluralVariant(head)].map(escapeRe).join('|')})(?![\p{L}\p{N}])`, 'iu');
+    const holders = [...listed.keys()].filter((n) => !span.names.includes(n) && phrase.test(normalizeTypography(n)));
+    const names = [...span.names, ...holders].filter((n) => contradictingQualifier(n, span.written, lead, after, pack) === null);
+    // A list line named exactly as the mention is written is the one it names, over a line
+    // stating a kind it does not write: "150 g de sucre" is the "100 g de sucre" listed, not the
+    // "200 g de sucre glace".
+    const exact = names.some((n) => sameName(n, span.written, pack));
+    const quantities = names.filter((n) => !exact || !statesUnwrittenKind(n, span.written, pack)).flatMap((n) => listed.get(n) ?? []);
+    const stated = quantities.map((q) => contradictingQuantity(lead, q.amount, q.unit, pack));
+    const [first] = stated;
+    if (!first || stated.some((s) => s === null)) return [];
+    return [
+      {
+        line: span.line,
+        at: span.at,
+        written: span.written,
+        ids: [...new Set(quantities.map((q) => q.id))],
+        stated: first,
+        listed: quantities.map((q) => q.shown),
+        overage: quantities.every((q, i) => exceedsQuantity(stated[i] ?? first, q.amount, q.unit, pack)),
+      },
+    ];
+  });
+}
+
 /** A list line's quantity, as a step text may state it. */
 type StatedQuantity = { amount: string | null; unit: string | null };
 
@@ -621,6 +747,8 @@ export function linkIngredient(
           if (!outsideMarkup(text, at, m[0].length) || skip(text, at)) continue;
           // The written form becomes the markup's alias: one Gram would misread is never chosen.
           if (!writableName(m[0])) continue;
+          // A qualifier naming another kind of the ingredient: the mention is not this line's.
+          if (contradictingQualifier(name, m[0], text.slice(0, at), text.slice(at + m[0].length), pack) !== null) continue;
           const mention = { i, at, written: m[0] };
           // A parenthetical is often an aside or an alternative: the last resort, after every
           // phrase of the name.

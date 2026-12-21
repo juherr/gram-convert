@@ -34,6 +34,7 @@ describe('pattern fields', () => {
     ['partWord', 'seeds', 'leaves'],
     ['wholePartWord', 'yolks', 'eggs'],
     ['flavourWord', 'essence', 'extract'],
+    ['varietyWord', 'icing', 'melted'],
     ['conditional', 'if needed', 'even if warm'],
     ['exclusion', 'except the parsnip', 'set the parsnip aside'],
     ['servingsInHeading', 'serves about 6', 'for the sauce'],

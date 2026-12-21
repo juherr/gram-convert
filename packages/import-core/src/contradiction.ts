@@ -50,3 +50,15 @@ export function contradictingQuantity(
     (stated.unit !== null && !pack.sameUnitWord(stated.unit, unit)) || (said !== null && (amount === 'text' || said.max > amount.max + 1e-9));
   return contradicts ? stated : null;
 }
+
+/**
+ * Whether a quantity `contradictingQuantity` found states demonstrably more than `amount` and
+ * `unit`: the same unit (or none on either side) and a larger amount. Another unit, or a list
+ * amount written as text, cannot be compared without a conversion, which is never guessed.
+ */
+export function exceedsQuantity(stated: QuantityBefore, amount: CompiledAmount, unit: string | null, pack: LanguagePack): boolean {
+  if (amount === null || amount === 'text') return false;
+  const sameUnit = stated.unit === null ? unit === null : unit !== null && pack.sameUnitWord(stated.unit, unit);
+  const said = sourceAmount(stated.amount, pack);
+  return sameUnit && said !== null && said.max > amount.max + 1e-9;
+}

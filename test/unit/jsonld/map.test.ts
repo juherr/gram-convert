@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { languagePack, type SourceMetadata } from '@gram-convert/import-core';
+import { isLanguageTag, languagePack, type SourceMetadata } from '@gram-convert/import-core';
 import { mapJsonLdRecipe, MOVED_SECTION_REASON, MOVED_STEP_REASON, readJsonLd, type JsonLdDraft } from '@gram-convert/import-jsonld';
 
 const fr = languagePack('fr');
@@ -109,6 +109,35 @@ Cuire les crêpes ~_{1-2 minutes} de chaque côté dans une poêle chaude.
       expect.objectContaining({ code: 'language-mismatch', severity: 'warning', location: pointer('/inLanguage') }),
     ]);
     expect(map(recipe({ inLanguage: 'fr-FR', recipeInstructions: ['Cuire.'] })).diagnostics).toEqual([]);
+  });
+
+  it('writes the source language tag when it names the pack’s language, region included (#100)', () => {
+    expect(map(recipe({ inLanguage: 'fr-FR', recipeInstructions: ['Cuire.'] })).gram).toContain('\nlanguage: fr-FR\n');
+    expect(map(recipe({ inLanguage: 'en-GB', recipeInstructions: ['Cuire.'] })).gram).toContain('\nlanguage: fr\n');
+    expect(map(recipe({ inLanguage: 'fr FR', recipeInstructions: ['Cuire.'] })).gram).toContain('\nlanguage: fr\n');
+    expect(map(recipe({ inLanguage: 'fr-x', recipeInstructions: ['Cuire.'] })).gram).toContain('\nlanguage: fr\n');
+    expect(map(recipe({ inLanguage: 'fr-x-carnet', recipeInstructions: ['Cuire.'] })).gram).toContain('\nlanguage: fr-x-carnet\n');
+  });
+
+  it.each([
+    ['fr-FR', true],
+    ['fr-x-a', true],
+    ['fr-u-ca-gregory', true],
+    ['fr-x', false],
+    ['fr-u', false],
+    ['fr-u-x-carnet', false],
+    ['fr-u-a', false],
+    ['fr-u-ca-u-nu', false],
+    ['en-a-bc-a-de', false],
+    ['fr-1996-1996', false],
+    ['fr-FR-FR', false],
+    ['fr--FR', false],
+    ['i-klingon', false],
+    // Structural only: no subtag is looked up in the IANA registry.
+    ['fr-QQ', true],
+  ])('isLanguageTag(%j) is %s (structure of a Unicode BCP 47 locale identifier)', (tag, ok) => {
+    expect(isLanguageTag(tag)).toBe(ok);
+    expect(map(recipe({ recipeInstructions: ['Cuire.'] })).gram).toContain('\nlanguage: fr\n');
   });
 
   it('keeps an ingredient Gram cannot declare in the article, and reports an unplaced "+" quantity', () => {

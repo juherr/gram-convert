@@ -35,6 +35,7 @@ describe('pattern fields', () => {
     ['partWord', 'graines', 'feuilles'],
     ['wholePartWord', 'jaunes', 'oeufs'],
     ['flavourWord', 'arôme', 'aromate'],
+    ['varietyWord', 'glace', 'fondu'],
     ['conditional', 'si besoin', 'même si tiède'],
     ['exclusion', 'sauf le panais', 'mettez à part le panais'],
     ['servingsInHeading', 'pour environ 6', 'pour la sauce'],

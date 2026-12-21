@@ -152,9 +152,10 @@ function readRecipe(node: Node, pointer: string): JsonLdRecipe {
   /**
    * Text values, or the named property of the nodes given instead (`Person.name`,
    * `ImageObject.url`); every other property of such a node (an author's `url` or `sameAs`, an
-   * image's `caption` or `width`…) is a located loss.
+   * image's `caption` or `width`…) is a located loss. So is the type of a node that is not
+   * `type` (an `Organization` author): what reads the text takes it for one.
    */
-  const named = (key: string, what: string, property: string): JsonLdText[] => {
+  const named = (key: string, what: string, property: string, type?: string): JsonLdText[] => {
     if (!(key in node)) return [];
     return asList(node[key], at(pointer, key)).flatMap(([value, where]): JsonLdText[] => {
       if (typeof value === 'string' && value.trim() !== '') return [{ text: value, pointer: where }];
@@ -162,6 +163,7 @@ function readRecipe(node: Node, pointer: string): JsonLdRecipe {
         for (const other of Object.keys(value)) {
           if (!other.startsWith('@') && other !== property) lose(`${what} ${other}`, 'unmapped', at(where, other));
         }
+        if (type !== undefined && '@type' in value && !isA(value, type)) lose(`${what} @type ${show(value['@type'])}`, 'type', at(where, '@type'));
         return [{ text: value[property], pointer: at(where, property) }];
       }
       lose(`${what} ${show(value)}`, 'unreadable', where);
@@ -181,7 +183,7 @@ function readRecipe(node: Node, pointer: string): JsonLdRecipe {
     category: texts('recipeCategory', 'category'),
     cuisine: texts('recipeCuisine', 'cuisine'),
     keywords: texts('keywords', 'keywords'),
-    authors: named('author', 'author', 'name'),
+    authors: named('author', 'author', 'name', 'Person'),
     images: named('image', 'image', 'url'),
     losses,
   };

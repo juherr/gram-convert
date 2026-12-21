@@ -144,6 +144,12 @@ describe('generateDraft for a list line offering two alternatives', () => {
     expect(bodyOf(draft)).toContain('Graissez le moule avec 1 cuillère à soupe de beurre.');
     expect(shopping(compiledOf(draft))).toEqual({ [ALT]: '200 g', sucre: '100 g' });
     expect(check(html, draft).errors.filter((e) => e.code === 'quantity-contradicts-text')).toEqual([]);
+    // Whether the greasing spoon comes out of the list's 200 g cannot be told: a non-blocking
+    // diagnostic, never a blocking error.
+    expect(check(html, draft).errors.filter((e) => e.code === 'mention-contradicts-list')).toEqual([]);
+    expect(draft.diagnostics).toEqual([
+      { code: 'mention-quantity-uncompared', detail: 'method line 1 of 3: a quantity the list line 1 states in another unit' },
+    ]);
   });
 
   it('never anchors an alternative on a phrase another list line names', () => {
@@ -179,29 +185,34 @@ describe('generateDraft for a list line offering two alternatives', () => {
 describe('generateDraft for a later mention of the other alternative stating its own quantity', () => {
   // A reference carries no quantity, so the check cannot compare it with the text: a mention
   // whose text contradicts the list quantity (`contradictingQuantity`) never becomes one, and
-  // stays text as a repeated mention of a single-name ingredient does.
+  // stays text as a repeated mention of a single-name ingredient does. The check reports it
+  // (`mention-contradicts-list`) without guessing which quantity is right.
   it.each([
     {
       label: 'a larger amount of the second alternative in a later step',
       steps: ['Faites fondre le beurre.', 'Ajoutez le sucre puis 300 g de margarine.'],
       body: ['Faites fondre le @beurre ou margarine:beurre{200 g}.', 'Ajoutez le @sucre{100 g} puis 300 g de margarine.'],
+      reported: ['margarine', 'method step 2 of 2 says "300 g de", the list says "200 g"'],
     },
     {
       label: 'a larger amount of the first alternative in a later step',
       steps: ['Faites fondre la margarine.', 'Ajoutez le sucre puis 300 g de beurre.'],
       body: ['Faites fondre la @beurre ou margarine:margarine{200 g}.', 'Ajoutez le @sucre{100 g} puis 300 g de beurre.'],
+      reported: ['beurre', 'method step 2 of 2 says "300 g de", the list says "200 g"'],
     },
     {
       label: 'a larger amount in the step of the definition',
       steps: ['Faites fondre le beurre puis 300 g de margarine.', 'Ajoutez le sucre.'],
       body: ['Faites fondre le @beurre ou margarine:beurre{200 g} puis 300 g de margarine.', 'Ajoutez le @sucre{100 g}.'],
+      reported: ['margarine', 'method step 1 of 2 says "300 g de", the list says "200 g"'],
     },
     {
       label: 'another unit',
       steps: ['Faites fondre le beurre.', 'Ajoutez le sucre puis 2 cuillères à soupe de margarine.'],
       body: ['Faites fondre le @beurre ou margarine:beurre{200 g}.', 'Ajoutez le @sucre{100 g} puis 2 cuillères à soupe de margarine.'],
+      reported: null,
     },
-  ])('leaves as text a mention whose quantity contradicts the list line: $label', ({ steps: lines, body }) => {
+  ])('leaves as text, and reports, a mention whose quantity contradicts the list line: $label', ({ steps: lines, body, reported }) => {
     const html = ingredients() + steps(...lines);
     const draft = draftOf(html);
 
@@ -209,7 +220,15 @@ describe('generateDraft for a later mention of the other alternative stating its
     const compiled = compiledOf(draft);
     expect(usagesOf(compiled).filter((u) => u.reference)).toEqual([]);
     expect(shopping(compiled)).toEqual({ [ALT]: '200 g', sucre: '100 g' });
-    expect(check(html, draft).errors).toEqual([]);
+    if (reported === null) {
+      // Another unit cannot be compared: a non-blocking diagnostic.
+      expect(check(html, draft).errors).toEqual([]);
+      expect(draft.diagnostics.map((d) => d.code)).toEqual(['mention-quantity-uncompared']);
+      return;
+    }
+    const [source, said] = reported;
+    expect(check(html, draft).errors).toEqual([{ code: 'mention-contradicts-list', source, detail: `${ALT}: ${said}` }]);
+    expect(draft.diagnostics).toEqual([]);
   });
 
   it('refers to the next mention of that alternative whose text contradicts nothing', () => {
@@ -225,7 +244,9 @@ describe('generateDraft for a later mention of the other alternative stating its
     );
     const compiled = compiledOf(draft);
     expect(shopping(compiled)).toEqual({ [ALT]: '200 g', sucre: '100 g' });
-    expect(check(html, draft).errors).toEqual([]);
+    expect(check(html, draft).errors).toEqual([
+      { code: 'mention-contradicts-list', source: 'margarine', detail: `${ALT}: method step 2 of 3 says "300 g de", the list says "200 g"` },
+    ]);
   });
 
   it('refers to a mention stating part of the list quantity', () => {

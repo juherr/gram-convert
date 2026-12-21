@@ -18,6 +18,24 @@ const list = (vs: string[]) => `[${vs.map(q).join(', ')}]`;
 
 /** A BCP 47 language tag (`fr`, `en-GB`), the form of a language pack code. */
 const LANGUAGE_TAG = /^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$/;
+
+/**
+ * Whether a text is a language tag `documentFrontmatter` writes as `language`: of the form of a
+ * pack code (`LANGUAGE_TAG`) and structurally valid as a Unicode BCP 47 locale identifier (UTS
+ * #35), as ECMA-402's `Intl.getCanonicalLocales` checks it. So an extension singleton needs a
+ * subtag of 2 to 8 characters (`fr-u` and `fr-u-x-a` are not tags), the private-use `x` at least
+ * one subtag (`fr-x` is not, `fr-x-a` is), and no singleton or variant appears twice
+ * (`fr-u-ca-u-nu`). A structural check only: no subtag is looked up in the IANA registry, so
+ * `fr-QQ` passes, and the grandfathered tags (`i-klingon`) are refused.
+ */
+export function isLanguageTag(text: string): boolean {
+  if (!LANGUAGE_TAG.test(text)) return false;
+  try {
+    return Intl.getCanonicalLocales(text).length === 1;
+  } catch {
+    return false;
+  }
+}
 /** A portion count, as the language packs read it from a yield. */
 const PORTIONS = /^\d+$/;
 

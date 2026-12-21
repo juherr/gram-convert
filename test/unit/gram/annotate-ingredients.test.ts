@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { GRAM_NAME_RESERVED, gramQuantity, ingredientMarkup, ingredientSigil, linkIngredient, linkStatedQuantities } from '../../../packages/import-core/src/annotate.js';
+import { contradictingQualifier, GRAM_NAME_RESERVED, gramQuantity, ingredientMarkup, ingredientSigil, linkIngredient, linkStatedQuantities } from '../../../packages/import-core/src/annotate.js';
 import { runToolchain } from '../../../packages/core/src/toolchain.js';
 import type { IngredientSpec } from '../../../packages/import-core/src/annotate.js';
 import { en } from '../../../packages/import-core/src/language/en/index.js';
@@ -190,6 +190,70 @@ describe('linkIngredient and a phrase two list lines share', () => {
   it('never anchors the shared head noun on either line', () => {
     const others = { others: ['farine de riz'] };
     expect(linkIngredient(['Tamisez la farine.'], spec('farine de blé', '100', 'g'), fr, others).matched).toBeNull();
+  });
+});
+
+describe('linkIngredient and a qualifier after a shortened mention (#54)', () => {
+  it.each([
+    ['Tamisez le sucre glace.', 'sucre en poudre'],
+    ['Ajoutez le sucre glace petit à petit.', 'sucre semoule'],
+    ['Faites fondre le chocolat blanc.', 'chocolat noir'],
+    ['Ajoutez le beurre demi-sel.', 'beurre doux'],
+    ['Versez la crème écrémée.', 'crème entière'],
+  ])('never links %j to %s: the qualifier names another kind', (line, name) => {
+    expect(linkIngredient([line], spec(name, '70', 'g'), fr).matched).toBeNull();
+  });
+
+  it('links a later mention whose qualifier names no other kind', () => {
+    const result = linkIngredient(['Tamisez le sucre glace.', 'Ajoutez le sucre petit à petit.'], spec('sucre en poudre', '70', 'g'), fr);
+    expect(result.lines).toStrictEqual(['Tamisez le sucre glace.', 'Ajoutez le @sucre en poudre:sucre{70 g} petit à petit.']);
+  });
+
+  it.each([
+    ['Faites fondre le chocolat avec le beurre.', 'chocolat noir', 'chocolat'],
+    ['Faites fondre le chocolat noir.', 'chocolat noir', 'chocolat noir'],
+    ['Émincez l’oignon rouge.', 'gros oignon', 'oignon'],
+    ['Faites fondre le chocolat fondu.', 'chocolat noir', 'chocolat'],
+    ['Versez le beurre liquide.', 'beurre doux', 'beurre'],
+    ['Versez la crème liquide.', 'crème entière', 'crème'],
+    ['Versez la crème entière.', 'crème liquide', 'crème'],
+    ['Versez le lait entier.', 'lait de coco', 'lait'],
+    ['Ajoutez le sucre semoule petit à petit.', 'sucre en poudre', 'sucre'],
+    ['Ajoutez le sucre blanc.', 'sucre en poudre', 'sucre'],
+  ])('keeps linking %j to %s when nothing names another kind', (line, name, matched) => {
+    expect(linkIngredient([line], spec(name, '70', 'g'), fr).matched).toBe(matched);
+  });
+
+  it('reads the qualifier before the mention in a language that puts the head noun last', () => {
+    expect(linkIngredient(['Melt the white chocolate.'], spec('dark chocolate', '100', 'g'), en).matched).toBeNull();
+    expect(linkIngredient(['Melt the chocolate.'], spec('dark chocolate', '100', 'g'), en).matched).toBe('chocolate');
+    expect(linkIngredient(['Sift the icing sugar.'], spec('caster sugar', '100', 'g'), en).matched).toBeNull();
+  });
+});
+
+describe('contradictingQualifier', () => {
+  it('names the variety word next to a mention that dropped part of the name', () => {
+    expect(contradictingQualifier('sucre en poudre', 'sucre', 'Tamisez le ', ' glace.', fr)).toBe('glace');
+    expect(contradictingQualifier('dark chocolate', 'chocolate', 'Melt the white ', '.', en)).toBe('white');
+  });
+
+  it('is null for the whole name, a word the name holds, a dropped size adjective, or another word', () => {
+    expect(contradictingQualifier('sucre glace', 'sucre glace', 'Tamisez le ', '.', fr)).toBeNull();
+    expect(contradictingQualifier('chocolat noir ou blanc', 'chocolat', 'Faites fondre le ', ' blanc.', fr)).toBeNull();
+    expect(contradictingQualifier('gros oignon', 'oignon', 'Émincez l’', ' rouge.', fr)).toBeNull();
+    expect(contradictingQualifier('chocolat noir', 'chocolat', 'Faites fondre le ', ' au bain-marie.', fr)).toBeNull();
+    expect(contradictingQualifier('sucre en poudre', 'sucre', 'Ajoutez le ', ', puis la glace.', fr)).toBeNull();
+  });
+
+  it('is null for another name of the same kind', () => {
+    for (const word of ['semoule', 'blanc', 'cristal']) {
+      expect(contradictingQualifier('sucre en poudre', 'sucre', 'Ajoutez le ', ` ${word}.`, fr)).toBeNull();
+    }
+    expect(contradictingQualifier('sucres en poudre', 'sucres', 'Ajoutez les ', ' blancs.', fr)).toBeNull();
+    expect(contradictingQualifier('granulated sugar', 'sugar', 'Add the white ', '.', en)).toBeNull();
+    // Only for that ingredient: white chocolate is no powdered chocolate.
+    expect(contradictingQualifier('chocolat en poudre', 'chocolat', 'Faites fondre le ', ' blanc.', fr)).toBe('blanc');
+    expect(contradictingQualifier('sucre semoule', 'sucre', 'Tamisez le ', ' glace.', fr)).toBe('glace');
   });
 });
 

@@ -127,6 +127,18 @@ export interface LanguageVocabulary {
   wholePartWord: RegExp;
   /** A flavouring word before a flavour: steps name the flavour. */
   flavourWord: RegExp;
+  /**
+   * A qualifier naming one kind of an ingredient among others (a colour, a grind, a salting):
+   * written next to a shortened mention, it tells which kind the step uses, so a list line
+   * naming another kind is not that mention's.
+   */
+  varietyWord: RegExp;
+  /**
+   * Variety words naming one same kind of an ingredient, keyed by its head word
+   * (lower case, singular): "sucre semoule", "sucre en poudre" and "sucre blanc" are one sugar,
+   * so a mention qualified by one may name a list line holding another.
+   */
+  sameVariety: Readonly<Record<string, RegExp>>;
   /** The imperative that adds an ingredient, keyed by the ingredient's head word. */
   seasoningVerb: Readonly<Record<string, string>>;
   /** A clause holding it is a step done only under a condition. */
