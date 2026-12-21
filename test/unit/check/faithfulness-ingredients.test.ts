@@ -837,6 +837,17 @@ describe('checkFaithfulness and a mention left as text stating another quantity 
     expect(check(html, draft).errors.filter((e) => e.code === 'mention-contradicts-list')).toEqual([]);
   });
 
+  it('compares a mention naming one list line exactly with that line only, not another kind sharing its head noun', () => {
+    const html = recipe(['100 g de sucre', '200 g de sucre glace'], 'Battez le beurre avec le sucre.', 'Tamisez le sucre glace.', 'Ajoutez 150 g de sucre.');
+    const draft = draftOf(html);
+
+    expect(draft.gram).toContain('Ajoutez 150 g de sucre.');
+    // "sucre" is the "100 g de sucre" listed: "sucre glace" states a kind the mention does not.
+    expect(check(html, draft).errors.filter((e) => e.code === 'mention-contradicts-list')).toEqual([
+      { code: 'mention-contradicts-list', source: 'sucre', detail: 'sucre: method step 3 of 3 says "150 g de", the list says "100 g"' },
+    ]);
+  });
+
   it('never reads a longer name holding the ingredient as a mention of it', () => {
     const html = recipe(['50 g de beurre', '100 g de farine'], 'Mélangez la farine et le beurre.', 'Ajoutez 200 g de beurre de cacahuète.');
     expect(check(html, draftOf(html)).errors.filter((e) => e.code === 'mention-contradicts-list')).toEqual([]);

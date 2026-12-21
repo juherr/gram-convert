@@ -127,7 +127,15 @@ Cuire les crêpes ~_{1-2 minutes} de chaque côté dans une poêle chaude.
     ['fr-u', false],
     ['fr-u-x-carnet', false],
     ['fr-u-a', false],
-  ])('isLanguageTag(%j) is %s (RFC 5646 extensions and private use)', (tag, ok) => {
+    ['fr-u-ca-u-nu', false],
+    ['en-a-bc-a-de', false],
+    ['fr-1996-1996', false],
+    ['fr-FR-FR', false],
+    ['fr--FR', false],
+    ['i-klingon', false],
+    // Structural only: no subtag is looked up in the IANA registry.
+    ['fr-QQ', true],
+  ])('isLanguageTag(%j) is %s (structure of a Unicode BCP 47 locale identifier)', (tag, ok) => {
     expect(isLanguageTag(tag)).toBe(ok);
     expect(map(recipe({ recipeInstructions: ['Cuire.'] })).gram).toContain('\nlanguage: fr\n');
   });

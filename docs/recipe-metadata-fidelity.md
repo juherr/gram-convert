@@ -32,7 +32,7 @@ with the page URL the site would give, and checks that:
 | `author` type other than `Person` | not representable | published as `Person` | loss `type` at `/author/n/@type`; Gram (`author` holds names only) |
 | `author` `url`, `sameAs` | not representable | absent | loss `unmapped`; Gram |
 | `datePublished`, `dateModified` | `date`/`published`, `lastUpdated`/`updated` | same instant, in UTC | carried |
-| `inLanguage` | `language`, the source tag when it names the pack's language (`fr-FR`) | `inLanguage` | carried (the region was dropped before #100) |
+| `inLanguage` | `language`, the source tag when it names the pack's language (`fr-FR`) and is structurally valid (`isLanguageTag`: Unicode BCP 47, as `Intl.getCanonicalLocales` checks it, no registry lookup); otherwise the pack's code, with no loss yet (#130) | `inLanguage` | carried (the region was dropped before #100) |
 | `recipeCategory` | `category` (one) | `recipeCategory` | carried; a second value is a loss `list` |
 | `recipeCuisine` | `cuisine` (one, an astro-gram convention, not a Gram key) | `recipeCuisine` | carried; a second value is a loss `list` |
 | `keywords` | `tags` | `keywords` | carried |

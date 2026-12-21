@@ -577,6 +577,24 @@ export function contradictingQualifier(name: string, written: string, before: st
   return word;
 }
 
+/** Whether `name` is `written`, case and number of the last word aside. */
+function sameName(name: string, written: string, pack: LanguagePack): boolean {
+  const a = normalizeTypography(name).toLowerCase().split(/\s+/);
+  const b = normalizeTypography(written).toLowerCase().split(/\s+/);
+  if (a.length !== b.length || a.slice(0, -1).join(' ') !== b.slice(0, -1).join(' ')) return false;
+  const last = a[a.length - 1] ?? '';
+  const other = b[b.length - 1] ?? '';
+  return last === other || pack.pluralVariant(last).toLowerCase() === other;
+}
+
+/** Whether `name` holds a variety word (`varietyWord`) the mention `written` does not write. */
+function statesUnwrittenKind(name: string, written: string, pack: LanguagePack): boolean {
+  const shown = new Set(pack.contentWords(written).map((w) => pack.stem(w)));
+  return normalizeTypography(name)
+    .split(/\s+/)
+    .some((w) => pack.vocabulary.varietyWord.test(w) && pack.contentWords(w).some((c) => !shown.has(pack.stem(c))));
+}
+
 /** A list line's quantity for one ingredient, as `contradictedTextMentions` compares it. */
 export interface ListedQuantity {
   id: string;
@@ -608,7 +626,8 @@ export interface ContradictedMention {
  * stated quantity contradicts every list line they may name (`contradictingQuantity`). A list
  * name the qualifier next to the mention excludes (`contradictingQualifier`) is not one it may
  * name; a list name holding the mention's head noun is one it may name too, whether it owns
- * the phrase or not. A mention followed by the "of" word may name a longer ingredient no list line holds
+ * the phrase or not; but when a list line is named exactly as the mention is written, a list
+ * name stating a kind (`varietyWord`) the mention does not write is not one it names. A mention followed by the "of" word may name a longer ingredient no list line holds
  * ("beurre de cacahuète"): it is not read.
  */
 export function contradictedTextMentions(lines: string[], listed: ReadonlyMap<string, ListedQuantity[]>, pack: LanguagePack): ContradictedMention[] {
@@ -626,9 +645,12 @@ export function contradictedTextMentions(lines: string[], listed: ReadonlyMap<st
     const head = (pack.headFirst(words) ? words[0] : words[words.length - 1]) ?? '';
     const phrase = new RegExp(String.raw`(?<![\p{L}\p{N}])(?:${[head, pack.pluralVariant(head)].map(escapeRe).join('|')})(?![\p{L}\p{N}])`, 'iu');
     const holders = [...listed.keys()].filter((n) => !span.names.includes(n) && phrase.test(normalizeTypography(n)));
-    const quantities = [...span.names, ...holders]
-      .filter((n) => contradictingQualifier(n, span.written, lead, after, pack) === null)
-      .flatMap((n) => listed.get(n) ?? []);
+    const names = [...span.names, ...holders].filter((n) => contradictingQualifier(n, span.written, lead, after, pack) === null);
+    // A list line named exactly as the mention is written is the one it names, over a line
+    // stating a kind it does not write: "150 g de sucre" is the "100 g de sucre" listed, not the
+    // "200 g de sucre glace".
+    const exact = names.some((n) => sameName(n, span.written, pack));
+    const quantities = names.filter((n) => !exact || !statesUnwrittenKind(n, span.written, pack)).flatMap((n) => listed.get(n) ?? []);
     const stated = quantities.map((q) => contradictingQuantity(lead, q.amount, q.unit, pack));
     const [first] = stated;
     if (!first || stated.some((s) => s === null)) return [];
