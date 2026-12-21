@@ -1,5 +1,12 @@
 # @gram-convert/export-schema-org
 
+## 0.1.1
+
+### Patch Changes
+
+- Updated dependencies
+  - @gram-convert/core@0.1.1
+
 ## 0.1.0
 
 ### Minor Changes

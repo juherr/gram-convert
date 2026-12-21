@@ -1,7 +1,6 @@
 {
   "name": "@gram-convert/import-html",
-  "version": "0.1.0",
-  "private": true,
+  "version": "0.1.1",
   "description": "HTML import adapter: HTML to Line[], then the Line[] engine.",
   "license": "GPL-3.0-or-later",
   "author": "Julien Herr",
@@ -29,9 +28,9 @@
     "dist"
   ],
   "dependencies": {
-    "@gram-convert/core": "0.1.0",
-    "@gram-convert/import-core": "0.1.0",
-    "@gram-convert/import-text": "0.1.0",
+    "@gram-convert/core": "0.1.1",
+    "@gram-convert/import-core": "0.1.1",
+    "@gram-convert/import-text": "0.1.1",
     "parse5": "^8.1.1"
   }
 }

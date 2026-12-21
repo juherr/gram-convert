@@ -1,6 +1,6 @@
 {
   "name": "@gram-convert/core",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Diagnostics and losses, the official Gram toolchain (parse, compile, format, compose) and typed reads of its compiled model.",
   "license": "GPL-3.0-or-later",
   "author": "Julien Herr",

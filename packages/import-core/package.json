@@ -1,7 +1,6 @@
 {
   "name": "@gram-convert/import-core",
-  "version": "0.1.0",
-  "private": true,
+  "version": "0.1.1",
   "description": "Source-neutral import primitives: source metadata, frontmatter writer, language packs, annotation, review.",
   "license": "GPL-3.0-or-later",
   "author": "Julien Herr",
@@ -30,6 +29,6 @@
   ],
   "dependencies": {
     "@gram-lang/kitchen": "^1.7.1",
-    "@gram-convert/core": "0.1.0"
+    "@gram-convert/core": "0.1.1"
   }
 }

@@ -10,10 +10,21 @@ import { cleanBuild } from '../support/build.js';
 import { repoRoot } from '../support/workspaces.js';
 
 /**
- * The build side of the release workflow (#111) on the packages #112 publishes first, made
- * public for the plan only: scripts/release-pack.ts, release-consumer.ts (tarball mode) and
- * release-sbom.ts, run as release.yml runs them. The registry is reached for the Gram packages.
+ * The build side of the release workflow (#111) on every workspace package, all public since
+ * #115: scripts/release-plan.ts's plan, then release-pack.ts, release-consumer.ts (tarball mode,
+ * both executables included) and release-sbom.ts, run as release.yml runs them. The registry is
+ * reached for the Gram packages.
  */
+const PUBLISHED = [
+  '@gram-convert/cli',
+  '@gram-convert/core',
+  '@gram-convert/export-schema-org',
+  '@gram-convert/import-core',
+  '@gram-convert/import-html',
+  '@gram-convert/import-jsonld',
+  '@gram-convert/import-text',
+  '@gram-convert/wordpress',
+];
 const work = mkdtempSync(join(tmpdir(), 'gram-convert-release-'));
 const out = join(work, 'packages');
 const node = (script: string, ...args: string[]) =>
@@ -29,10 +40,8 @@ beforeAll(async () => {
   const build = await cleanBuild();
   expect(build.status, build.output).toBe(0);
   const manifest = (dir: string) => JSON.parse(readFileSync(join(repoRoot, dir, 'package.json'), 'utf8')) as Manifest;
-  const plan = releasePlan(
-    ['packages/export-schema-org', 'packages/core'].map((dir) => ({ dir, manifest: { ...manifest(dir), private: false } })),
-    undefined,
-  );
+  const root = JSON.parse(readFileSync(join(repoRoot, 'package.json'), 'utf8')) as { workspaces: string[] };
+  const plan = releasePlan(root.workspaces.map((dir) => ({ dir, manifest: manifest(dir) })), undefined);
   writeFileSync(join(work, 'plan.json'), JSON.stringify(plan));
   const pack = node('release-pack.ts', join(work, 'plan.json'), out);
   expect(pack.status, pack.stderr).toBe(0);
@@ -43,7 +52,17 @@ afterAll(() => rmSync(work, { recursive: true, force: true }));
 describe('release build', () => {
   it('packs in dependency order, with checksums', () => {
     const tarballs = JSON.parse(readFileSync(join(out, 'tarballs.json'), 'utf8')) as Tarballs;
-    expect(tarballs.tarballs.map((t) => t.name)).toEqual(['@gram-convert/core', '@gram-convert/export-schema-org']);
+    const names = tarballs.tarballs.map((t) => t.name);
+    expect([...names].sort()).toEqual(PUBLISHED);
+    // Each package comes after the internal packages it depends on.
+    const before = (a: string, b: string) => expect(names.indexOf(a), `${a} before ${b}`).toBeLessThan(names.indexOf(b));
+    before('@gram-convert/core', '@gram-convert/import-core');
+    before('@gram-convert/import-core', '@gram-convert/import-text');
+    before('@gram-convert/import-text', '@gram-convert/import-html');
+    before('@gram-convert/import-html', '@gram-convert/wordpress');
+    before('@gram-convert/import-core', '@gram-convert/import-jsonld');
+    before('@gram-convert/core', '@gram-convert/export-schema-org');
+    before('@gram-convert/core', '@gram-convert/cli');
     const sums = readFileSync(join(out, 'SHA256SUMS'), 'utf8').trim().split('\n');
     expect(sums.map((l) => l.split('  ')[1])).toEqual(tarballs.tarballs.map((t) => t.file));
     for (const t of tarballs.tarballs) expect(t.integrity).toMatch(/^sha512-/);
@@ -60,9 +79,14 @@ describe('release build', () => {
     }
   });
 
-  it('installs the tarballs in a fresh consumer and imports them under plain Node', () => {
+  it('installs the tarballs in a fresh consumer, imports them under plain Node and runs both executables', () => {
     const run = node('release-consumer.ts', out);
     expect(run.status, run.stderr).toBe(0);
+    expect(run.stdout).toContain('gram-convert export schema-org (@gram-convert/export-schema-org): exported');
+    expect(run.stdout).toContain('gram-convert import html (@gram-convert/import-html): converted');
+    expect(run.stdout).toContain('gram-convert import jsonld (@gram-convert/import-jsonld): converted');
+    expect(run.stdout).toContain('gram-convert alone (no adapter installed): exit 3, adapter-missing');
+    expect(run.stdout).toMatch(/wp2gram migrate: [1-9]\d* recipes/);
     expect(run.stdout).toContain('consumer check passed');
   });
 
@@ -72,7 +96,7 @@ describe('release build', () => {
     const bom = JSON.parse(readFileSync(join(out, 'sbom.cdx.json'), 'utf8')) as { bomFormat: string; metadata: { component: { name: string } }; components: { name: string }[] };
     expect(bom.bomFormat).toBe('CycloneDX');
     expect(bom.metadata.component.name).toBe('gram-convert');
-    expect(bom.components.map((c) => c.name)).toEqual(expect.arrayContaining(['@gram-convert/core', '@gram-convert/export-schema-org', '@gram-lang/kitchen']));
+    expect(bom.components.map((c) => c.name)).toEqual(expect.arrayContaining([...PUBLISHED, '@gram-lang/kitchen', 'parse5']));
     expect(JSON.stringify(bom)).not.toMatch(/file:/);
   });
 });

@@ -170,7 +170,16 @@ The release workflow's dry run is rehearsed on the branch before the `v0.1.0-nex
 #114: Changesets leaves pre-release mode and every package moves to `0.1.0`; `core` and
 `export-schema-org` are to be published under `latest` by the `v0.1.0` tag, now that
 astro-gram#221 consumed the pre-release and the corpus regression of #113 passed; astro-gram's feedback (distinct date refusals, `undefined`
-options) is in. Supported API, migration and evidence: `docs/releases/0.1.0.md`.
+options) is in. Supported API, migration and evidence: `docs/releases/0.1.0.md`. Published
+2026-12-20 (release run 50689342596); astro-gram moved to `^0.1.0` (astro-gram#222).
+
+#115: the six other packages (`import-core`, `import-text`, `import-html`, `import-jsonld`,
+`wordpress` with `wp2gram`, `cli` with `gram-convert`) lose `private` and every package moves to
+`0.1.1` (a patch: no API change). The release consumer (`scripts/release-consumer.ts`), on the
+tarballs and then on npm, also runs both commands: `gram-convert` with each adapter next to it,
+`gram-convert` alone (exit 3, `adapter-missing`) and `wp2gram` from inventory to a migrated
+corpus. The first version of each new package is published with a temporary `NPM_TOKEN`, then
+gets its trusted publisher (README *Releasing*).
 
 ### Later
 

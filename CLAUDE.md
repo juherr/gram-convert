@@ -46,7 +46,7 @@ written to the repository, and the acceptance tests print counts and codes only.
 The target pipeline is in `docs/architecture.md`: WXR parsing and inventory, extraction by source
 priority, Gram generation, official validation, a faithfulness check, then the corpus and its
 reports. The code is one npm workspace per package of ADR-0001 (`docs/adr/`), under `packages/`
-(`@gram-convert/<name>`, `core` and `export-schema-org` public since #112, the others private, one shared version, exact between them), whose dependency
+(`@gram-convert/<name>`, all public, `core` and `export-schema-org` since #112, the others since #115, one shared version, exact between them), whose dependency
 direction `npm run verify` enforces (`.dependency-cruiser.cjs`, `test/unit/boundaries.test.ts`):
 `core` ← `import-core` ← `import-text` ← `import-html` ← `wordpress`, `import-core` ←
 `import-jsonld` (no `import-text`, `import-html` or `wordpress`), and `core` ←
@@ -147,8 +147,9 @@ type-only imports.
   `package-lock.json` at the root is committed; edit it with `npx npm@11` (npm 10 drops the
   `libc` fields). CI's `dependencies-floor` job tests the floors.
 - **License**: every package is GPL-3.0-or-later, with no exception (ADR-0002); each package
-  directory carries a copy of the root `LICENSE`. `core` and `export-schema-org` are public since
-  #112; the others stay `private` until their first publication (#115).
+  directory carries a copy of the root `LICENSE`. Every package is public (`core` and
+  `export-schema-org` since #112, the others since #115): never put `"private": true` back on one
+  that npm holds.
 - **Changesets**: all packages share one version (`fixed` group); a change to what a package
   publishes (`src/`, `package.json`, `LICENSE`) comes with a changeset (`npx changeset`,
   `.changeset/README.md`). A change to a package's exported names updates
