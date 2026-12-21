@@ -14,7 +14,8 @@ import type { SegmentedPost } from './segment.js';
 import { listItems } from '@gram-convert/import-core';
 import { segmentPost } from './segment.js';
 import type { Amount } from '@gram-convert/import-core';
-import { contradictingQualifier, contradictingQuantity, listAmount, sourceAmount } from '@gram-convert/import-core';
+import { contradictedTextMentions, contradictingQualifier, contradictingQuantity, listAmount, sourceAmount } from '@gram-convert/import-core';
+import type { ListedQuantity } from '@gram-convert/import-core';
 import type { ImageResolver, LinkResolver } from './generate.js';
 import { mentionSpans, mentionsOf, sharesMentionPhrase } from '@gram-convert/import-core';
 import { relativeReference, SHARED_METHOD_AMBIGUOUS } from './generate.js';
@@ -217,6 +218,28 @@ function ingredientUsages(compiled: Compiled, pack: LanguagePack): { usages: Com
  */
 function mentionedAsText(method: string[], usages: CompiledUsage[], names: string[], pack: LanguagePack): Set<string> {
   return new Set(mentionSpans(textOnly(method, usages), names, pack).flatMap((span) => span.names));
+}
+
+/**
+ * Each list name's quantities by id, as the list lines state them (`statedFor`): what a mention
+ * left as text is compared with. A "+" line states no single quantity and is never compared.
+ */
+function listedQuantities<L extends { ids: string[]; parsed: ReturnType<LanguagePack['parseIngredientLine']> }>(
+  lines: readonly L[],
+  statedFor: (line: L, id: string) => Quantity,
+  pack: LanguagePack,
+): Map<string, ListedQuantity[]> {
+  const listed = new Map<string, ListedQuantity[]>();
+  for (const l of lines) {
+    const items = listItems(l.parsed, pack);
+    l.ids.forEach((id, i) => {
+      const name = (l.ids.length === items.length ? items[i]?.name : undefined) ?? l.parsed.name;
+      const q = statedFor(l, id);
+      const known = listed.get(name) ?? [];
+      listed.set(name, [...known, { id, amount: listAmount(q.amount, pack), unit: q.unit, shown: [q.amount, q.unit].filter(Boolean).join(' ') }]);
+    });
+  }
+  return listed;
 }
 
 /** The method with the text each usage shows blanked: what the steps leave as plain text. */
@@ -619,40 +642,17 @@ function checkIngredients(ctx: CheckContext): FaithfulnessReport['ingredients'] 
     }
   }
 
-  // A mention left as text must not state a quantity contradicting its list line either
-  // (`contradictingQuantity` again): a later "300 g de beurre" for a list's "200 g de beurre"
-  // escapes the check on usages. When several list lines name the ingredient, the mention
-  // contradicts only if it contradicts each of them; which quantity is right is not guessed. A
-  // mention followed by the "of" word may name a longer ingredient no list line holds ("beurre
-  // de cacahuète"): it is not read.
-  const listed = new Map<string, { id: string; amount: CompiledAmount; unit: string | null; shown: string }[]>();
-  for (const l of listLines) {
-    const items = listItems(l.parsed, pack);
-    l.ids.forEach((id, i) => {
-      const name = (l.ids.length === items.length ? items[i]?.name : undefined) ?? l.parsed.name;
-      const q = statedFor(l, id);
-      const known = listed.get(name) ?? [];
-      listed.set(name, [...known, { id, amount: listAmount(q.amount, pack), unit: q.unit, shown: [q.amount, q.unit].filter(Boolean).join(' ') }]);
-    });
-  }
-  const plain = textOnly(method, allUsages);
-  for (const span of mentionSpans(plain, [...listed.keys()], pack)) {
-    const text = normalizeTypography(plain[span.line] ?? '');
-    const lead = text.slice(0, span.at);
-    const next = /^\s+(\S+)/u.exec(text.slice(span.at + span.written.length))?.[1] ?? '';
-    if (pack.vocabulary.ofWord.test(next) || pack.vocabulary.elidedOf.test(next)) continue;
-    // A name the qualifier next to the mention excludes ("le sucre glace" for "sucre en
-    // poudre") is not the one it names: its quantity is not compared.
-    const after = text.slice(span.at + span.written.length);
-    const named = span.names.filter((n) => contradictingQualifier(n, span.written, lead, after, pack) === null);
-    const lines = named.flatMap((n) => listed.get(n) ?? []);
-    const stated = lines.map((q) => contradictingQuantity(lead, q.amount, q.unit, pack));
-    const [first] = stated;
-    if (!first || stated.some((s) => s === null)) continue;
+  // A mention left as text must not state demonstrably more than its list line either
+  // (`contradictedTextMentions`, on the `contradictingQuantity` rule): a later "300 g de beurre"
+  // for a list's "200 g de beurre" escapes the check on usages. Another unit ("une cuillère de
+  // farine" for 200 g) cannot be compared: the generator reports it as a non-blocking
+  // diagnostic (`mention-quantity-uncompared`), and which quantity is right is never guessed.
+  for (const m of contradictedTextMentions(textOnly(method, allUsages), listedQuantities(listLines, statedFor, pack), pack)) {
+    if (!m.overage) continue;
     errors.push({
       code: 'mention-contradicts-list',
-      source: span.written,
-      detail: `${[...new Set(lines.map((q) => q.id))].join(', ')}: method step ${span.line + 1} of ${method.length} says "${first.text}", the list says ${lines.map((q) => JSON.stringify(q.shown)).join(', ')}`,
+      source: m.written,
+      detail: `${m.ids.join(', ')}: method step ${m.line + 1} of ${method.length} says "${m.stated.text}", the list says ${m.listed.map((q) => JSON.stringify(q)).join(', ')}`,
     });
   }
 

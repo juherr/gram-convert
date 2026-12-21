@@ -99,6 +99,8 @@ export const REVIEW_ITEM_CLARIFY: Readonly<Record<ReviewItemCode, string>> = {
   'quantity-contradicts-text': 'Decide which quantity is right: the one in the list or the one the step text states.',
   'mention-contradicts-list':
     'Decide which quantity is right: the one in the list or the one this step text states for an ingredient left as text.',
+  'mention-quantity-uncompared':
+    'Decide whether this quantity, in another unit than the list line, comes out of the listed quantity or adds to it.',
   'qualifier-contradicts-name': 'Decide which list ingredient this mention names: the word next to it names another kind.',
   'group-without-steps': 'Decide which steps use this ingredient group, and use in one of them each list line the location names.',
   'ingredient-cross-group': "Decide which group's ingredient this step uses: the quantity sits on a mention another group also lists.",

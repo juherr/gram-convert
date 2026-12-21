@@ -531,7 +531,7 @@ describe('markdownToText', () => {
 });
 
 describe('checkFaithfulness on a mention whose text contradicts the list quantity', () => {
-  it('places the quantity on a later mention, and reports the earlier one left as text', () => {
+  it('places the quantity on a later mention, and leaves the earlier one in another unit to the reviewer', () => {
     const html = [
       '<strong>Ingrédients :</strong>',
       '- 200 g de farine',
@@ -543,13 +543,10 @@ describe('checkFaithfulness on a mention whose text contradicts the list quantit
     expect(draft.gram).toContain('Farinez le plan avec une cuillère à soupe de farine.');
     expect(draft.gram).toContain('Mélangez la @farine{200 g} et le @beurre{50 g}.');
     // The spoonful is another unit than the list's 200 g: whether it comes out of them is the
-    // reviewer's call, never guessed.
-    expect(ingredientErrors(check(html, draft))).toEqual([
-      {
-        code: 'mention-contradicts-list',
-        source: 'farine',
-        detail: 'farine: method step 1 of 2 says "une cuillère à soupe de", the list says "200 g"',
-      },
+    // reviewer's call, never guessed, so a non-blocking diagnostic and no blocking error.
+    expect(ingredientErrors(check(html, draft))).toEqual([]);
+    expect(draft.diagnostics).toEqual([
+      { code: 'mention-quantity-uncompared', detail: 'method line 1 of 2: a quantity the list line 1 states in another unit' },
     ]);
   });
 

@@ -6,7 +6,8 @@
 import { slugify } from '@gram-lang/kitchen';
 
 import { markdownLiteral } from '@gram-convert/import-core';
-import { listItems } from '@gram-convert/import-core';
+import { contradictedTextMentions, listAmount, listItems } from '@gram-convert/import-core';
+import type { ListedQuantity } from '@gram-convert/import-core';
 import { segmentPost, sourceIndex } from './segment.js';
 import type { Line } from './line.js';
 import type { IngredientIssue, IngredientLine, LanguagePack } from '@gram-convert/import-core';
@@ -491,7 +492,29 @@ export function generateDraft(
     notes.push(`moved to article (${OUTRO_REASON}): ${line.text}`);
     review.movedToArticle.push({ source: line.text, reason: OUTRO_REASON });
   }
+  // A mention left as text stating a quantity the list's cannot be compared with (another unit):
+  // not a proven contradiction, so a non-blocking diagnostic; an overage is the check's
+  // `mention-contradicts-list`. The detail names positions only.
+  const listLines = seg.groups.flatMap((g) => g.ingredients.map((ing) => pack.parseIngredientLine(ing.text)));
+  const listed = new Map<string, ListedQuantity[]>();
+  const lineOf = new Map<string, number>();
+  listLines.forEach((parsed, k) => {
+    for (const item of listItems(parsed, pack)) {
+      const id = slug(item.name);
+      if (!lineOf.has(id)) lineOf.set(id, k + 1);
+      const amount = parsed.plus.length ? null : item.amount;
+      const q = { id, amount: listAmount(amount, pack), unit: parsed.plus.length ? null : item.unit, shown: [amount, item.unit].filter(Boolean).join(' ') };
+      listed.set(item.name, [...(listed.get(item.name) ?? []), q]);
+    }
+  });
+  const uncompared = contradictedTextMentions(body, listed, pack)
+    .filter((m) => !m.overage)
+    .map((m): DraftDiagnostic => ({
+      code: 'mention-quantity-uncompared',
+      detail: `method line ${m.line + 1} of ${body.length}: a quantity the list line ${m.ids.map((id) => lineOf.get(id) ?? 0).join(', ')} states in another unit`,
+    }));
   const diagnostics: DraftDiagnostic[] = [
+    ...uncompared,
     ...seg.diagnostics.flatMap(({ code, detail }): DraftDiagnostic[] => (code === 'no-ingredient-group' ? [] : [{ code, detail }])),
     ...seg.listKindAmbiguous.map(({ detail }): DraftDiagnostic => ({ code: 'list-kind-ambiguous', detail })),
     ...(seg.trailingAmbiguous ? [{ code: 'trailing-text-ambiguous', detail: seg.trailingAmbiguous.detail } as const] : []),

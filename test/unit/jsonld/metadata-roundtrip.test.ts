@@ -111,7 +111,10 @@ describe('Google Recipe metadata across a JSON-LD migration (#100)', () => {
     expect(exported.value.url).toBe(PAGE);
     // The rebuilt values: Gram's shopping list and steps (their text is checked in import.test.ts).
     expect(exported.value.recipeIngredient).toEqual(['1 pot de yaourt nature', '3 œufs', '150 g sucre', '200 g farine']);
-    expect(exported.value.recipeInstructions).toHaveLength(2);
+    expect(exported.value.recipeInstructions).toEqual([
+      { '@type': 'HowToStep', text: 'Mélanger le yaourt, les œufs et le sucre, puis ajouter la farine.' },
+      { '@type': 'HowToStep', text: 'Cuire 35 min à 180 °C.' },
+    ]);
     // A step published by the exporter carries no name, image, video or source URL.
     for (const step of exported.value.recipeInstructions ?? []) expect(Object.keys(step).sort()).toEqual(['@type', 'text']);
   });

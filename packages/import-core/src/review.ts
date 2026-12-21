@@ -45,7 +45,13 @@ export interface ConversionReview {
 }
 
 /** Every code of a generator diagnostic, the only codes a review's `diagnostics` may hold. */
-export const REVIEW_DIAGNOSTIC_CODES = ['trailing-text-ambiguous', 'list-kind-ambiguous', 'list-in-steps', 'list-without-heading'] as const;
+export const REVIEW_DIAGNOSTIC_CODES = [
+  'trailing-text-ambiguous',
+  'list-kind-ambiguous',
+  'list-in-steps',
+  'list-without-heading',
+  'mention-quantity-uncompared',
+] as const;
 
 export type ReviewDiagnosticCode = (typeof REVIEW_DIAGNOSTIC_CODES)[number];
 

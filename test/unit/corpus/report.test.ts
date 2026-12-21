@@ -676,6 +676,7 @@ describe('review items', () => {
       'alias-unrelated': 0,
       'quantity-contradicts-text': 0,
       'mention-contradicts-list': 0,
+      'mention-quantity-uncompared': 0,
       'qualifier-contradicts-name': 0,
       'group-without-steps': 0,
       'ingredient-cross-group': 0,

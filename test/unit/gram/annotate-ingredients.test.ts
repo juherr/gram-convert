@@ -199,6 +199,7 @@ describe('linkIngredient and a qualifier after a shortened mention (#54)', () =>
     ['Ajoutez le sucre semoule petit à petit.', 'sucre en poudre'],
     ['Faites fondre le chocolat blanc.', 'chocolat noir'],
     ['Ajoutez le beurre demi-sel.', 'beurre doux'],
+    ['Versez la crème écrémée.', 'crème entière'],
   ])('never links %j to %s: the qualifier names another kind', (line, name) => {
     expect(linkIngredient([line], spec(name, '70', 'g'), fr).matched).toBeNull();
   });
@@ -214,6 +215,9 @@ describe('linkIngredient and a qualifier after a shortened mention (#54)', () =>
     ['Émincez l’oignon rouge.', 'gros oignon', 'oignon'],
     ['Faites fondre le chocolat fondu.', 'chocolat noir', 'chocolat'],
     ['Versez le beurre liquide.', 'beurre doux', 'beurre'],
+    ['Versez la crème liquide.', 'crème entière', 'crème'],
+    ['Versez la crème entière.', 'crème liquide', 'crème'],
+    ['Versez le lait entier.', 'lait de coco', 'lait'],
   ])('keeps linking %j to %s when nothing names another kind', (line, name, matched) => {
     expect(linkIngredient([line], spec(name, '70', 'g'), fr).matched).toBe(matched);
   });

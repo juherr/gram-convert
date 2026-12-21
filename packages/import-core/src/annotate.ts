@@ -8,7 +8,9 @@ import { cleanRegistryName } from '@gram-lang/kitchen';
 import type { LanguagePack, LanguageVocabulary } from './language/types.js';
 import { withinOneEdit } from './text/edit-distance.js';
 import { normalizeTypography } from './text/typography.js';
-import { contradictingQuantity, listAmount } from './contradiction.js';
+import { contradictingQuantity, exceedsQuantity, listAmount } from './contradiction.js';
+import type { CompiledAmount } from '@gram-convert/core';
+import type { QuantityBefore } from './language/types.js';
 
 export interface Rewrite {
   from: string;
@@ -547,23 +549,86 @@ const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
  * the ingredient than `name` does; null otherwise. The mention `written` dropped some of the
  * name's words ("sucre" of "sucre en poudre"), and the word on that side of the mention (after
  * it when the language puts the head noun first, before it otherwise: `pack.headFirst`) is a
- * variety word (`varietyWord`) the name does not hold: "le sucre glace" names icing sugar, not
- * caster sugar. A dropped size adjective names no kind ("gros oignon", "l'oignon rouge"), nor
- * does a word the name holds. `before` and `after` are the text around the mention.
+ * variety word (`varietyWord`) the name does not hold, while the words it dropped hold one
+ * too: "le sucre glace" names icing sugar, not "sucre en poudre". A name stating no kind
+ * ("gros oignon", "crème liquide") is never contradicted ("l'oignon rouge", "la crème
+ * entière"), nor is a word the name holds. `before` and `after` are the text around the mention.
  */
 export function contradictingQualifier(name: string, written: string, before: string, after: string, pack: LanguagePack): string | null {
   const stems = (text: string) => pack.contentWords(text).map((w) => pack.stem(w));
   const own = stems(name);
   const shown = new Set(stems(written));
+  // The name must state a kind itself, in the words the mention dropped: "crème liquide" says
+  // nothing of its fat, so "la crème entière" may be it.
   const dropped = normalizeTypography(name)
     .split(/\s+/)
-    .filter((w) => !pack.vocabulary.sizeAdjective.test(w) && stems(w).some((s) => !shown.has(s)));
+    .filter((w) => pack.vocabulary.varietyWord.test(w) && stems(w).some((s) => !shown.has(s)));
   if (!dropped.length) return null;
   const word = pack.headFirst(normalizeTypography(name).split(/\s+/))
     ? /^\s*([\p{L}'’-]+)/u.exec(normalizeTypography(after))?.[1]
     : /([\p{L}'’-]+)\s*$/u.exec(normalizeTypography(before))?.[1];
   if (!word || !pack.vocabulary.varietyWord.test(word)) return null;
   return stems(word).every((s) => own.includes(s)) ? null : word;
+}
+
+/** A list line's quantity for one ingredient, as `contradictedTextMentions` compares it. */
+export interface ListedQuantity {
+  id: string;
+  amount: CompiledAmount;
+  unit: string | null;
+  /** The quantity as the list writes it ("200 g"). */
+  shown: string;
+}
+
+/** A mention left as text whose stated quantity contradicts every list line it may name. */
+export interface ContradictedMention {
+  line: number;
+  at: number;
+  written: string;
+  /** The ids of the list lines it may name. */
+  ids: string[];
+  stated: QuantityBefore;
+  /** The list quantities it contradicts, as written. */
+  listed: string[];
+  /**
+   * It states demonstrably more than each of them (`exceedsQuantity`); otherwise the
+   * quantities cannot be compared (another unit), and which is right is the reviewer's call.
+   */
+  overage: boolean;
+}
+
+/**
+ * The mentions outside markup in `lines` (`mentionSpans` over the names of `listed`) whose
+ * stated quantity contradicts every list line they may name (`contradictingQuantity`). A list
+ * name the qualifier next to the mention excludes (`contradictingQualifier`) is not one it may
+ * name, and a mention followed by the "of" word may name a longer ingredient no list line holds
+ * ("beurre de cacahuète"): it is not read.
+ */
+export function contradictedTextMentions(lines: string[], listed: ReadonlyMap<string, ListedQuantity[]>, pack: LanguagePack): ContradictedMention[] {
+  return mentionSpans(lines, [...listed.keys()], pack).flatMap((span): ContradictedMention[] => {
+    const text = normalizeTypography(lines[span.line] ?? '');
+    const lead = text.slice(0, span.at);
+    const after = text.slice(span.at + span.written.length);
+    const next = /^\s+(\S+)/u.exec(after)?.[1] ?? '';
+    if (pack.vocabulary.ofWord.test(next) || pack.vocabulary.elidedOf.test(next)) return [];
+    const quantities = span.names
+      .filter((n) => contradictingQualifier(n, span.written, lead, after, pack) === null)
+      .flatMap((n) => listed.get(n) ?? []);
+    const stated = quantities.map((q) => contradictingQuantity(lead, q.amount, q.unit, pack));
+    const [first] = stated;
+    if (!first || stated.some((s) => s === null)) return [];
+    return [
+      {
+        line: span.line,
+        at: span.at,
+        written: span.written,
+        ids: [...new Set(quantities.map((q) => q.id))],
+        stated: first,
+        listed: quantities.map((q) => q.shown),
+        overage: quantities.every((q, i) => exceedsQuantity(stated[i] ?? first, q.amount, q.unit, pack)),
+      },
+    ];
+  });
 }
 
 /** A list line's quantity, as a step text may state it. */
