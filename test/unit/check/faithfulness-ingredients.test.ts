@@ -49,6 +49,8 @@ const INGREDIENT_CODES: ReadonlySet<FaithfulnessErrorCode> = new Set<Faithfulnes
   'groups-merged',
   'group-without-steps',
   'quantity-contradicts-text',
+  'mention-contradicts-list',
+  'qualifier-contradicts-name',
 ]);
 
 const draftOf = (html: string): Draft => wordpressDraft(htmlToLines(html), meta, { conventions, resolveImage });
@@ -529,7 +531,7 @@ describe('markdownToText', () => {
 });
 
 describe('checkFaithfulness on a mention whose text contradicts the list quantity', () => {
-  it('leaves the gate clean once the quantity sits on a later mention', () => {
+  it('places the quantity on a later mention, and reports the earlier one left as text', () => {
     const html = [
       '<strong>Ingrédients :</strong>',
       '- 200 g de farine',
@@ -540,7 +542,15 @@ describe('checkFaithfulness on a mention whose text contradicts the list quantit
     const draft = draftOf(html);
     expect(draft.gram).toContain('Farinez le plan avec une cuillère à soupe de farine.');
     expect(draft.gram).toContain('Mélangez la @farine{200 g} et le @beurre{50 g}.');
-    expect(ingredientErrors(check(html, draft))).toEqual([]);
+    // The spoonful is another unit than the list's 200 g: whether it comes out of them is the
+    // reviewer's call, never guessed.
+    expect(ingredientErrors(check(html, draft))).toEqual([
+      {
+        code: 'mention-contradicts-list',
+        source: 'farine',
+        detail: 'farine: method step 1 of 2 says "une cuillère à soupe de", the list says "200 g"',
+      },
+    ]);
   });
 
   it('still reports quantity-contradicts-text when every mention contradicts', () => {
@@ -550,6 +560,7 @@ describe('checkFaithfulness on a mention whose text contradicts the list quantit
     const report = check(html, draft);
     expect(ingredientErrors(report)).toEqual([
       { code: 'quantity-contradicts-text', source: 'farine', detail: 'farine: text says "300 g de", got [200,"g"]' },
+      { code: 'mention-contradicts-list', source: 'farine', detail: 'farine: method step 2 of 2 says "250 g de", the list says "200 g"' },
     ]);
   });
 });
@@ -728,5 +739,81 @@ describe('checkFaithfulness on a "+" list line of one ingredient', () => {
     const draft = draftOf(html);
     expect(draft.gram).toContain('Ajoutez 1 pincée de sel puis le @sucre{100 g}.');
     expect(draft.notes.some((n) => n.startsWith('second quantity after "+" not linked'))).toBe(true);
+  });
+});
+
+describe('checkFaithfulness and a qualifier naming another kind (#54)', () => {
+  const recipe = (items: string[], ...steps: string[]) => `<strong>Ingrédients :</strong>\n${items.map((i) => `- ${i}`).join('\n')}\n${steps.join('\n')}\n`;
+
+  it.each([
+    ['70 g de sucre glace', '70 g'],
+    ['50 g de sucre glace', '50 g'],
+  ])('never swaps two lines sharing a head noun, with %s', (iced, amount) => {
+    const html = recipe(['70 g de sucre en poudre', iced], 'Tamisez le sucre glace.', 'Ajoutez le sucre semoule petit à petit.');
+    const draft = draftOf(html);
+
+    expect(draft.gram).toContain(`Tamisez le @sucre glace{${amount}}.`);
+    expect(draft.gram).toContain('Ajoutez le sucre semoule petit à petit.');
+    expect(draft.gram).not.toContain('@sucre en poudre:sucre');
+    expect(codes(check(html, draft))).toEqual([]);
+  });
+
+  it('leaves a mention whose qualifier names another kind unlinked', () => {
+    const html = recipe(['70 g de sucre en poudre'], 'Tamisez le sucre glace.');
+    const draft = draftOf(html);
+
+    expect(draft.gram).toContain('Tamisez le sucre glace.');
+    expect(draft.gram).toContain('@sucre en poudre{70 g}');
+    expect(codes(check(html, draft))).toEqual([]);
+  });
+
+  it('reports a shortened mention linked next to a qualifier naming another kind', () => {
+    const html = recipe(['70 g de sucre en poudre'], 'Tamisez le sucre glace.');
+    const draft = draftOf(html);
+    const gram = replaceOnce(replaceOnce(draft.gram, '@sucre en poudre{70 g}\n\n', ''), 'le sucre glace', 'le @sucre en poudre:sucre{70 g} glace');
+
+    expect(ingredientErrors(check(html, draft, { gram }))).toEqual([
+      { code: 'qualifier-contradicts-name', source: 'sucre', detail: 'sucre-en-poudre: shown as "sucre" next to "glace"' },
+    ]);
+  });
+
+  it('accepts a shortened mention next to a word naming no other kind', () => {
+    const html = recipe(['100 g de chocolat noir'], 'Faites fondre le chocolat fondu.');
+    expect(codes(check(html, draftOf(html)))).toEqual([]);
+  });
+});
+
+describe('checkFaithfulness and a mention left as text stating another quantity (#76)', () => {
+  const recipe = (items: string[], ...steps: string[]) => `<strong>Ingrédients :</strong>\n${items.map((i) => `- ${i}`).join('\n')}\n${steps.join('\n')}\n`;
+
+  it('reports a later mention stating more than its list line', () => {
+    const html = recipe(['200 g de beurre', '100 g de farine'], 'Faites fondre le beurre avec la farine.', 'Ajoutez 300 g de beurre.');
+    const draft = draftOf(html);
+
+    expect(draft.gram).toContain('Ajoutez 300 g de beurre.');
+    expect(ingredientErrors(check(html, draft))).toEqual([
+      { code: 'mention-contradicts-list', source: 'beurre', detail: 'beurre: method step 2 of 2 says "300 g de", the list says "200 g"' },
+    ]);
+  });
+
+  it.each([
+    ['part of the list quantity', 'Ajoutez 100 g de beurre.'],
+    ['the list quantity', 'Ajoutez 200 g de beurre.'],
+    ['no quantity', 'Ajoutez le reste du beurre.'],
+  ])('accepts a later mention stating %s', (_, step) => {
+    const html = recipe(['200 g de beurre', '100 g de farine'], 'Faites fondre le beurre avec la farine.', step);
+    expect(codes(check(html, draftOf(html)))).toEqual([]);
+  });
+
+  it('accepts a mention one of two list lines of the ingredient accounts for', () => {
+    const html =
+      '<strong>Pour la pâte :</strong>\n- 50 g de beurre\n- 100 g de farine\nMélangez la farine et le beurre.\n' +
+      '<strong>Pour la garniture :</strong>\n- 300 g de beurre\n- 20 g de sucre\nBattez 300 g de beurre avec le sucre.\nAjoutez 300 g de beurre.\n';
+    expect(check(html, draftOf(html)).errors.filter((e) => e.code === 'mention-contradicts-list')).toEqual([]);
+  });
+
+  it('never reads a longer name holding the ingredient as a mention of it', () => {
+    const html = recipe(['50 g de beurre', '100 g de farine'], 'Mélangez la farine et le beurre.', 'Ajoutez 200 g de beurre de cacahuète.');
+    expect(check(html, draftOf(html)).errors.filter((e) => e.code === 'mention-contradicts-list')).toEqual([]);
   });
 });

@@ -97,6 +97,9 @@ export const REVIEW_ITEM_CLARIFY: Readonly<Record<ReviewItemCode, string>> = {
   'note-not-in-source': 'Decide whether the source states this preparation note; otherwise remove it or declare it.',
   'alias-unrelated': 'Decide whether this alias names the same ingredient; otherwise fix the mention.',
   'quantity-contradicts-text': 'Decide which quantity is right: the one in the list or the one the step text states.',
+  'mention-contradicts-list':
+    'Decide which quantity is right: the one in the list or the one this step text states for an ingredient left as text.',
+  'qualifier-contradicts-name': 'Decide which list ingredient this mention names: the word next to it names another kind.',
   'group-without-steps': 'Decide which steps use this ingredient group, and use in one of them each list line the location names.',
   'ingredient-cross-group': "Decide which group's ingredient this step uses: the quantity sits on a mention another group also lists.",
   'timer-back-reference': 'Decide whether this duration repeats an earlier one and must not add to the total time.',

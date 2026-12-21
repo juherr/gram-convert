@@ -542,6 +542,30 @@ const wordCount = (forms: string[]) => (forms[0] ?? '').split(/\s+/).length;
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+/**
+ * The qualifier written next to a mention that shortens `name`, when it names another kind of
+ * the ingredient than `name` does; null otherwise. The mention `written` dropped some of the
+ * name's words ("sucre" of "sucre en poudre"), and the word on that side of the mention (after
+ * it when the language puts the head noun first, before it otherwise: `pack.headFirst`) is a
+ * variety word (`varietyWord`) the name does not hold: "le sucre glace" names icing sugar, not
+ * caster sugar. A dropped size adjective names no kind ("gros oignon", "l'oignon rouge"), nor
+ * does a word the name holds. `before` and `after` are the text around the mention.
+ */
+export function contradictingQualifier(name: string, written: string, before: string, after: string, pack: LanguagePack): string | null {
+  const stems = (text: string) => pack.contentWords(text).map((w) => pack.stem(w));
+  const own = stems(name);
+  const shown = new Set(stems(written));
+  const dropped = normalizeTypography(name)
+    .split(/\s+/)
+    .filter((w) => !pack.vocabulary.sizeAdjective.test(w) && stems(w).some((s) => !shown.has(s)));
+  if (!dropped.length) return null;
+  const word = pack.headFirst(normalizeTypography(name).split(/\s+/))
+    ? /^\s*([\p{L}'’-]+)/u.exec(normalizeTypography(after))?.[1]
+    : /([\p{L}'’-]+)\s*$/u.exec(normalizeTypography(before))?.[1];
+  if (!word || !pack.vocabulary.varietyWord.test(word)) return null;
+  return stems(word).every((s) => own.includes(s)) ? null : word;
+}
+
 /** A list line's quantity, as a step text may state it. */
 type StatedQuantity = { amount: string | null; unit: string | null };
 
@@ -621,6 +645,8 @@ export function linkIngredient(
           if (!outsideMarkup(text, at, m[0].length) || skip(text, at)) continue;
           // The written form becomes the markup's alias: one Gram would misread is never chosen.
           if (!writableName(m[0])) continue;
+          // A qualifier naming another kind of the ingredient: the mention is not this line's.
+          if (contradictingQualifier(name, m[0], text.slice(0, at), text.slice(at + m[0].length), pack) !== null) continue;
           const mention = { i, at, written: m[0] };
           // A parenthetical is often an aside or an alternative: the last resort, after every
           // phrase of the name.

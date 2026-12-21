@@ -42,6 +42,7 @@ exports[`public package contracts (ADR-0002) > keeps each public API as recorded
     "REVIEW_DIAGNOSTIC_CODES: object",
     "annotateDurations: function",
     "annotateTemperatures: function",
+    "contradictingQualifier: function",
     "contradictingQuantity: function",
     "documentFrontmatter: function",
     "emptyReview: function",

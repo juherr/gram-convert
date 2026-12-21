@@ -238,14 +238,19 @@ keeps its remote URL.
 `checkFaithfulness` (`packages/import-text/src/faithfulness.ts`) compares a draft with its source post. A
 recipe the official toolchain accepts is not necessarily faithful: the toolchain status and the
 faithfulness errors are reported apart. Every difference the review does not declare is an
-error, under one of 23 codes, checked in this order:
+error, under one of 25 codes, checked in this order:
 
 - **toolchain**: `gram-parse-error`, `gram-not-formatted`, `gram-warning` (unless the review
   accepts its code; `generateDraft` compiles its own Gram and accepts `DAY_OVERFLOW`, schedule
   advice on a long rest, with its reason, and no other warning);
 - **ingredients**: each list line is paired with a usage of its quantity (`ingredient-missing`,
   `ingredient-mismatch`, `note-not-in-source`, `ingredient-added`, `alias-unrelated`,
-  `quantity-contradicts-text`), and each ingredient group stays in a section of its own with its
+  `quantity-contradicts-text`), a mention left as text must not state a quantity that
+  contradicts every list line naming it (`mention-contradicts-list`, the same
+  `contradictingQuantity` rule, which quantity is right left to the reviewer), a mention
+  shortening its ingredient's name must not sit next to a variety word naming another kind of it
+  ("le sucre glace" linked to "sucre en poudre": `qualifier-contradicts-name`, the
+  `contradictingQualifier` rule the generator also follows), and each ingredient group stays in a section of its own with its
   own steps (`group-split`, `groups-merged`, `group-without-steps`). When every list comes
   first and one method serves them all (the segmentation's `sharedMethod`), a list line's
   quantity placed on a method mention another group may own, its id or a phrase naming it being

@@ -85,7 +85,7 @@ single tarball nor from a registry (checked at publication). The other projects 
   (`unsafeInGram`, `markdownLiteral`, shared by the import adapters);
 - `packages/import-text/src/` (unstructured sources, on `Line[]`): `line` (the `Line` type), `segment`
   (lines to intro and ingredient groups), `leaves-gram`, `generate` (the deterministic draft:
-  Gram source, article, review) and `faithfulness` (the 23-code check of a draft against its
+  Gram source, article, review) and `faithfulness` (the 25-code check of a draft against its
   lines);
 - `packages/import-html/src/`: `lines` (HTML to `Line[]`), `import` (`importHtml`) and `adapter`
   (`gram-convert import html`);

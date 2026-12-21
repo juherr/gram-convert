@@ -14,7 +14,7 @@ import type { SegmentedPost } from './segment.js';
 import { listItems } from '@gram-convert/import-core';
 import { segmentPost } from './segment.js';
 import type { Amount } from '@gram-convert/import-core';
-import { contradictingQuantity, sourceAmount } from '@gram-convert/import-core';
+import { contradictingQualifier, contradictingQuantity, listAmount, sourceAmount } from '@gram-convert/import-core';
 import type { ImageResolver, LinkResolver } from './generate.js';
 import { mentionSpans, mentionsOf, sharesMentionPhrase } from '@gram-convert/import-core';
 import { relativeReference, SHARED_METHOD_AMBIGUOUS } from './generate.js';
@@ -48,6 +48,8 @@ export type FaithfulnessErrorCode =
   | 'note-not-in-source'
   | 'alias-unrelated'
   | 'quantity-contradicts-text'
+  | 'qualifier-contradicts-name'
+  | 'mention-contradicts-list'
   | 'group-without-steps'
   | 'ingredient-cross-group'
   | 'timer-back-reference'
@@ -135,6 +137,8 @@ interface CompiledUsage {
   section: number;
   /** The text token right before the mention in its step ("" after another token). */
   before: string;
+  /** The text token right after the mention in its step ("" before another token). */
+  after: string;
   /** The step holds only ingredient mentions and separators (a generated declaration line). */
   declaration: boolean;
   /** The text shown for the mention: its alias, or the ingredient name. */
@@ -166,14 +170,18 @@ function ingredientUsages(compiled: Compiled, pack: LanguagePack): { usages: Com
         !listedForNext && step.content.every((t) => (typeof t === 'string' ? /^[\s,]*$/.test(t) : ingredientToken(t, section) !== null));
       let before = '';
       let shown = '';
+      let last: CompiledUsage | null = null;
       for (const t of step.content) {
         if (typeof t === 'string') {
           before = t;
           shown += t;
+          if (last) last.after = t;
+          last = null;
           continue;
         }
         const previous = before;
         before = '';
+        last = null;
         const u = ingredientToken(t, section);
         if (!u) continue;
         const at = shown.length;
@@ -181,19 +189,21 @@ function ingredientUsages(compiled: Compiled, pack: LanguagePack): { usages: Com
         shown += `${u.alias ?? ingredientName(compiled, u.id) ?? ''} `;
         const name = rawIngredientName(compiled, u.id);
         if (name === null) continue;
-        usages.push({
+        last = {
           id: u.id,
           qty: u.qty,
           unit: u.unit,
           note: u.note,
           section: sectionIndex,
           before: previous,
+          after: '',
           declaration,
           name: u.alias ?? name,
           reference: u.reference,
           step: declaration ? null : method.length,
           at,
-        });
+        };
+        usages.push(last);
       }
       if (!declaration) method.push(shown);
     });
@@ -206,11 +216,14 @@ function ingredientUsages(compiled: Compiled, pack: LanguagePack): { usages: Com
  * mentions (`mentionSpans`); the text each usage shows is blanked first.
  */
 function mentionedAsText(method: string[], usages: CompiledUsage[], names: string[], pack: LanguagePack): Set<string> {
-  const text = method.map((step, n) =>
+  return new Set(mentionSpans(textOnly(method, usages), names, pack).flatMap((span) => span.names));
+}
+
+/** The method with the text each usage shows blanked: what the steps leave as plain text. */
+const textOnly = (method: string[], usages: CompiledUsage[]) =>
+  method.map((step, n) =>
     usages.reduce((shown, u) => (u.step === n ? shown.slice(0, u.at) + ' '.repeat(u.name.length) + shown.slice(u.at + u.name.length) : shown), step),
   );
-  return new Set(mentionSpans(text, names, pack).flatMap((span) => span.names));
-}
 
 /**
  * In a method every list shares, whether the quantity a list line expects of `id`, placed on
@@ -603,6 +616,50 @@ function checkIngredients(ctx: CheckContext): FaithfulnessReport['ingredients'] 
         source: u.name,
         detail: `${u.id}: text says "${stated.text}", got ${JSON.stringify([u.qty, u.unit])}`,
       });
+    }
+  }
+
+  // A mention left as text must not state a quantity contradicting its list line either
+  // (`contradictingQuantity` again): a later "300 g de beurre" for a list's "200 g de beurre"
+  // escapes the check on usages. When several list lines name the ingredient, the mention
+  // contradicts only if it contradicts each of them; which quantity is right is not guessed. A
+  // mention followed by the "of" word may name a longer ingredient no list line holds ("beurre
+  // de cacahuète"): it is not read.
+  const listed = new Map<string, { id: string; amount: CompiledAmount; unit: string | null; shown: string }[]>();
+  for (const l of listLines) {
+    const items = listItems(l.parsed, pack);
+    l.ids.forEach((id, i) => {
+      const name = (l.ids.length === items.length ? items[i]?.name : undefined) ?? l.parsed.name;
+      const q = statedFor(l, id);
+      const known = listed.get(name) ?? [];
+      listed.set(name, [...known, { id, amount: listAmount(q.amount, pack), unit: q.unit, shown: [q.amount, q.unit].filter(Boolean).join(' ') }]);
+    });
+  }
+  const plain = textOnly(method, allUsages);
+  for (const span of mentionSpans(plain, [...listed.keys()], pack)) {
+    const text = normalizeTypography(plain[span.line] ?? '');
+    const lead = text.slice(0, span.at);
+    const next = /^\s+(\S+)/u.exec(text.slice(span.at + span.written.length))?.[1] ?? '';
+    if (pack.vocabulary.ofWord.test(next) || pack.vocabulary.elidedOf.test(next)) continue;
+    const lines = span.names.flatMap((n) => listed.get(n) ?? []);
+    const stated = lines.map((q) => contradictingQuantity(lead, q.amount, q.unit, pack));
+    const [first] = stated;
+    if (!first || stated.some((s) => s === null)) continue;
+    errors.push({
+      code: 'mention-contradicts-list',
+      source: span.written,
+      detail: `${[...new Set(lines.map((q) => q.id))].join(', ')}: method step ${span.line + 1} of ${method.length} says "${first.text}", the list says ${lines.map((q) => JSON.stringify(q.shown)).join(', ')}`,
+    });
+  }
+
+  // A mention shortening its ingredient's name must not sit next to a qualifier naming another
+  // kind of it (`contradictingQualifier`, the rule the generator avoids too): "le sucre glace"
+  // linked to caster sugar swaps two ingredients.
+  for (const u of allUsages) {
+    const name = compiled ? rawIngredientName(compiled, u.id) : null;
+    const qualifier = name === null ? null : contradictingQualifier(name, u.name, u.before, u.after, pack);
+    if (qualifier !== null) {
+      errors.push({ code: 'qualifier-contradicts-name', source: u.name, detail: `${u.id}: shown as "${u.name}" next to "${qualifier}"` });
     }
   }
 
