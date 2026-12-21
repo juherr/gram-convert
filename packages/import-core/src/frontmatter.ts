@@ -18,6 +18,9 @@ const list = (vs: string[]) => `[${vs.map(q).join(', ')}]`;
 
 /** A BCP 47 language tag (`fr`, `en-GB`), the form of a language pack code. */
 const LANGUAGE_TAG = /^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$/;
+
+/** Whether a text is a language tag `documentFrontmatter` writes as `language`. */
+export const isLanguageTag = (text: string): boolean => LANGUAGE_TAG.test(text);
 /** A portion count, as the language packs read it from a yield. */
 const PORTIONS = /^\d+$/;
 

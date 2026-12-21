@@ -196,6 +196,13 @@ describe('readJsonLd: what instruction nodes hold besides their text', () => {
     ]);
   });
 
+  it('reports the type of an author that is not a Person, which Gram would publish as one (#100)', () => {
+    const r = read(recipe({ author: [{ '@type': 'Organization', name: 'Carnet' }, { name: 'Ana' }, { '@type': 'schema:Person', name: 'Ben' }], recipeInstructions: ['Cuire.'] }));
+
+    expect(r.authors.map((a) => a.text)).toEqual(['Carnet', 'Ana', 'Ben']);
+    expect(r.losses).toEqual([{ what: 'author @type "Organization"', reason: 'type', location: { kind: 'pointer', pointer: '/author/0/@type' } }]);
+  });
+
   it('reports the properties of a section and of a tip it does not read', () => {
     const r = read(
       recipe({

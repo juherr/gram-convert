@@ -50,6 +50,7 @@ exports[`public package contracts (ADR-0002) > keeps each public API as recorded
     "gramQuantity: function",
     "ingredientMarkup: function",
     "ingredientSigil: function",
+    "isLanguageTag: function",
     "languageOption: function",
     "languagePack: function",
     "linkIngredient: function",

@@ -111,6 +111,13 @@ Cuire les crêpes ~_{1-2 minutes} de chaque côté dans une poêle chaude.
     expect(map(recipe({ inLanguage: 'fr-FR', recipeInstructions: ['Cuire.'] })).diagnostics).toEqual([]);
   });
 
+  it('writes the source language tag when it names the pack’s language, region included (#100)', () => {
+    expect(map(recipe({ inLanguage: 'fr-FR', recipeInstructions: ['Cuire.'] })).gram).toContain('\nlanguage: fr-FR\n');
+    expect(map(recipe({ inLanguage: 'en-GB', recipeInstructions: ['Cuire.'] })).gram).toContain('\nlanguage: fr\n');
+    expect(map(recipe({ inLanguage: 'fr FR', recipeInstructions: ['Cuire.'] })).gram).toContain('\nlanguage: fr\n');
+    expect(map(recipe({ recipeInstructions: ['Cuire.'] })).gram).toContain('\nlanguage: fr\n');
+  });
+
   it('keeps an ingredient Gram cannot declare in the article, and reports an unplaced "+" quantity', () => {
     const draft = map(recipe({ recipeIngredient: ['2 c. à s. de sucre {vanillé}', '100 g de beurre + 20 g'], recipeInstructions: ['Fondre le beurre.'] }));
 

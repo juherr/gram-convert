@@ -19,6 +19,7 @@ import {
   annotateDurations,
   annotateTemperatures,
   documentFrontmatter,
+  isLanguageTag,
   emptyReview,
   ingredientMarkup,
   linkIngredient,
@@ -132,6 +133,10 @@ export function mapJsonLdRecipe(recipe: JsonLdRecipe, { language: pack, metadata
   const [image, ...images] = recipe.images;
   if (image) fill('image', { url: image.text.trim() }, image, 'image');
   for (const i of images) lose(`image ${JSON.stringify(i.text)}`, 'list', i);
+  // The source's tag when it names the pack's language, region included (`fr-FR`): Gram's
+  // `language` holds a full tag, and the pack's code would drop the region silently.
+  const stated = recipe.inLanguage?.text.trim();
+  const language = stated !== undefined && isLanguageTag(stated) && primary(stated) === primary(pack.code) ? stated : pack.code;
   if (recipe.inLanguage && primary(recipe.inLanguage.text) !== primary(pack.code)) {
     diagnostics.push({
       code: 'language-mismatch',
@@ -289,14 +294,14 @@ export function mapJsonLdRecipe(recipe: JsonLdRecipe, { language: pack, metadata
 
   for (const tip of recipe.tips) article.push(markdownLiteral(tip.text.replace(/\s+/g, ' ').trim()));
   if (unwritable.length) article.push(unwritable.join('\n'));
-  const gram = `${documentFrontmatter(metadata, pack.code, resolveImage, yields, extras)}\n${body.join('\n\n')}\n`;
+  const gram = `${documentFrontmatter(metadata, language, resolveImage, yields, extras)}\n${body.join('\n\n')}\n`;
   if (runToolchain(gram).warnings.some((w) => w.code === 'DAY_OVERFLOW')) {
     review.acceptedWarnings.push({ code: 'DAY_OVERFLOW', reason: 'a duration of the source longer than a day' });
   }
   const articleBody = article.filter(Boolean).join('\n\n');
   return {
     gram,
-    article: articleBody ? `${documentFrontmatter(metadata, pack.code, resolveImage)}\n${articleBody}\n` : '\n',
+    article: articleBody ? `${documentFrontmatter(metadata, language, resolveImage)}\n${articleBody}\n` : '\n',
     review,
     metadata,
     yields,
