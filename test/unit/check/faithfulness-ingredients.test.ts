@@ -826,8 +826,9 @@ describe('checkFaithfulness and a mention left as text stating another quantity 
 
   it.each([
     ['sucre', ['250 g de farine', 'quelques cuillères à soupe de sucre', '100 g de sucre en poudre'], 'Mélangez la farine et le sucre en poudre.', 'Saupoudrez de 2 cuillères à soupe de sucre.'],
+    ['sucre en poudre', ['250 g de farine', 'quelques cuillères à soupe de sucre', '100 g de sucre en poudre'], 'Mélangez la farine et le sucre en poudre.', 'Saupoudrez de quelques cuillères à soupe de sucre en poudre.'],
     ['lait', ['12 cl de lait tiède', '300 g de farine', 'quelques cuillères à soupe de lait froid'], 'Mélangez le lait tiède et la farine.', 'Badigeonnez avec 2 cuillères à soupe de lait.'],
-  ])('compares a mention of %s with every list line holding its words, not only the one owning it', (_, items, ...steps) => {
+  ])('compares a mention of %s with every list line holding its head noun, not only the one owning it', (_, items, ...steps) => {
     const html = recipe(items, ...steps);
     const draft = draftOf(html);
 

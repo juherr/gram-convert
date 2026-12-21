@@ -607,8 +607,8 @@ export interface ContradictedMention {
  * The mentions outside markup in `lines` (`mentionSpans` over the names of `listed`) whose
  * stated quantity contradicts every list line they may name (`contradictingQuantity`). A list
  * name the qualifier next to the mention excludes (`contradictingQualifier`) is not one it may
- * name; a list name holding the mention's words is one it may name too, whether it owns the
- * phrase or not. A mention followed by the "of" word may name a longer ingredient no list line holds
+ * name; a list name holding the mention's head noun is one it may name too, whether it owns
+ * the phrase or not. A mention followed by the "of" word may name a longer ingredient no list line holds
  * ("beurre de cacahuète"): it is not read.
  */
 export function contradictedTextMentions(lines: string[], listed: ReadonlyMap<string, ListedQuantity[]>, pack: LanguagePack): ContradictedMention[] {
@@ -618,10 +618,13 @@ export function contradictedTextMentions(lines: string[], listed: ReadonlyMap<st
     const after = text.slice(span.at + span.written.length);
     const next = /^\s+(\S+)/u.exec(after)?.[1] ?? '';
     if (pack.vocabulary.ofWord.test(next) || pack.vocabulary.elidedOf.test(next)) return [];
-    // Every list line whose name holds the mention may be the one it names, the owner of its
-    // phrase or not: "2 cuillères de lait" may be the "quelques cuillères de lait froid" listed
-    // as well as the "12 cl de lait tiède" owning "lait".
-    const phrase = new RegExp(String.raw`(?<![\p{L}\p{N}])${escapeRe(normalizeTypography(span.written))}(?![\p{L}\p{N}])`, 'iu');
+    // Every list line whose name holds the mention's head noun may be the one it names, the
+    // owner of its phrase or not: "2 cuillères de lait" may be the "quelques cuillères de lait
+    // froid" listed as well as the "12 cl de lait tiède" owning "lait", and "quelques cuillères
+    // de sucre en poudre" the "quelques cuillères à soupe de sucre" as well as "sucre en poudre".
+    const words = normalizeTypography(span.written).split(/\s+/);
+    const head = (pack.headFirst(words) ? words[0] : words[words.length - 1]) ?? '';
+    const phrase = new RegExp(String.raw`(?<![\p{L}\p{N}])(?:${[head, pack.pluralVariant(head)].map(escapeRe).join('|')})(?![\p{L}\p{N}])`, 'iu');
     const holders = [...listed.keys()].filter((n) => !span.names.includes(n) && phrase.test(normalizeTypography(n)));
     const quantities = [...span.names, ...holders]
       .filter((n) => contradictingQualifier(n, span.written, lead, after, pack) === null)

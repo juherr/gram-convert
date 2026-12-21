@@ -246,7 +246,7 @@ error, under one of 25 codes, checked in this order:
 - **ingredients**: each list line is paired with a usage of its quantity (`ingredient-missing`,
   `ingredient-mismatch`, `note-not-in-source`, `ingredient-added`, `alias-unrelated`,
   `quantity-contradicts-text`), a mention left as text must not state demonstrably more than
-  every list line whose name holds it, in the same unit (`mention-contradicts-list`; the same
+  every list line whose name holds its head noun, in the same unit (`mention-contradicts-list`; the same
   `contradictingQuantity` rule, through `contradictedTextMentions`; a quantity in another unit
   cannot be compared and is the generator's non-blocking `mention-quantity-uncompared`
   diagnostic), a mention shortening a name that states a kind must not sit next to a variety

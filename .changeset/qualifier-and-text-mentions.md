@@ -16,7 +16,7 @@ The faithfulness check has two new blocking codes, and the generator links fewer
 - `mention-contradicts-list` (#76): a step mention left as text stating demonstrably more than
   every list line naming it, in the same unit, is reported (`contradictedTextMentions`, on the
   `contradictingQuantity` rule), compared with every list line whose name holds the mention's
-  words, not only the one owning its phrase. A quantity in another unit cannot be compared: it is the
+  head noun, not only the one owning its phrase. A quantity in another unit cannot be compared: it is the
   generator's new non-blocking diagnostic `mention-quantity-uncompared`. Which quantity is right
   is never guessed.
 
