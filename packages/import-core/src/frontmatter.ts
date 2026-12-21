@@ -21,9 +21,21 @@ const LANGUAGE_TAG = /^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$/;
 
 /**
  * Whether a text is a language tag `documentFrontmatter` writes as `language`, and a complete
- * one: an extension or private-use singleton (`x`, `u`) is followed by a subtag (`fr-x` is not).
+ * one (RFC 5646 §2.1): an extension singleton (`u`) is followed by at least one subtag of 2 to 8
+ * characters (`fr-u` and `fr-u-x-a` are not), the private-use `x` by at least one subtag of any
+ * length (`fr-x-a` is).
  */
-export const isLanguageTag = (text: string): boolean => LANGUAGE_TAG.test(text) && !/-[A-Za-z0-9]$/.test(text);
+export function isLanguageTag(text: string): boolean {
+  if (!LANGUAGE_TAG.test(text)) return false;
+  const subtags = text.split('-').slice(1);
+  for (let i = 0; i < subtags.length; i++) {
+    const subtag = subtags[i] ?? '';
+    if (subtag.length !== 1) continue;
+    if (subtag.toLowerCase() === 'x') return i < subtags.length - 1;
+    if ((subtags[i + 1] ?? '').length < 2) return false;
+  }
+  return true;
+}
 /** A portion count, as the language packs read it from a yield. */
 const PORTIONS = /^\d+$/;
 

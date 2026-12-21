@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { languagePack, type SourceMetadata } from '@gram-convert/import-core';
+import { isLanguageTag, languagePack, type SourceMetadata } from '@gram-convert/import-core';
 import { mapJsonLdRecipe, MOVED_SECTION_REASON, MOVED_STEP_REASON, readJsonLd, type JsonLdDraft } from '@gram-convert/import-jsonld';
 
 const fr = languagePack('fr');
@@ -117,6 +117,18 @@ Cuire les crêpes ~_{1-2 minutes} de chaque côté dans une poêle chaude.
     expect(map(recipe({ inLanguage: 'fr FR', recipeInstructions: ['Cuire.'] })).gram).toContain('\nlanguage: fr\n');
     expect(map(recipe({ inLanguage: 'fr-x', recipeInstructions: ['Cuire.'] })).gram).toContain('\nlanguage: fr\n');
     expect(map(recipe({ inLanguage: 'fr-x-carnet', recipeInstructions: ['Cuire.'] })).gram).toContain('\nlanguage: fr-x-carnet\n');
+  });
+
+  it.each([
+    ['fr-FR', true],
+    ['fr-x-a', true],
+    ['fr-u-ca-gregory', true],
+    ['fr-x', false],
+    ['fr-u', false],
+    ['fr-u-x-carnet', false],
+    ['fr-u-a', false],
+  ])('isLanguageTag(%j) is %s (RFC 5646 extensions and private use)', (tag, ok) => {
+    expect(isLanguageTag(tag)).toBe(ok);
     expect(map(recipe({ recipeInstructions: ['Cuire.'] })).gram).toContain('\nlanguage: fr\n');
   });
 
