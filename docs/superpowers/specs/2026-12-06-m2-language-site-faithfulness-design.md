@@ -1,6 +1,6 @@
 # M2 — Language pack, site conventions, faithfulness (design)
 
-Date: 2026-12-06. Milestone M2 of `docs/roadmap.md`.
+Date: 2026-12-06. Milestone M2 of the [historical roadmap](https://github.com/juherr/gram-convert/blob/244b0c1ed7608585999499795cc7e14ef36b181d/docs/roadmap.md). This dated design is retained as a historical record.
 
 ## Intent
 

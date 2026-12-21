@@ -1,6 +1,6 @@
 # Architecture
 
-First draft; it will grow with the milestones of `roadmap.md`.
+This describes the system architecture. Track planned changes and progress in [GitHub Issues](https://github.com/juherr/gram-convert/issues) and [Milestones](https://github.com/juherr/gram-convert/milestones).
 
 ## Pipeline
 
@@ -412,7 +412,7 @@ reaches it by accident.
   creator's login.
 - **Comments**: no body and no commenter identity. Each comment keeps its id, a pseudonym, its
   GMT date, its parent comment id and its approval status. Publishing filtered comment bodies is
-  a roadmap item.
+  tracked in [#21](https://github.com/juherr/gram-convert/issues/21).
 - **Commenter pseudonyms**: the identity key is the commenter name, trimmed, NFC-normalised and
   lowercased, so `Jane` and ` jane ` are one commenter (and every anonymous comment shares one
   pseudonym). Two modes:

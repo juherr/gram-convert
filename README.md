@@ -19,8 +19,17 @@ recipe manager: the corpus it produces is meant for any Gram consumer.
 
 Early. The `wp2gram` command inventories an export and migrates it to a corpus, and
 `gram-convert` converts one recipe to or from Gram; both are on npm (`@gram-convert/wordpress`,
-`@gram-convert/cli`, since 0.1.1) and run from source in this repository. See [`docs/roadmap.md`](docs/roadmap.md) for the milestones and the MVP acceptance
-criteria.
+`@gram-convert/cli`, since 0.1.1) and run from source in this repository.
+
+The initial WordPress migration has been validated on a real export: all 229 recipes passed
+Gram's parse and compile checks, while five required editorial fidelity review. This is not a
+claim of perfect semantic fidelity. See [migration acceptance and audit #29](https://github.com/juherr/gram-convert/issues/29)
+and [modularization regression #113](https://github.com/juherr/gram-convert/issues/113) for the
+recorded evidence. Known fidelity gaps are tracked in the issue tracker.
+
+[GitHub Issues](https://github.com/juherr/gram-convert/issues) and
+[Milestones](https://github.com/juherr/gram-convert/milestones) are the single source of truth
+for planned work, priorities, acceptance criteria for changes and completion status.
 
 ## Requirements
 
@@ -387,7 +396,7 @@ rather than publishing.
 
 - [`docs/vision.md`](docs/vision.md): purpose, principles, scope and out of scope.
 - [`docs/architecture.md`](docs/architecture.md): the conversion pipeline and its boundaries.
-- [`docs/roadmap.md`](docs/roadmap.md): milestones, acceptance criteria, open points, backlog.
+- [Issues](https://github.com/juherr/gram-convert/issues) and [Milestones](https://github.com/juherr/gram-convert/milestones): planned work, priorities, acceptance and progress.
 - [`docs/research.md`](docs/research.md): the Gram packages used and the licensing assessment.
 
 ## License

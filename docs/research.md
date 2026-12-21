@@ -46,7 +46,7 @@ Carried over from astro-gram's report (checked against 1.6.2 on 2026-12-05):
   Native functional keys: `portions`, `densities`, `language` (since 1.6.0). Informational keys
   include `title`, `description`, `author`, `tags`, `category`, `source`, `makes`. Any other key
   is preserved as custom metadata. `servings` / `yield` / `yields` are deprecated since 1.6.0.
-  This matters for where provenance metadata is stored (an open point of the roadmap).
+  This informed the provenance metadata decision in [#11](https://github.com/juherr/gram-convert/issues/11).
 - **Modules.** `@use "./x.gram" as &name` imports a section output (`## Title ->&name`);
   specifiers are confined to a project root. A candidate for multi-preparation recipes.
 - **Runtime.** All packages are ESM-only, run in Node and browsers, and have no native
