@@ -28,8 +28,8 @@
     "dist"
   ],
   "dependencies": {
-    "@gram-lang/i18n": "^1.7.1",
-    "@gram-lang/kitchen": "^1.7.1",
+    "@gram-lang/i18n": "^1.7.2",
+    "@gram-lang/kitchen": "^1.7.2",
     "@gram-convert/core": "0.1.1",
     "@gram-convert/import-core": "0.1.1"
   }

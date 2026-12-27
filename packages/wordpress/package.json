@@ -36,7 +36,7 @@
     "@gram-convert/import-html": "0.1.1",
     "@gram-convert/import-text": "0.1.1",
     "entities": "^9.0.0",
-    "fast-xml-parser": "^5.12.1",
+    "fast-xml-parser": "^5.12.2",
     "parse5": "^8.1.1"
   }
 }
