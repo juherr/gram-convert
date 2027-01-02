@@ -236,7 +236,12 @@ describe('installed alone, outside the repository', () => {
     const gram = "---\ntitle: 'Toast'\n---\n[Toast] @bread{2} with @butter{10 g}.\n";
     const run = node("import { runToolchain } from '@gram-convert/core'; console.log(JSON.stringify(runToolchain(process.argv[1])));", gram);
     expect(run.status, run.stderr).toBe(0);
-    expect(JSON.parse(run.stdout)).toEqual(JSON.parse(JSON.stringify(runToolchain(gram))));
+    // The output names the Gram that compiled it. The install resolves the newest one the published
+    // range accepts, not the one of this repository's tree, so expect the version it got.
+    const { version } = JSON.parse(readFileSync(join(dir, 'node_modules/@gram-lang/kitchen/package.json'), 'utf8')) as { version: string };
+    const expected = JSON.parse(JSON.stringify(runToolchain(gram))) as { compiled: { generator: string } };
+    expected.compiled.generator = `@gram-lang/kitchen@${version}`;
+    expect(JSON.parse(run.stdout)).toEqual(expected);
     await typecheck(dir, [
       "import { runToolchain, type Diagnostic, type ToolchainResult } from '@gram-convert/core';",
       "const result: ToolchainResult = runToolchain('Mix @flour{200 g}.\\n');",

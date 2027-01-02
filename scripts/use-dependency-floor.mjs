@@ -16,10 +16,12 @@ for (const workspace of root.workspaces) {
     overrides[dep] = floor;
   }
 }
-for (const [dep, version] of Object.entries(root.devDependencies ?? {})) {
-  if (overrides[dep] !== undefined && overrides[dep] !== version) {
-    throw new Error(`${dep}: devDependency ${version} differs from the floor ${overrides[dep]}; align it or drop it from the floor run`);
-  }
+// npm refuses an override that differs from a direct dependency (EOVERRIDE), so a root
+// devDependency that the packages also depend on goes to the same floor here. The Gram CLI
+// follows its libraries: Gram releases them together, each pinning the others exactly.
+for (const dep of Object.keys(root.devDependencies ?? {})) {
+  const floor = overrides[dep] ?? (dep === '@gram-lang/cli' ? overrides['@gram-lang/kitchen'] : undefined);
+  if (floor !== undefined) root.devDependencies[dep] = floor;
 }
 root.overrides = { ...root.overrides, ...overrides };
 writeFileSync('package.json', `${JSON.stringify(root, null, 2)}\n`);
